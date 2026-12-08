@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Couch Crew — Character Sheet</title>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>طاقم الكنبة — بطاقات الشخصيات</title>
 <style>
 :root{--bg:#fbf6ef;--ink:#3a2a22;--muted:#7a6558;--card:#fff}
-*{box-sizing:border-box}body{margin:0;font-family:ui-rounded,"Nunito","Segoe UI",system-ui,sans-serif;background:var(--bg);color:var(--ink)}
+*{box-sizing:border-box}body{margin:0;font-family:"Tajawal","Cairo","Segoe UI",Tahoma,system-ui,sans-serif;background:var(--bg);color:var(--ink)}
 header{text-align:center;padding:32px 16px 8px}h1{margin:0;font-size:clamp(28px,5vw,44px);letter-spacing:.5px}
 header p{color:var(--muted);margin:6px 0 0}
 .hero{max-width:960px;margin:16px auto;padding:0 16px}.hero svg{width:100%;height:auto;border-radius:24px;box-shadow:0 10px 30px #5a3a2a22}
@@ -13,23 +13,23 @@ header p{color:var(--muted);margin:6px 0 0}
 .card svg{width:100%;max-width:240px;height:auto}
 .name{font-size:22px;font-weight:800;margin:6px 0 2px;outline:none;border-bottom:2px dashed transparent}
 .name:focus{border-bottom-color:#e07a9a}
-.title{color:#c0507a;font-weight:700;font-size:14px;text-transform:uppercase;letter-spacing:1px}
-.card ul{text-align:left;color:var(--muted);font-size:14px;line-height:1.6;padding-left:20px;margin:12px 0 0}
+.title{color:#c0507a;font-weight:700;font-size:14px;}
+.card ul{text-align:right;color:var(--muted);font-size:15px;line-height:1.8;padding-right:20px;padding-left:0;margin:12px 0 0}
 .hint{text-align:center;color:var(--muted);font-size:13px;margin-top:-30px;padding-bottom:30px}
 </style></head><body>
-<header><h1>The Couch Crew</h1><p>Movie night, blankets on, snacks ready.</p></header>
+<header><h1>طاقم الكنبة</h1><p>ليلة فيلم، البطانيات جاهزة، والوجبات الخفيفة حاضرة.</p></header>
 <div class="hero" id="hero"></div>
 <div class="cards" id="cards"></div>
-<p class="hint">Tap a name to type in the real one.</p>
+<p class="hint">اضغط على أي اسم لكتابة الاسم الحقيقي.</p>
 <script>
 const SKIN="#c98f68", SKIN_SH="#b37a55", HAIR="#1e1412";
 const kids=[
- {id:"a",name:"Big Sister",title:"The Snack Captain",hair:"buns",outfit:"sweat",mouth:"grin",snack:true,
-  traits:["Biggest smile on the couch","Never without a snack in hand","Wears her NEW YORK sweatshirt like a uniform","Special move: the contagious giggle"]},
- {id:"b",name:"Middle Sister",title:"The Curious Watcher",hair:"bangs",outfit:"dress",mouth:"small",
-  traits:["Eyes locked on the screen","Sparkly dress, always","Asks the best \"why?\" questions","Special move: the serious stare"]},
- {id:"c",name:"Little One",title:"The Tiny Boss",hair:"curly",outfit:"gingham",mouth:"oh",small:true,
-  traits:["Smallest member, biggest opinions","Signature look: the surprised \"ooh!\"","Wild curls that refuse to be combed","Special move: claiming the warmest blanket spot"]}
+ {id:"a",name:"الأخت الكبرى",title:"قائدة الوجبات الخفيفة",hair:"buns",outfit:"sweat",mouth:"grin",snack:true,
+  traits:["أكبر ابتسامة على الكنبة","لا تفارق يدها الوجبات الخفيفة","ترتدي سترة NEW YORK كأنها زيّ رسمي","حركتها الخاصة: الضحكة المُعدية"]},
+ {id:"b",name:"الأخت الوسطى",title:"المشاهِدة الفضولية",hair:"bangs",outfit:"dress",mouth:"small",
+  traits:["عيناها لا تفارقان الشاشة","فستان لامع دائمًا","تطرح أفضل أسئلة «لماذا؟»","حركتها الخاصة: النظرة الجادّة"]},
+ {id:"c",name:"الصغيرة",title:"الرئيسة الصغيرة",hair:"curly",outfit:"gingham",mouth:"oh",small:true,
+  traits:["أصغر عضوة وأكبر الآراء","نظرتها المميزة: «أووه!» المندهشة","شعر مجعّد يرفض التمشيط","حركتها الخاصة: الاستيلاء على أدفأ مكان تحت البطانية"]}
 ];
 function defs(s){return `<defs>
 <pattern id="ging${s}" width="10" height="10" patternUnits="userSpaceOnUse"><rect width="10" height="10" fill="#e6efff"/><rect width="5" height="10" fill="#b9cdf0" opacity=".6"/><rect width="10" height="5" fill="#b9cdf0" opacity=".6"/></pattern>
@@ -73,7 +73,7 @@ function character(k,s){
 }
 // Hero scene
 const pos=[{x:150,y:120,s:1},{x:390,y:150,s:.92},{x:580,y:178,s:.8}];
-let hero=`<svg viewBox="0 0 900 470" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Three cartoon kids on a brown couch under a blanket">${defs("h")}
+let hero=`<svg direction="ltr" viewBox="0 0 900 470" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="ثلاثة أطفال كرتونيين على كنبة بنية تحت بطانية">${defs("h")}
 <pattern id="blk" width="40" height="40" patternUnits="userSpaceOnUse"><rect width="40" height="40" fill="#b5545f"/><path d="M0 20 Q10 10 20 20 T40 20" stroke="#c96b74" stroke-width="3" fill="none"/></pattern>
 <rect width="900" height="470" fill="#f4efe8"/><rect x="0" y="0" width="900" height="300" fill="#f7f3ee"/>
 <rect x="640" y="40" width="200" height="300" fill="#e9dcc0"/><rect x="650" y="50" width="180" height="290" fill="#d9c79a" opacity=".5"/>
@@ -88,7 +88,7 @@ ${kids.map((k,i)=>`<g transform="translate(${pos[i].x},${pos[i].y}) scale(${pos[
 </svg>`;
 document.getElementById("hero").innerHTML=hero;
 document.getElementById("cards").innerHTML=kids.map(k=>`<div class="card">
-<svg viewBox="20 30 160 240" xmlns="http://www.w3.org/2000/svg">${defs(k.id)}${character(k,k.id)}</svg>
+<svg direction="ltr" viewBox="20 30 160 240" xmlns="http://www.w3.org/2000/svg">${defs(k.id)}${character(k,k.id)}</svg>
 <div class="name" contenteditable="true" spellcheck="false">${k.name}</div><div class="title">${k.title}</div>
 <ul>${k.traits.map(t=>`<li>${t}</li>`).join("")}</ul></div>`).join("");
 </script></body></html>
