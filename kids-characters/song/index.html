@@ -10,7 +10,7 @@ html,body{margin:0;background:#2b1b2e;font-family:Cairo,Tahoma,sans-serif;color:
 #holder{position:relative;width:min(96vw,1280px);aspect-ratio:16/9;overflow:hidden;border-radius:18px;box-shadow:0 12px 40px #0006}
 #stage{position:absolute;top:0;right:0;width:1280px;height:720px;transform-origin:top right;overflow:hidden}
 #scene{position:absolute;inset:0}
-.title{position:absolute;top:18px;left:0;right:0;text-align:center;font-weight:800;font-size:52px;color:#fff;text-shadow:0 4px 0 #d9487b,0 8px 18px #0003}
+.title{position:absolute;top:10px;left:28px;text-align:left;font-weight:800;font-size:42px;color:#fff;text-shadow:0 4px 0 #d9487b,0 8px 18px #0003}
 .nm{position:absolute;top:478px;width:220px;margin-left:-110px;text-align:center;font-weight:800;font-size:34px;color:#7a3b5a;background:#ffffffcc;border-radius:40px;padding:0 10px;transition:none}
 .nm.on{background:#ff5f97;color:#fff;box-shadow:0 6px 18px #ff5f9766}
 .lyr{position:absolute;bottom:22px;left:90px;right:90px;height:150px;background:#ffffffe6;border-radius:28px;box-shadow:0 8px 24px #0002;text-align:center;padding-top:10px}
@@ -27,7 +27,7 @@ html,body{margin:0;background:#2b1b2e;font-family:Cairo,Tahoma,sans-serif;color:
 </style></head><body>
 <div id="wrap">
  <div id="holder"><div id="stage">
-  <svg id="scene" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg" direction="ltr"></svg>
+  <svg id="scene" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg" direction="ltr"><g id="bgl"></g><g id="kidsl"></g><g id="fxl"></g></svg>
   <div class="title">أحبكنّ يا بناتي</div>
   <div class="nm" id="n0" style="left:1020px">ليان</div>
   <div class="nm" id="n1" style="left:640px">ملاك</div>
@@ -128,8 +128,34 @@ function character(k,sing,blink){
 const heart=(x,y,s,c,o)=>`<path transform="translate(${x} ${y}) scale(${s})" d="M0 6 C0 -2 -12 -4 -12 4 C-12 10 -4 15 0 20 C4 15 12 10 12 4 C12 -4 0 -2 0 6Z" fill="${c}" opacity="${o}"/>`;
 
 /* ---------- Frame rendering (pure function of time) ---------- */
-const XS=[1020,640,260];
 const $=id=>document.getElementById(id);
+const XS=[1020,640,260];
+const NAMES=["layan","malak","mira"],PH=[420,385,345];
+const DIM={"layan_front":[192,529],"layan_tq":[169,529],"layan_side":[122,527],"layan_back":[190,526],"malak_front":[198,604],"malak_tq":[196,604],"malak_side":[166,601],"malak_back":[198,599],"mira_front":[183,538],"mira_tq":[175,537],"mira_side":[170,536],"mira_back":[183,534]};
+const VIEWS=["front","tq","tqM","side","sideM","back"];
+$("kidsl").innerHTML=`<defs><radialGradient id="glowK"><stop offset="0" stop-color="#fff6a8" stop-opacity=".95"/><stop offset=".6" stop-color="#ffd1e3" stop-opacity=".5"/><stop offset="1" stop-color="#ffd1e3" stop-opacity="0"/></radialGradient></defs>`+
+ NAMES.map((n,i)=>{const H=PH[i];
+  return `<g id="kid${i}"><circle id="glow${i}" cx="0" cy="${-H/2}" r="${H/2}" fill="url(#glowK)" opacity="0"/><ellipse id="sh${i}" cx="0" cy="-4" rx="60" ry="10" fill="#7a3b5a" opacity=".18"/><g id="body${i}">`+
+  VIEWS.map(v=>{const base=v.replace("M",""),[w,h]=DIM[n+"_"+base],W=w*H/h;
+   return `<image id="v${i}${v}" href="${n}_${base}.png" x="${-W/2}" y="${-H}" width="${W}" height="${H}" ${v.endsWith("M")?'transform="scale(-1 1)"':""} display="none"/>`}).join("")+`</g></g>`}).join("");
+const SPIN=["front","tq","side","back","sideM","tqM","front"];
+function pose(i,S,on,started,ended){
+ const beat=S.beat,bp=beat%1;
+ // spin windows: last 2 beats of each line (held note), intro beats 6-8, outro beats 2-4
+ let spinP=-1;
+ if(!started&&beat>=6)spinP=(beat-6)/2;
+ else if(S.li>=0&&on){const lb=beat-LINES[S.li].start;if(lb>=6)spinP=(lb-6)/2;}
+ else if(ended){const ob=beat-(INTRO+LINES.length*8);if(ob>=1&&ob<3)spinP=(ob-1)/2;}
+ if(spinP>=0&&spinP<1)return{view:SPIN[Math.min(6,Math.floor(spinP*7))],dx:0,hop:-Math.sin(Math.PI*spinP)*30,rot:0};
+ if(!started||ended)return{view:"front",dx:0,hop:-Math.abs(Math.sin(Math.PI*bp))*5,rot:Math.sin(beat*Math.PI/2+i)*2};
+ if(!on)return{view:"front",dx:Math.sin(beat*Math.PI/2)*6,hop:-Math.abs(Math.sin(Math.PI*bp))*5,rot:Math.sin(beat*Math.PI/2+i)*2};
+ // groove: step side to side, turn three-quarter toward the step direction, hop on every beat (bigger on downbeat)
+ const b2=Math.floor(beat)%4;
+ const view=["front","tq","front","tqM"][b2];
+ const dx=Math.sin(beat*Math.PI/2)*26;
+ const hop=-Math.abs(Math.sin(Math.PI*bp))*(b2===0?30:16);
+ return{view,dx,hop,rot:Math.sin(beat*Math.PI/2)*5};
+}
 let lastLine=-2,lastWord=-2,lastBig=null;
 function stateAt(t){
  const beat=t/B;let li=-1;LINES.forEach((L,i)=>{if(beat>=L.start)li=i;});
@@ -147,32 +173,32 @@ window.renderAt=function(t){
  for(let i=0;i<16;i++){const sp=30+(i*37)%40,x=(i*83+40)%1280+Math.sin(t+i)*20,y=760-((t*sp+i*97)%820);svg+=heart(x,y,1+(i%3)*.5,["#ff5f97","#fff","#ffd166","#c77dff"][i%4],.55);}
  // stage floor
  svg+=`<ellipse cx="640" cy="560" rx="680" ry="90" fill="#ffffff" opacity=".35"/>`;
- KIDS.forEach((k,i)=>{
-  const on=S.focus==="all"||S.focus===i,started=S.beat>=INTRO,ended=S.li===-2;
-  const amp=!started?4:on?16:5,bounce=-Math.abs(Math.sin(Math.PI*bp))*amp;
-  const rot=Math.sin(S.beat*Math.PI/2+i)*(on&&started?5:2);
-  const sc=(i===2?1.15:1.32)*(on&&S.focus!=="all"&&!ended?1.12:1);
-  const sing=on&&S.singing&&S.note?Math.max(0,Math.sin(Math.PI*Math.min(1,S.note.p*S.note.len*1.4))):0;
-  const blink=((t+i*1.7)%3.7)<.12;
-  const op=(S.focus==="all"||on)?1:.55;
-  const baseY=i===2?470:465;
-  svg+=`<g opacity="${op}" transform="translate(${XS[i]} ${baseY+bounce}) rotate(${rot}) scale(${sc}) translate(-100 -260)">`;
-  if(on&&S.focus!=="all")svg+=`<circle cx="100" cy="130" r="${135+Math.sin(t*6)*8}" fill="url(#glow)"/>`;
-  svg+=character(k,sing,blink)+`</g>`;
-  if(on&&S.focus!=="all"&&started&&!ended)for(let s=0;s<5;s++){const a=t*1.5+s*1.256;svg+=heart(XS[i]+Math.cos(a)*150,250+Math.sin(a)*120,.9,"#ff5f97",.85);}
-  $("n"+i).className="nm"+(on&&S.focus!=="all"?" on":"");
+ let fx="";
+ NAMES.forEach((n,i)=>{
+  const on=S.focus==="all"||S.focus===i,started=S.beat>=INTRO,ended=S.li===-2,solo=on&&S.focus!=="all"&&!ended;
+  const P=pose(i,S,on,started,ended);
+  const squash=started&&on?1+Math.cos(Math.PI*2*(S.beat%1))*.025:1;
+  const sc=solo?1.1:1, op=(S.focus==="all"||on)?1:.55;
+  const g=$("kid"+i);g.setAttribute("opacity",op);
+  g.setAttribute("transform",`translate(${XS[i]+P.dx} 470) scale(${sc})`);
+  $("body"+i).setAttribute("transform",`translate(0 ${P.hop}) rotate(${P.rot}) scale(${1/squash} ${squash})`);
+  $("sh"+i).setAttribute("rx",55+P.hop*.6);
+  VIEWS.forEach(v=>$("v"+i+v).setAttribute("display",v===P.view?"inline":"none"));
+  const gl=$("glow"+i);gl.setAttribute("opacity",solo?1:0);gl.setAttribute("r",PH[i]*.5+Math.sin(t*6)*8);
+  if(solo&&started)for(let s=0;s<5;s++){const a=t*1.5+s*1.256;fx+=heart(XS[i]+Math.cos(a)*170,290+Math.sin(a)*150,.9,"#ff5f97",.85);}
+  $("n"+i).className="nm"+(solo?" on":"");
  });
- $("scene").innerHTML=svg;
+ $("bgl").innerHTML=svg;$("fxl").innerHTML=fx;
  // big text
- const big=S.beat<INTRO?"أغنية ليان وملاك وميرا":S.li===-2?"نحبكنّ كثيرًا!":"";
+ const big="";
  if(big!==lastBig){$("big").textContent=big;lastBig=big;}
  $("big").style.transform=big?`scale(${1+Math.sin(t*4)*.03})`:"";
  // lyrics
  if(S.li!==lastLine||S.wi!==lastWord){lastLine=S.li;lastWord=S.wi;
   if(S.li>=0){const L=LINES[S.li];$("cur").innerHTML=L.words.map((w,j)=>`<span class="${j<S.wi?"done":j===S.wi?"now":""}">${w}</span>`).join("");
    $("nxt").textContent=LINES[S.li+1]?LINES[S.li+1].t:"";}
-  else if(S.li===-1){$("cur").innerHTML=`<span class="done">♪ استعدّوا للغناء ♪</span>`;$("nxt").textContent=LINES[0].t;}
-  else{$("cur").innerHTML=`<span class="done">♥ ليان ♥ ملاك ♥ ميرا ♥</span>`;$("nxt").textContent="";}}
+  else if(S.li===-1){$("cur").innerHTML=`<span class="done">أغنية ليان وملاك وميرا</span>`;$("nxt").textContent="♪ استعدّوا للغناء ♪";}
+  else{$("cur").innerHTML=`<span class="done">نحبكنّ كثيرًا!</span>`;$("nxt").textContent="♥ ليان ♥ ملاك ♥ ميرا ♥";}}
 };
 window.DURATION=DURATION;
 
