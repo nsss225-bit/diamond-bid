@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>أحبكنّ يا بناتي — أغنية ليان وملاك وميرا</title>
+<style>
+@font-face{font-family:Cairo;src:url(Cairo-600.ttf);font-weight:600}
+@font-face{font-family:Cairo;src:url(Cairo-800.ttf);font-weight:800}
+*{box-sizing:border-box}
+html,body{margin:0;background:#2b1b2e;font-family:Cairo,Tahoma,sans-serif;color:#3a2a22}
+#wrap{width:100vw;display:flex;flex-direction:column;align-items:center;padding:16px 0}
+#holder{position:relative;width:min(96vw,1280px);aspect-ratio:16/9;overflow:hidden;border-radius:18px;box-shadow:0 12px 40px #0006}
+#stage{position:absolute;top:0;right:0;width:1280px;height:720px;transform-origin:top right;overflow:hidden}
+#scene{position:absolute;inset:0}
+.title{position:absolute;top:18px;left:0;right:0;text-align:center;font-weight:800;font-size:52px;color:#fff;text-shadow:0 4px 0 #d9487b,0 8px 18px #0003}
+.nm{position:absolute;top:478px;width:220px;margin-left:-110px;text-align:center;font-weight:800;font-size:34px;color:#7a3b5a;background:#ffffffcc;border-radius:40px;padding:0 10px;transition:none}
+.nm.on{background:#ff5f97;color:#fff;box-shadow:0 6px 18px #ff5f9766}
+.lyr{position:absolute;bottom:22px;left:90px;right:90px;height:150px;background:#ffffffe6;border-radius:28px;box-shadow:0 8px 24px #0002;text-align:center;padding-top:10px}
+.cur{font-size:50px;font-weight:800;line-height:1.5;white-space:nowrap}
+.cur span{display:inline-block;margin:0 9px;color:#b9a3ad}
+.cur span.done{color:#e23d7a}
+.cur span.now{color:#e23d7a;transform:scale(1.15)}
+.nxt{font-size:26px;font-weight:600;color:#a78d99;margin-top:-4px}
+.big{position:absolute;left:0;right:0;top:250px;text-align:center;font-size:84px;font-weight:800;color:#fff;text-shadow:0 5px 0 #d9487b,0 10px 30px #0004}
+#ctrl{margin-top:16px;display:flex;gap:12px;flex-wrap:wrap;justify-content:center}
+#ctrl button,#ctrl a{font-family:inherit;font-size:20px;font-weight:800;border:0;border-radius:30px;padding:10px 26px;cursor:pointer;background:#ff5f97;color:#fff;text-decoration:none}
+#ctrl .alt{background:#fff;color:#7a3b5a}
+.cap #wrap{padding:0}.cap #holder{width:1280px;height:720px;border-radius:0;box-shadow:none}.cap #ctrl{display:none}
+</style></head><body>
+<div id="wrap">
+ <div id="holder"><div id="stage">
+  <svg id="scene" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg" direction="ltr"></svg>
+  <div class="title">أحبكنّ يا بناتي</div>
+  <div class="nm" id="n0" style="left:1020px">ليان</div>
+  <div class="nm" id="n1" style="left:640px">ملاك</div>
+  <div class="nm" id="n2" style="left:260px">ميرا</div>
+  <div class="big" id="big"></div>
+  <div class="lyr"><div class="cur" id="cur"></div><div class="nxt" id="nxt"></div></div>
+ </div></div>
+ <div id="ctrl"><button id="play">▶ تشغيل الأغنية</button><button class="alt" id="restart">⟲ من البداية</button><a class="alt" href="song.mp4" download>⬇ تحميل الفيديو</a></div>
+</div>
+<script>
+/* ---------- Song ---------- */
+const BPM=100, B=60/BPM, INTRO=8;
+const P1=[[64,1],[64,1],[67,1],[64,1],[62,1],[62,1],[60,2]];
+const P2=[[64,1],[64,1],[67,1],[69,1],[67,1],[65,1],[64,2]];
+const P3=[[69,1],[69,1],[67,1],[64,1],[65,1],[64,1],[62,2]];
+const P4=[[67,1],[67,1],[64,1],[62,1],[62,1],[64,1],[60,2]];
+const V1=[[67,1],[67,1],[69,1],[67,1],[65,1],[64,1],[62,2]];
+const V2=[[65,1],[65,1],[67,1],[65,1],[64,1],[62,1],[60,2]];
+const CH={C:[48,52,55],G:[43,47,50],F:[41,45,48]};
+const chorus=[
+ {t:"أحبكنّ يا بناتي",m:P1,c:["C","G"],f:"all"},
+ {t:"يا نور عيني وحياتي",m:P2,c:["C","C"],f:"all"},
+ {t:"ليان وملاك وميرا",m:P3,c:["F","G"],f:[0,1,2]},
+ {t:"إنتنّ فرحة أوقاتي",m:P4,c:["G","C"],f:"all"}];
+const LINES=[...chorus,
+ {t:"ليان ضحكتها تنوّر",m:V1,c:["C","G"],f:0},
+ {t:"بسمتها أحلى من السكّر",m:V2,c:["F","C"],f:0},
+ {t:"ملاك عيونها بتلمع",m:V1,c:["C","G"],f:1},
+ {t:"بتسأل دايم وبتسمع",m:V2,c:["F","C"],f:1},
+ {t:"ميرا صغيرة وأميرة",m:V1,c:["C","G"],f:2},
+ {t:"بتملا البيت فرحة كبيرة",m:V2,c:["F","C"],f:2},
+ ...chorus];
+LINES.forEach((L,i)=>{LINES[i]=L={...L};L.start=INTRO+i*8;L.words=L.t.split(" ");});
+const TOTAL_BEATS=INTRO+LINES.length*8+8, DURATION=TOTAL_BEATS*B;
+
+/* ---------- Audio ---------- */
+const hz=m=>440*Math.pow(2,(m-69)/12);
+function schedule(ctx,t0){
+ const out=ctx.createDynamicsCompressor();const master=ctx.createGain();master.gain.value=.8;out.connect(master);master.connect(ctx.destination);
+ const nb=ctx.createBuffer(1,ctx.sampleRate*.3,ctx.sampleRate);const d=nb.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
+ const tone=(m,at,dur,type,vol,att=.01)=>{const o=ctx.createOscillator(),g=ctx.createGain();o.type=type;o.frequency.value=hz(m);
+  g.gain.setValueAtTime(0,at);g.gain.linearRampToValueAtTime(vol,at+att);g.gain.exponentialRampToValueAtTime(vol*.35,at+dur*.6);g.gain.exponentialRampToValueAtTime(.0001,at+dur+.15);
+  o.connect(g);g.connect(out);o.start(at);o.stop(at+dur+.2);};
+ const bell=(m,at,dur,v=.22)=>{tone(m+12,at,dur,"triangle",v);tone(m+24,at,Math.min(dur,.4),"sine",v*.25,.005);};
+ const kick=at=>{const o=ctx.createOscillator(),g=ctx.createGain();o.frequency.setValueAtTime(140,at);o.frequency.exponentialRampToValueAtTime(45,at+.15);g.gain.setValueAtTime(.55,at);g.gain.exponentialRampToValueAtTime(.001,at+.25);o.connect(g);g.connect(out);o.start(at);o.stop(at+.3);};
+ const noise=(at,vol,freq,len)=>{const s=ctx.createBufferSource();s.buffer=nb;const f=ctx.createBiquadFilter();f.type="bandpass";f.frequency.value=freq;const g=ctx.createGain();g.gain.setValueAtTime(vol,at);g.gain.exponentialRampToValueAtTime(.001,at+len);s.connect(f);f.connect(g);g.connect(out);s.start(at);s.stop(at+len+.02);};
+ const bar=(chord,beat,drums)=>{const at=t0+beat*B;CH[chord].forEach(m=>tone(m+12,at,4*B,"sine",.05,.08));
+  tone(CH[chord][0]-12,at,B*1.6,"triangle",.28);tone(CH[chord][0]-12,at+2*B,B*1.6,"triangle",.22);
+  if(drums){kick(at);kick(at+2*B);noise(at+B,.35,1800,.12);noise(at+3*B,.35,1800,.12);for(let e=0;e<8;e++)noise(at+e*B/2,.07,8000,.04);}};
+ // intro
+ [[60,64,67,72,67,64,60,64],[55,59,62,67,62,59,55,59]].forEach((arp,b)=>arp.forEach((m,k)=>bell(m,t0+(b*4+k*.5)*B,B*.5,.16)));
+ bar("C",0,false);bar("G",4,false);
+ LINES.forEach(L=>{let bt=L.start;L.m.forEach(([m,len])=>{bell(m,t0+bt*B,len*B);bt+=len;});bar(L.c[0],L.start,true);bar(L.c[1],L.start+4,true);});
+ const end=INTRO+LINES.length*8;bar("C",end,false);[60,64,67,72].forEach((m,k)=>bell(m,t0+(end+k*.5)*B,3*B,.18));
+}
+function wavBase64(buf){const ch=buf.numberOfChannels,len=buf.length,sr=buf.sampleRate;const ab=new ArrayBuffer(44+len*ch*2),v=new DataView(ab);
+ const w=(o,s)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i));};
+ w(0,"RIFF");v.setUint32(4,36+len*ch*2,true);w(8,"WAVEfmt ");v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,ch,true);v.setUint32(24,sr,true);v.setUint32(28,sr*ch*2,true);v.setUint16(32,ch*2,true);v.setUint16(34,16,true);w(36,"data");v.setUint32(40,len*ch*2,true);
+ let o=44;const data=[...Array(ch)].map((_,c)=>buf.getChannelData(c));for(let i=0;i<len;i++)for(let c=0;c<ch;c++){const s=Math.max(-1,Math.min(1,data[c][i]));v.setInt16(o,s*32767,true);o+=2;}
+ let bin="";const u=new Uint8Array(ab);for(let i=0;i<u.length;i+=32768)bin+=String.fromCharCode.apply(null,u.subarray(i,i+32768));return btoa(bin);}
+window.renderWav=async()=>{const sr=44100,ctx=new OfflineAudioContext(2,Math.ceil(sr*(DURATION+.5)),sr);schedule(ctx,0);return wavBase64(await ctx.startRendering());};
+
+/* ---------- Characters ---------- */
+const SKIN="#c98f68",SKIN_SH="#b37a55",HAIR="#1e1412";
+const KIDS=[{hair:"buns",outfit:"sweat",mouth:"grin",snack:true},{hair:"bangs",outfit:"dress",mouth:"small"},{hair:"curly",outfit:"gingham",mouth:"oh",small:true}];
+const DEFS=`<defs><pattern id="ging" width="10" height="10" patternUnits="userSpaceOnUse"><rect width="10" height="10" fill="#e6efff"/><rect width="5" height="10" fill="#b9cdf0" opacity=".6"/><rect width="10" height="5" fill="#b9cdf0" opacity=".6"/></pattern>
+<pattern id="spark" width="18" height="18" patternUnits="userSpaceOnUse"><rect width="18" height="18" fill="#ecdcc8"/><circle cx="4" cy="5" r="1.4" fill="#fff"/><circle cx="13" cy="13" r="1.1" fill="#d9b98f"/></pattern>
+<radialGradient id="glow"><stop offset="0" stop-color="#fff6a8" stop-opacity=".95"/><stop offset=".6" stop-color="#ffd1e3" stop-opacity=".5"/><stop offset="1" stop-color="#ffd1e3" stop-opacity="0"/></radialGradient>
+<linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffb3d1"/><stop offset=".55" stop-color="#d9b8ff"/><stop offset="1" stop-color="#ffe0ec"/></linearGradient></defs>`;
+function hair(k,back){
+ if(k.hair==="buns")return back?`<circle cx="56" cy="62" r="15" fill="${HAIR}"/><circle cx="144" cy="62" r="15" fill="${HAIR}"/><rect x="62" y="68" width="10" height="7" rx="3" fill="#f06fa0" transform="rotate(35 67 71)"/><rect x="128" y="68" width="10" height="7" rx="3" fill="#f06fa0" transform="rotate(-35 133 71)"/>`
+  :`<path d="M47 112 Q44 48 100 46 Q156 48 153 112 Q148 80 128 74 Q100 70 100 70 Q100 70 72 74 Q52 80 47 112Z" fill="${HAIR}"/><path d="M100 48 L100 72" stroke="#3a2a26" stroke-width="2"/>`;
+ if(k.hair==="bangs")return back?`<path d="M46 100 Q28 150 40 190 Q56 196 60 170 Q56 140 58 110Z" fill="${HAIR}"/><path d="M154 100 Q172 150 160 190 Q144 196 140 170 Q144 140 142 110Z" fill="${HAIR}"/><circle cx="52" cy="104" r="5" fill="#f2c6d8"/><circle cx="148" cy="104" r="5" fill="#f2c6d8"/>`
+  :`<path d="M46 118 Q40 46 100 44 Q160 46 154 118 Q150 96 144 92 L138 100 L130 90 L120 100 L110 89 L100 99 L90 89 L80 100 L70 90 L62 100 L56 92 Q50 98 46 118Z" fill="${HAIR}"/>`;
+ if(back)return"";let s="";[[58,78,16],[72,58,17],[94,50,18],[118,52,17],[138,64,16],[148,84,13],[52,96,12],[84,66,12],[110,66,12],[130,74,11]].forEach(([x,y,r])=>s+=`<circle cx="${x}" cy="${y}" r="${r}" fill="${HAIR}"/>`);
+ return s+`<path d="M70 70 q6 -8 12 0 M112 62 q6 -8 12 0" stroke="#3a2a26" stroke-width="2" fill="none"/>`;}
+function outfit(k){
+ if(k.outfit==="sweat")return`<path d="M50 260 Q48 178 100 170 Q152 178 150 260Z" fill="#a3a8ae"/><path d="M50 260 Q48 200 56 190 L60 260Z" fill="#f28db2"/><path d="M150 260 Q152 200 144 190 L140 260Z" fill="#f28db2"/><text x="100" y="222" text-anchor="middle" font-family="Georgia,serif" font-weight="900" font-size="13" fill="#ee6f9c">NEW YORK</text><path d="M86 172 Q100 182 114 172" stroke="#8d9298" stroke-width="4" fill="none"/>`;
+ if(k.outfit==="dress")return`<path d="M50 260 Q50 180 100 170 Q150 180 150 260Z" fill="url(#spark)"/><path d="M84 172 Q100 186 116 172" stroke="#d2b896" stroke-width="3" fill="none"/><circle cx="100" cy="194" r="2.5" fill="#c9a26b"/><circle cx="100" cy="208" r="2.5" fill="#c9a26b"/>`;
+ return`<path d="M52 260 Q50 180 100 170 Q150 180 148 260Z" fill="url(#ging)"/><path d="M80 172 Q100 192 120 172 Q100 182 80 172Z" fill="#fff"/><circle cx="100" cy="200" r="3" fill="#f2a6c3"/>`;}
+function mouth(k,sing){
+ if(sing>.08)return`<ellipse cx="100" cy="141" rx="${8+sing*3}" ry="${2+sing*9}" fill="#7a2b2b"/><ellipse cx="100" cy="${142+sing*5}" rx="${4+sing*2}" ry="${1+sing*3}" fill="#d86a6a"/>`;
+ if(k.mouth==="grin")return`<path d="M80 136 Q100 160 120 136 Q100 144 80 136Z" fill="#7a2b2b"/><path d="M84 138 Q100 143 116 138 L114 142 Q100 146 86 142Z" fill="#fff"/><rect x="97" y="138" width="6" height="5" fill="#7a2b2b"/>`;
+ if(k.mouth==="small")return`<path d="M90 139 Q100 147 110 139" stroke="#7a3b35" stroke-width="3" fill="none" stroke-linecap="round"/>`;
+ return`<ellipse cx="100" cy="142" rx="6" ry="7" fill="#7a2b2b"/><ellipse cx="100" cy="145" rx="3.5" ry="2.5" fill="#d86a6a"/>`;}
+function eyes(blink){const ry=blink?1.5:11;
+ return[80,120].map(x=>`<ellipse cx="${x}" cy="114" rx="9.5" ry="${ry}" fill="#1a1110"/>${blink?"":`<circle cx="${x+3}" cy="109" r="3.6" fill="#fff"/><circle cx="${x-3}" cy="119" r="1.6" fill="#fff"/>`}`).join("")
+ +`<path d="M70 96 Q80 91 89 96 M111 96 Q120 91 130 96" stroke="${HAIR}" stroke-width="3" fill="none" stroke-linecap="round"/>`;}
+function character(k,sing,blink){
+ return`${hair(k,true)}${outfit(k)}<rect x="90" y="150" width="20" height="24" rx="8" fill="${SKIN_SH}"/>
+ <circle cx="48" cy="118" r="10" fill="${SKIN}"/><circle cx="152" cy="118" r="10" fill="${SKIN}"/>
+ ${k.small?`<circle cx="48" cy="128" r="2.5" fill="#f5c542"/><circle cx="152" cy="128" r="2.5" fill="#f5c542"/>`:""}
+ <ellipse cx="100" cy="112" rx="52" ry="50" fill="${SKIN}"/>
+ <ellipse cx="68" cy="132" rx="9" ry="6" fill="#ef7c8e" opacity=".4"/><ellipse cx="132" cy="132" rx="9" ry="6" fill="#ef7c8e" opacity=".4"/>
+ ${eyes(blink)}<path d="M98 124 Q100 128 103 125" stroke="${SKIN_SH}" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+ ${mouth(k,sing)}${hair(k,false)}
+ ${k.snack?`<circle cx="36" cy="240" r="12" fill="${SKIN}"/><circle cx="30" cy="227" r="10" fill="#f39b2a"/><path d="M26 221 q4 -2 6 1" stroke="#ffd08a" stroke-width="2" fill="none"/>`:""}`;}
+const heart=(x,y,s,c,o)=>`<path transform="translate(${x} ${y}) scale(${s})" d="M0 6 C0 -2 -12 -4 -12 4 C-12 10 -4 15 0 20 C4 15 12 10 12 4 C12 -4 0 -2 0 6Z" fill="${c}" opacity="${o}"/>`;
+
+/* ---------- Frame rendering (pure function of time) ---------- */
+const XS=[1020,640,260];
+const $=id=>document.getElementById(id);
+let lastLine=-2,lastWord=-2,lastBig=null;
+function stateAt(t){
+ const beat=t/B;let li=-1;LINES.forEach((L,i)=>{if(beat>=L.start)li=i;});
+ if(li>=0&&beat>=LINES[li].start+8)li=-2; // outro
+ let focus="all",wi=-1,singing=false,note=null;
+ if(li>=0){const L=LINES[li],lb=beat-L.start;wi=Math.min(L.words.length-1,Math.floor(lb/(6/L.words.length)));if(lb>=7.6)wi=L.words.length;
+  focus=Array.isArray(L.f)?L.f[Math.max(0,Math.min(2,wi))]:L.f;
+  let acc=0;for(const[m,len]of L.m){if(lb>=acc&&lb<acc+len){note={p:(lb-acc)/len,len};break;}acc+=len;}singing=!!note;}
+ return{beat,li,wi,focus,singing,note};}
+window.renderAt=function(t){
+ const S=stateAt(t);const bp=S.beat%1;let svg=DEFS+`<rect width="1280" height="720" fill="url(#sky)"/>`;
+ // sun rays
+ svg+=`<g transform="translate(640 330) rotate(${t*8})" opacity=".18">${[...Array(12)].map((_,i)=>`<path d="M0 0 L-40 -700 L40 -700Z" fill="#fff" transform="rotate(${i*30})"/>`).join("")}</g>`;
+ // floating hearts
+ for(let i=0;i<16;i++){const sp=30+(i*37)%40,x=(i*83+40)%1280+Math.sin(t+i)*20,y=760-((t*sp+i*97)%820);svg+=heart(x,y,1+(i%3)*.5,["#ff5f97","#fff","#ffd166","#c77dff"][i%4],.55);}
+ // stage floor
+ svg+=`<ellipse cx="640" cy="560" rx="680" ry="90" fill="#ffffff" opacity=".35"/>`;
+ KIDS.forEach((k,i)=>{
+  const on=S.focus==="all"||S.focus===i,started=S.beat>=INTRO,ended=S.li===-2;
+  const amp=!started?4:on?16:5,bounce=-Math.abs(Math.sin(Math.PI*bp))*amp;
+  const rot=Math.sin(S.beat*Math.PI/2+i)*(on&&started?5:2);
+  const sc=(i===2?1.15:1.32)*(on&&S.focus!=="all"&&!ended?1.12:1);
+  const sing=on&&S.singing&&S.note?Math.max(0,Math.sin(Math.PI*Math.min(1,S.note.p*S.note.len*1.4))):0;
+  const blink=((t+i*1.7)%3.7)<.12;
+  const op=(S.focus==="all"||on)?1:.55;
+  const baseY=i===2?470:465;
+  svg+=`<g opacity="${op}" transform="translate(${XS[i]} ${baseY+bounce}) rotate(${rot}) scale(${sc}) translate(-100 -260)">`;
+  if(on&&S.focus!=="all")svg+=`<circle cx="100" cy="130" r="${135+Math.sin(t*6)*8}" fill="url(#glow)"/>`;
+  svg+=character(k,sing,blink)+`</g>`;
+  if(on&&S.focus!=="all"&&started&&!ended)for(let s=0;s<5;s++){const a=t*1.5+s*1.256;svg+=heart(XS[i]+Math.cos(a)*150,250+Math.sin(a)*120,.9,"#ff5f97",.85);}
+  $("n"+i).className="nm"+(on&&S.focus!=="all"?" on":"");
+ });
+ $("scene").innerHTML=svg;
+ // big text
+ const big=S.beat<INTRO?"أغنية ليان وملاك وميرا":S.li===-2?"نحبكنّ كثيرًا!":"";
+ if(big!==lastBig){$("big").textContent=big;lastBig=big;}
+ $("big").style.transform=big?`scale(${1+Math.sin(t*4)*.03})`:"";
+ // lyrics
+ if(S.li!==lastLine||S.wi!==lastWord){lastLine=S.li;lastWord=S.wi;
+  if(S.li>=0){const L=LINES[S.li];$("cur").innerHTML=L.words.map((w,j)=>`<span class="${j<S.wi?"done":j===S.wi?"now":""}">${w}</span>`).join("");
+   $("nxt").textContent=LINES[S.li+1]?LINES[S.li+1].t:"";}
+  else if(S.li===-1){$("cur").innerHTML=`<span class="done">♪ استعدّوا للغناء ♪</span>`;$("nxt").textContent=LINES[0].t;}
+  else{$("cur").innerHTML=`<span class="done">♥ ليان ♥ ملاك ♥ ميرا ♥</span>`;$("nxt").textContent="";}}
+};
+window.DURATION=DURATION;
+
+/* ---------- Player ---------- */
+const cap=new URLSearchParams(location.search).has("capture");if(cap)document.body.classList.add("cap");
+function fit(){if(cap)return;const w=$("holder").clientWidth;$("stage").style.transform=`scale(${w/1280})`;}
+addEventListener("resize",fit);fit();renderAt(0);
+let actx=null,t0=0,raf=0;
+function stop(){if(actx){actx.close();actx=null;}cancelAnimationFrame(raf);$("play").textContent="▶ تشغيل الأغنية";}
+function start(){stop();actx=new AudioContext();t0=actx.currentTime+.15;schedule(actx,t0);$("play").textContent="⏸ إيقاف";
+ const loop=()=>{if(!actx)return;const t=actx.currentTime-t0;if(t>DURATION){stop();renderAt(DURATION);return;}renderAt(Math.max(0,t));raf=requestAnimationFrame(loop);};loop();}
+$("play").onclick=()=>actx?stop():start();
+$("restart").onclick=start;
+</script></body></html>
