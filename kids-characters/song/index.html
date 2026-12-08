@@ -27,7 +27,7 @@ html,body{margin:0;background:#2b1b2e;font-family:Cairo,Tahoma,sans-serif;color:
 </style></head><body>
 <div id="wrap">
  <div id="holder"><div id="stage">
-  <svg id="scene" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg" direction="ltr"><g id="bgl"></g><g id="kidsl"></g><g id="fxl"></g></svg>
+  <svg id="scene" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg" direction="ltr"><g id="bgl"></g></svg><canvas id="kc" width="1280" height="720" style="position:absolute;inset:0"></canvas><svg viewBox="0 0 1280 720" style="position:absolute;inset:0" xmlns="http://www.w3.org/2000/svg" direction="ltr"><g id="fxl"></g></svg>
   <div class="title">أحبكنّ يا بناتي</div>
   <div class="nm" id="n0" style="left:1020px">ليان</div>
   <div class="nm" id="n1" style="left:640px">ملاك</div>
@@ -133,11 +133,12 @@ const XS=[1020,640,260];
 const NAMES=["layan","malak","mira"],PH=[420,385,345];
 const DIM={"layan_front":[192,529],"layan_tq":[169,529],"layan_side":[122,527],"layan_back":[190,526],"malak_front":[198,604],"malak_tq":[196,604],"malak_side":[166,601],"malak_back":[198,599],"mira_front":[183,538],"mira_tq":[175,537],"mira_side":[170,536],"mira_back":[183,534]};
 const VIEWS=["front","tq","tqM","side","sideM","back"];
-$("kidsl").innerHTML=`<defs><radialGradient id="glowK"><stop offset="0" stop-color="#fff6a8" stop-opacity=".95"/><stop offset=".6" stop-color="#ffd1e3" stop-opacity=".5"/><stop offset="1" stop-color="#ffd1e3" stop-opacity="0"/></radialGradient></defs>`+
- NAMES.map((n,i)=>{const H=PH[i];
-  return `<g id="kid${i}"><circle id="glow${i}" cx="0" cy="${-H/2}" r="${H/2}" fill="url(#glowK)" opacity="0"/><ellipse id="sh${i}" cx="0" cy="-4" rx="60" ry="10" fill="#7a3b5a" opacity=".18"/><g id="body${i}">`+
-  VIEWS.map(v=>{const base=v.replace("M",""),[w,h]=DIM[n+"_"+base],W=w*H/h;
-   return `<image id="v${i}${v}" href="${n}_${base}.png" x="${-W/2}" y="${-H}" width="${W}" height="${H}" ${v.endsWith("M")?'transform="scale(-1 1)"':""} display="none"/>`}).join("")+`</g></g>`}).join("");
+const ARMS={layan:[{f:"layan_arm0",px:28,py:158,dir:1}],malak:[{f:"malak_arm0",px:22,py:258,dir:1},{f:"malak_arm1",px:176,py:258,dir:-1}],mira:[]};
+const IMG={};let loaded=0,toLoad=0;
+function load(f){toLoad++;const im=new Image();im.onload=()=>{loaded++;};im.src=f+".png";IMG[f]=im;}
+NAMES.forEach(n=>{["front","tq","side","back"].forEach(v=>load(n+"_"+v));if(ARMS[n].length){load(n+"_body");ARMS[n].forEach(a=>load(a.f));}});
+window.imagesReady=()=>loaded===toLoad;
+const kc=document.getElementById("kc").getContext("2d");
 const SPIN=["front","tq","side","back","sideM","tqM","front"];
 function pose(i,S,on,started,ended){
  const beat=S.beat,bp=beat%1;
@@ -151,7 +152,7 @@ function pose(i,S,on,started,ended){
  if(!on)return{view:"front",dx:Math.sin(beat*Math.PI/2)*6,hop:-Math.abs(Math.sin(Math.PI*bp))*5,rot:Math.sin(beat*Math.PI/2+i)*2};
  // groove: step side to side, turn three-quarter toward the step direction, hop on every beat (bigger on downbeat)
  const b2=Math.floor(beat)%4;
- const view=["front","tq","front","tqM"][b2];
+ const view="front";
  const dx=Math.sin(beat*Math.PI/2)*26;
  const hop=-Math.abs(Math.sin(Math.PI*bp))*(b2===0?30:16);
  return{view,dx,hop,rot:Math.sin(beat*Math.PI/2)*5};
@@ -174,17 +175,37 @@ window.renderAt=function(t){
  // stage floor
  svg+=`<ellipse cx="640" cy="560" rx="680" ry="90" fill="#ffffff" opacity=".35"/>`;
  let fx="";
+ kc.clearRect(0,0,1280,720);
  NAMES.forEach((n,i)=>{
   const on=S.focus==="all"||S.focus===i,started=S.beat>=INTRO,ended=S.li===-2,solo=on&&S.focus!=="all"&&!ended;
-  const P=pose(i,S,on,started,ended);
-  const squash=started&&on?1+Math.cos(Math.PI*2*(S.beat%1))*.025:1;
-  const sc=solo?1.1:1, op=(S.focus==="all"||on)?1:.55;
-  const g=$("kid"+i);g.setAttribute("opacity",op);
-  g.setAttribute("transform",`translate(${XS[i]+P.dx} 470) scale(${sc})`);
-  $("body"+i).setAttribute("transform",`translate(0 ${P.hop}) rotate(${P.rot}) scale(${1/squash} ${squash})`);
-  $("sh"+i).setAttribute("rx",55+P.hop*.6);
-  VIEWS.forEach(v=>$("v"+i+v).setAttribute("display",v===P.view?"inline":"none"));
-  const gl=$("glow"+i);gl.setAttribute("opacity",solo?1:0);gl.setAttribute("r",PH[i]*.5+Math.sin(t*6)*8);
+  const P=pose(i,S,on,started,ended),beat=S.beat;
+  const dancing=started&&on&&!ended;
+  const squash=dancing?1+Math.cos(Math.PI*2*(beat%1))*.025:1;
+  const sc=solo?1.1:1, op=(S.focus==="all"||on)?1:.55, H=PH[i];
+  // body wiggle: hips sway one way, head the other, feet planted
+  const A=dancing?16:4, ph=Math.sin(beat*Math.PI+i);
+  const wig=yn=>A*ph*(Math.exp(-Math.pow((yn-.6)/.17,2))-.6*Math.max(0,(.45-yn)/.45));
+  kc.save();kc.globalAlpha=op;kc.translate(XS[i]+P.dx,470);kc.scale(sc,sc);
+  if(solo){const r=H*.5+Math.sin(t*6)*8,gr=kc.createRadialGradient(0,-H/2,0,0,-H/2,r);gr.addColorStop(0,"rgba(255,246,168,.95)");gr.addColorStop(.6,"rgba(255,209,227,.5)");gr.addColorStop(1,"rgba(255,209,227,0)");kc.fillStyle=gr;kc.beginPath();kc.arc(0,-H/2,r,0,7);kc.fill();}
+  kc.fillStyle="rgba(122,59,90,.18)";kc.beginPath();kc.ellipse(0,-4,Math.max(20,55+P.hop*.6),10,0,0,7);kc.fill();
+  kc.translate(0,P.hop);kc.rotate(P.rot*Math.PI/180);kc.scale(1/squash,squash);
+  const mir=P.view.endsWith("M"),base=P.view.replace("M",""),useArms=false; // hand movement turned off
+  const img=IMG[n+"_"+(useArms?"body":base)],w=img.naturalWidth,h=img.naturalHeight,k=H/h,W=w*k;
+  if(mir)kc.scale(-1,1);
+  if(useArms){
+   const bar=Math.floor(beat/4)%2;
+   ARMS[n].forEach((a,j)=>{
+    let deg;
+    if(!dancing)deg=4+Math.sin(beat*Math.PI+j)*4;
+    else if(bar===0)deg=(.5-.5*Math.cos(Math.PI*beat))*60;           // both arms flap up and down
+    else deg=Math.max(0,Math.sin(Math.PI*beat)*(j?-1:1))*75+6;      // arms take turns waving
+    if(n==="layan")deg*=.7;
+    const ai=IMG[a.f],ox=-W/2+wig(a.py/h),pxs=ox+a.px*k,pys=-H+a.py*k;
+    kc.save();kc.translate(pxs,pys);kc.rotate(a.dir*deg*Math.PI/180);
+    kc.drawImage(ai,-a.px*k,-a.py*k,W,H);kc.restore();});
+  }
+  for(let sy=0;sy<h;sy+=6){const sh=Math.min(7,h-sy);kc.drawImage(img,0,sy,w,sh,-W/2+wig(sy/h),-H+sy*k,W,sh*k);}
+  kc.restore();
   if(solo&&started)for(let s=0;s<5;s++){const a=t*1.5+s*1.256;fx+=heart(XS[i]+Math.cos(a)*170,290+Math.sin(a)*150,.9,"#ff5f97",.85);}
   $("n"+i).className="nm"+(solo?" on":"");
  });
@@ -205,7 +226,7 @@ window.DURATION=DURATION;
 /* ---------- Player ---------- */
 const cap=new URLSearchParams(location.search).has("capture");if(cap)document.body.classList.add("cap");
 function fit(){if(cap)return;const w=$("holder").clientWidth;$("stage").style.transform=`scale(${w/1280})`;}
-addEventListener("resize",fit);fit();renderAt(0);
+addEventListener("resize",fit);fit();(function w(){imagesReady()?renderAt(0):setTimeout(w,50);})();
 let actx=null,t0=0,raf=0;
 function stop(){if(actx){actx.close();actx=null;}cancelAnimationFrame(raf);$("play").textContent="▶ تشغيل الأغنية";}
 function start(){stop();actx=new AudioContext();t0=actx.currentTime+.15;schedule(actx,t0);$("play").textContent="⏸ إيقاف";
