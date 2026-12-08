@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Couch Crew — Character Sheet</title>
+<style>
+:root{--bg:#fbf6ef;--ink:#3a2a22;--muted:#7a6558;--card:#fff}
+*{box-sizing:border-box}body{margin:0;font-family:ui-rounded,"Nunito","Segoe UI",system-ui,sans-serif;background:var(--bg);color:var(--ink)}
+header{text-align:center;padding:32px 16px 8px}h1{margin:0;font-size:clamp(28px,5vw,44px);letter-spacing:.5px}
+header p{color:var(--muted);margin:6px 0 0}
+.hero{max-width:960px;margin:16px auto;padding:0 16px}.hero svg{width:100%;height:auto;border-radius:24px;box-shadow:0 10px 30px #5a3a2a22}
+.cards{max-width:960px;margin:24px auto 48px;padding:0 16px;display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:20px}
+.card{background:var(--card);border-radius:22px;padding:18px;box-shadow:0 6px 20px #5a3a2a18;text-align:center;transition:transform .2s}
+.card:hover{transform:translateY(-4px) rotate(-.5deg)}
+.card svg{width:100%;max-width:240px;height:auto}
+.name{font-size:22px;font-weight:800;margin:6px 0 2px;outline:none;border-bottom:2px dashed transparent}
+.name:focus{border-bottom-color:#e07a9a}
+.title{color:#c0507a;font-weight:700;font-size:14px;text-transform:uppercase;letter-spacing:1px}
+.card ul{text-align:left;color:var(--muted);font-size:14px;line-height:1.6;padding-left:20px;margin:12px 0 0}
+.hint{text-align:center;color:var(--muted);font-size:13px;margin-top:-30px;padding-bottom:30px}
+</style></head><body>
+<header><h1>The Couch Crew</h1><p>Movie night, blankets on, snacks ready.</p></header>
+<div class="hero" id="hero"></div>
+<div class="cards" id="cards"></div>
+<p class="hint">Tap a name to type in the real one.</p>
+<script>
+const SKIN="#c98f68", SKIN_SH="#b37a55", HAIR="#1e1412";
+const kids=[
+ {id:"a",name:"Big Sister",title:"The Snack Captain",hair:"buns",outfit:"sweat",mouth:"grin",snack:true,
+  traits:["Biggest smile on the couch","Never without a snack in hand","Wears her NEW YORK sweatshirt like a uniform","Special move: the contagious giggle"]},
+ {id:"b",name:"Middle Sister",title:"The Curious Watcher",hair:"bangs",outfit:"dress",mouth:"small",
+  traits:["Eyes locked on the screen","Sparkly dress, always","Asks the best \"why?\" questions","Special move: the serious stare"]},
+ {id:"c",name:"Little One",title:"The Tiny Boss",hair:"curly",outfit:"gingham",mouth:"oh",small:true,
+  traits:["Smallest member, biggest opinions","Signature look: the surprised \"ooh!\"","Wild curls that refuse to be combed","Special move: claiming the warmest blanket spot"]}
+];
+function defs(s){return `<defs>
+<pattern id="ging${s}" width="10" height="10" patternUnits="userSpaceOnUse"><rect width="10" height="10" fill="#e6efff"/><rect width="5" height="10" fill="#b9cdf0" opacity=".6"/><rect width="10" height="5" fill="#b9cdf0" opacity=".6"/></pattern>
+<pattern id="spark${s}" width="18" height="18" patternUnits="userSpaceOnUse"><rect width="18" height="18" fill="#ecdcc8"/><circle cx="4" cy="5" r="1.4" fill="#fff"/><circle cx="13" cy="13" r="1.1" fill="#d9b98f"/></pattern>
+</defs>`}
+function hair(k,back){
+ if(k.hair==="buns") return back?`<circle cx="56" cy="62" r="15" fill="${HAIR}"/><circle cx="144" cy="62" r="15" fill="${HAIR}"/><rect x="62" y="68" width="10" height="7" rx="3" fill="#f06fa0" transform="rotate(35 67 71)"/><rect x="128" y="68" width="10" height="7" rx="3" fill="#f06fa0" transform="rotate(-35 133 71)"/>`
+  :`<path d="M47 112 Q44 48 100 46 Q156 48 153 112 Q148 80 128 74 Q100 70 100 70 Q100 70 72 74 Q52 80 47 112Z" fill="${HAIR}"/><path d="M100 48 L100 72" stroke="#3a2a26" stroke-width="2"/>`;
+ if(k.hair==="bangs") return back?`<path d="M46 100 Q28 150 40 190 Q56 196 60 170 Q56 140 58 110Z" fill="${HAIR}"/><path d="M154 100 Q172 150 160 190 Q144 196 140 170 Q144 140 142 110Z" fill="${HAIR}"/><circle cx="52" cy="104" r="5" fill="#f2c6d8"/><circle cx="148" cy="104" r="5" fill="#f2c6d8"/>`
+  :`<path d="M46 118 Q40 46 100 44 Q160 46 154 118 Q150 96 144 92 L138 100 L130 90 L120 100 L110 89 L100 99 L90 89 L80 100 L70 90 L62 100 L56 92 Q50 98 46 118Z" fill="${HAIR}"/>`;
+ // curly
+ if(back) return "";
+ let s="";[[58,78,16],[72,58,17],[94,50,18],[118,52,17],[138,64,16],[148,84,13],[52,96,12],[84,66,12],[110,66,12],[130,74,11]].forEach(([x,y,r])=>s+=`<circle cx="${x}" cy="${y}" r="${r}" fill="${HAIR}"/>`);
+ return s+`<path d="M70 70 q6 -8 12 0 M112 62 q6 -8 12 0" stroke="#3a2a26" stroke-width="2" fill="none"/>`;
+}
+function outfit(k,s){
+ if(k.outfit==="sweat") return `<path d="M50 260 Q48 178 100 170 Q152 178 150 260Z" fill="#a3a8ae"/><path d="M50 260 Q48 200 56 190 L60 260Z" fill="#f28db2"/><path d="M150 260 Q152 200 144 190 L140 260Z" fill="#f28db2"/><text x="100" y="222" text-anchor="middle" font-family="Georgia,serif" font-weight="900" font-size="13" fill="#ee6f9c">NEW YORK</text><path d="M86 172 Q100 182 114 172" stroke="#8d9298" stroke-width="4" fill="none"/>`;
+ if(k.outfit==="dress") return `<path d="M50 260 Q50 180 100 170 Q150 180 150 260Z" fill="url(#spark${s})"/><path d="M84 172 Q100 186 116 172" stroke="#d2b896" stroke-width="3" fill="none"/><circle cx="100" cy="194" r="2.5" fill="#c9a26b"/><circle cx="100" cy="208" r="2.5" fill="#c9a26b"/>`;
+ return `<path d="M52 260 Q50 180 100 170 Q150 180 148 260Z" fill="url(#ging${s})"/><path d="M80 172 Q100 192 120 172 Q100 182 80 172Z" fill="#fff"/><circle cx="100" cy="200" r="3" fill="#f2a6c3"/>`;
+}
+function mouth(k){
+ if(k.mouth==="grin") return `<path d="M80 136 Q100 160 120 136 Q100 144 80 136Z" fill="#7a2b2b"/><path d="M84 138 Q100 143 116 138 L114 142 Q100 146 86 142Z" fill="#fff"/><rect x="97" y="138" width="6" height="5" fill="#7a2b2b"/>`;
+ if(k.mouth==="small") return `<path d="M93 140 Q100 144 107 140" stroke="#7a3b35" stroke-width="3" fill="none" stroke-linecap="round"/>`;
+ return `<ellipse cx="100" cy="142" rx="6" ry="7" fill="#7a2b2b"/><ellipse cx="100" cy="145" rx="3.5" ry="2.5" fill="#d86a6a"/>`;
+}
+function eyes(k){
+ const ry=k.mouth==="grin"?10:12, up=k.mouth==="small"?-2:0;
+ return [80,120].map(x=>`<ellipse cx="${x}" cy="114" rx="9.5" ry="${ry}" fill="#1a1110"/><circle cx="${x+3}" cy="${109+up}" r="3.6" fill="#fff"/><circle cx="${x-3}" cy="119" r="1.6" fill="#fff"/>`).join("")
+  +`<path d="M70 ${96+up} Q80 ${91+up} 89 96 M111 96 Q120 ${91+up} 130 ${96+up}" stroke="${HAIR}" stroke-width="3" fill="none" stroke-linecap="round"/>`;
+}
+function character(k,s){
+ return `${hair(k,true)}${outfit(k,s)}
+ <rect x="90" y="150" width="20" height="24" rx="8" fill="${SKIN_SH}"/>
+ <circle cx="48" cy="118" r="10" fill="${SKIN}"/><circle cx="152" cy="118" r="10" fill="${SKIN}"/>
+ ${k.small?`<circle cx="48" cy="128" r="2.5" fill="#f5c542"/><circle cx="152" cy="128" r="2.5" fill="#f5c542"/>`:""}
+ <ellipse cx="100" cy="112" rx="52" ry="50" fill="${SKIN}"/>
+ <ellipse cx="68" cy="132" rx="9" ry="6" fill="#ef7c8e" opacity=".35"/><ellipse cx="132" cy="132" rx="9" ry="6" fill="#ef7c8e" opacity=".35"/>
+ ${eyes(k)}<path d="M98 124 Q100 128 103 125" stroke="${SKIN_SH}" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+ ${mouth(k)}${hair(k,false)}
+ ${k.snack?`<g><circle cx="36" cy="240" r="12" fill="${SKIN}"/><circle cx="30" cy="227" r="10" fill="#f39b2a"/><path d="M26 221 q4 -2 6 1" stroke="#ffd08a" stroke-width="2" fill="none"/></g>`:""}`;
+}
+// Hero scene
+const pos=[{x:150,y:120,s:1},{x:390,y:150,s:.92},{x:580,y:178,s:.8}];
+let hero=`<svg viewBox="0 0 900 470" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Three cartoon kids on a brown couch under a blanket">${defs("h")}
+<pattern id="blk" width="40" height="40" patternUnits="userSpaceOnUse"><rect width="40" height="40" fill="#b5545f"/><path d="M0 20 Q10 10 20 20 T40 20" stroke="#c96b74" stroke-width="3" fill="none"/></pattern>
+<rect width="900" height="470" fill="#f4efe8"/><rect x="0" y="0" width="900" height="300" fill="#f7f3ee"/>
+<rect x="640" y="40" width="200" height="300" fill="#e9dcc0"/><rect x="650" y="50" width="180" height="290" fill="#d9c79a" opacity=".5"/>
+<g fill="#fff" stroke="#ddd">${[300,360,410,460].map(x=>`<rect x="${x}" y="70" width="40" height="40" rx="3"/>`).join("")}</g>
+<g fill="#5b2f25"><rect x="30" y="150" width="270" height="200" rx="40"/><rect x="290" y="140" width="250" height="210" rx="40"/><rect x="530" y="170" width="300" height="180" rx="40"/></g>
+<g fill="#6e3a2e"><rect x="50" y="190" width="230" height="60" rx="26"/><rect x="310" y="180" width="210" height="60" rx="26"/><rect x="550" y="205" width="260" height="55" rx="26"/></g>
+<rect x="10" y="320" width="880" height="130" rx="30" fill="#4e281f"/>
+${kids.map((k,i)=>`<g transform="translate(${pos[i].x},${pos[i].y}) scale(${pos[i].s})">${character(k,"h")}</g>`).join("")}
+<path d="M90 470 L120 340 Q200 300 300 325 Q420 290 520 318 Q620 300 720 318 Q820 300 880 340 L870 470Z" fill="url(#blk)"/>
+<path d="M200 470 L230 345 Q330 315 440 335 L470 470Z" fill="#f4e2b8"/><path d="M200 470 L230 345 Q330 315 440 335 L470 470Z" fill="none" stroke="#a8434f" stroke-width="10" stroke-dasharray="18 12"/>
+<g fill="#a8434f" opacity=".8"><circle cx="300" cy="400" r="18"/><circle cx="370" cy="420" r="14"/><circle cx="330" cy="370" r="9"/></g>
+</svg>`;
+document.getElementById("hero").innerHTML=hero;
+document.getElementById("cards").innerHTML=kids.map(k=>`<div class="card">
+<svg viewBox="20 30 160 240" xmlns="http://www.w3.org/2000/svg">${defs(k.id)}${character(k,k.id)}</svg>
+<div class="name" contenteditable="true" spellcheck="false">${k.name}</div><div class="title">${k.title}</div>
+<ul>${k.traits.map(t=>`<li>${t}</li>`).join("")}</ul></div>`).join("");
+</script></body></html>
