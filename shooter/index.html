@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>الناجي الأخير</title>
+<meta name="claude:search" content="Arabic 3D battle royale shooter in a sunset desert, in the style of PUBG. Jump from a plane, loot weapons in mud-brick villages, drive a rusty buggy with nitro, and outlast 29 bots as the storm closes in. Third-person, plays with touch controls on phones or keyboard and mouse. Also: لعبة شوتر، باتل رويال، ببجي.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lalezar&family=IBM+Plex+Sans+Arabic:wght@500;700&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-s="load">
+<canvas id="c"></canvas>
+
+<div id="hud">
+  <div id="scope"><i></i></div>
+  <div id="cross"><i></i><i></i><i></i><i></i></div><div id="hit"><i></i><i></i><i></i><i></i></div><div id="dir"></div>
+  <div id="tl"><button class="map" data-a="map" aria-label="الخريطة"><canvas id="mini" width="260" height="260"></canvas></button><div id="zone"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><b id="zt"></b></div></div>
+  <canvas id="comp" width="300" height="34"></canvas>
+  <div id="tr"><div id="cnt"><span>باقي <b id="alive">30</b></span><span>قتلات <b id="kills">0</b></span><button data-a="pause" aria-label="إيقاف مؤقت"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button></div><div id="feed"></div></div>
+  <div id="msg" role="status"></div><div id="toast"></div>
+  <button id="use" data-a="use"><kbd>F</kbd><span id="uset"></span></button>
+  <div id="prog"><span id="progt"></span><i></i></div>
+  <div id="bot">
+    <div id="bars"><div id="ar" class="bar"></div><div id="hp" class="bar"></div><svg id="hl" viewBox="0 0 24 24"><path d="M4 15a8 8 0 0 1 16 0v2h-6l-2-3H4z"/></svg></div>
+    <div id="slots"><button id="s0" data-a="s0"><b id="n0"></b><span id="a0" dir="ltr"></span></button><button id="s1" data-a="s1"><b id="n1"></b><span id="a1" dir="ltr"></span></button><span class="kb"><kbd>H</kbd> إسعاف <b id="medk">0</b></span><span class="kb"><kbd>G</kbd> قنبلة <b id="nadek">0</b></span></div>
+  </div>
+  <div id="cari"><b id="spd">0</b><span>كم/س</span><div class="g">نيترو<div id="nit" class="bar"></div></div><div class="g">العربة<div id="chp" class="bar"></div></div></div>
+  <div id="stick"><i></i></div>
+  <div id="btns">
+    <button data-a="fire" aria-label="إطلاق"><svg viewBox="0 0 24 24"><path d="M12 3c3 3 4 6 4 9v5H8v-5c0-3 1-6 4-9zM8 20h8"/></svg></button>
+    <button data-a="ads" aria-label="تصويب"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M12 2v6M12 16v6M2 12h6M16 12h6"/></svg></button>
+    <button data-a="jump" aria-label="قفز"><svg viewBox="0 0 24 24"><path d="M5 13l7-7 7 7M5 19l7-7 7 7"/></svg></button>
+    <button data-a="crouch" aria-label="انخفاض"><svg viewBox="0 0 24 24"><path d="M5 5l7 7 7-7M5 19h14"/></svg></button>
+    <button data-a="reload" aria-label="تلقيم"><svg viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-2-5l2 2M19 4v5h-5"/></svg></button>
+    <button data-a="heal" aria-label="إسعاف"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><b id="medn">0</b></button>
+    <button data-a="nade" aria-label="قنبلة"><svg viewBox="0 0 24 24"><circle cx="12" cy="14" r="6"/><path d="M10 8V4h4v4M14 5h4v4"/></svg><b id="naden">0</b></button>
+  </div>
+  <div id="spec">تشاهد <b id="specn"></b><button id="specx">رجوع للنتيجة</button></div>
+  <div id="bigwrap"><canvas id="bigmap" width="900" height="900"></canvas></div>
+</div>
+
+<main id="menu">
+  <h1>الناجي الأخير</h1>
+  <p class="lead">٣٠ مقاتل، عاصفة تضيق، وناجي واحد.</p>
+  <button id="play" class="go">ابدأ المباراة</button>
+  <div class="row"><span>الصعوبة</span><div class="seg" id="lvl"><button data-v="easy">سهل</button><button data-v="mid">وسط</button><button data-v="hard">صعب</button></div></div>
+  <div class="row"><span>الرسومات</span><div class="seg" id="ql"><button data-v="auto">تلقائي</button><button data-v="low">خفيفة</button><button data-v="mid">وسط</button><button data-v="high">عالية</button></div></div>
+  <p class="keys pc"><kbd>WASD</kbd> حركة <kbd>Shift</kbd> ركض <kbd>F</kbd> خذ / اركب <kbd>R</kbd> تلقيم <kbd>C</kbd> انخفاض <kbd>M</kbd> خريطة</p>
+  <p class="keys ph">يسار الشاشة للحركة، ادفع بعيد للركض. يمين الشاشة للنظر. لف الجوال بالعرض لرؤية أوسع.</p>
+  <p id="st"></p>
+</main>
+
+<section id="pause" class="panel"><h2>إيقاف مؤقت</h2><button id="resume" class="go">كمّل</button>
+  <label class="row"><span>حساسية النظر</span><input id="sens" type="range" min=".3" max="2.5" step=".1"></label>
+  <div class="row"><span>الرسومات</span><div class="seg" id="ql2"><button data-v="auto">تلقائي</button><button data-v="low">خفيفة</button><button data-v="mid">وسط</button><button data-v="high">عالية</button></div></div>
+  <button id="snd" class="alt"></button><button id="cmp" class="alt">اضغط مطوّل: شكلها بدون التقنيات</button><button id="quit" class="alt">اطلع من المباراة</button></section>
+
+<section id="end" class="panel"><div id="rank" dir="ltr"></div><h2 id="etitle"></h2><p id="ewhy"></p><dl><div><dt>قتلات</dt><dd id="ek"></dd></div><div><dt>ضرر</dt><dd id="ed"></dd></div><div><dt>مدة</dt><dd id="et"></dd></div></dl><button id="again" class="go">مباراة جديدة</button><button id="watch" class="alt">شاهد الباقين</button><button id="home" class="alt">القائمة</button></section>
+
+<div id="load"><h1>الناجي الأخير</h1><p id="ldt">تحميل محرك الرسم</p><div id="ldb" class="bar"></div></div>
+<script src="https://cdn.jsdelivr.net/npm/three@0.159.0/build/three.min.js"></script>
+<script src="js/util.js"></script><script src="js/materials.js"></script><script src="js/post.js"></script><script src="js/world.js"></script><script src="js/models.js"></script><script src="js/fx.js"></script><script src="js/game.js"></script><script src="js/bots.js"></script><script src="js/player.js"></script><script src="js/hud.js"></script><script src="js/main.js"></script>
+</body>
+</html>
