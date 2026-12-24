@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>كش — شطرنج وتقييم</title>
+<meta name="claude:search" content="Arabic chess game against twelve computer characters, from beginner to full-strength engine. After each game a review labels every move (brilliant, best, mistake, blunder), shows accuracy, an evaluation graph, coach comments, an estimated rating, and lets the player retry mistakes. Keeps a player rating and game history. Teal board, illustrated opponents; similar to playing chess bots with game review.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alexandria:wght@400;500;700;800&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <button id="logo" class="logo" aria-label="الصفحة الرئيسية"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21h14v-3H5zM12 2 10.8 4H9v2h2v2.2C8 6.6 4 7.6 4 11.4c0 2.6 2 4.4 3 5.6h10c1-1.2 3-3 3-5.6 0-3.8-4-4.8-7-3.2V6h2V4h-1.8z" fill="currentColor"/></svg>كش</button>
+  <span id="opn"></span>
+  <button id="meBtn" class="chip"></button>
+  <button id="setBtn" class="ico" aria-label="الإعدادات"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><circle cx="16" cy="7" r="2.6" fill="none" stroke="currentColor" stroke-width="2.4"/><circle cx="8" cy="17" r="2.6" fill="none" stroke="currentColor" stroke-width="2.4"/></svg></button>
+</header>
+
+<main id="home">
+  <section id="hero">
+    <div id="heroArt"></div>
+    <div class="words"><p id="heroSay"></p><h1 id="heroName"></h1><p id="heroTag"></p></div>
+  </section>
+  <section id="pick">
+    <h2>اختر خصمك</h2>
+    <div id="bots" role="radiogroup" aria-label="الخصم"></div>
+    <div class="row"><span>لونك</span><div class="seg" id="colorSeg" role="radiogroup" aria-label="لونك"></div></div>
+    <div class="row"><span>الوقت</span><div class="seg" id="timeSeg" role="radiogroup" aria-label="الوقت"></div></div>
+    <button id="go" class="cta">ابدأ المباراة</button>
+    <button id="resume" class="ghost" hidden>كمّل المباراة الحالية</button>
+  </section>
+  <section id="past"><h2>مبارياتك</h2><div id="rateBox"></div><div id="games"></div></section>
+</main>
+
+<main id="play" hidden>
+  <div id="table">
+    <div class="who" id="whoTop"></div>
+    <div id="boardRow"><div id="bar" hidden><i></i><b></b></div><div id="board"></div></div>
+    <div class="who" id="whoBot"></div>
+  </div>
+  <aside id="side">
+    <div id="talk"><div class="face"></div><div id="bubble"></div></div>
+    <div id="report"></div>
+    <div id="graphBox" hidden><svg id="graph" role="img" aria-label="رسم التقييم خلال المباراة"></svg></div>
+    <div id="moves" dir="ltr" aria-label="النقلات"></div>
+    <div id="nav" dir="ltr">
+      <button data-n="first" aria-label="البداية"><svg viewBox="0 0 24 24"><path d="M6 5v14M18 5l-9 7 9 7z"/></svg></button>
+      <button data-n="prev" aria-label="السابقة"><svg viewBox="0 0 24 24"><path d="M16 5l-9 7 9 7z"/></svg></button>
+      <button data-n="next" aria-label="التالية"><svg viewBox="0 0 24 24"><path d="M8 5l9 7-9 7z"/></svg></button>
+      <button data-n="last" aria-label="النهاية"><svg viewBox="0 0 24 24"><path d="M18 5v14M6 5l9 7-9 7z"/></svg></button>
+    </div>
+    <div id="acts"></div>
+  </aside>
+</main>
+<div id="live" aria-live="polite"></div>
+<dialog id="dlg"></dialog>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

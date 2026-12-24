@@ -1,0 +1,480 @@
+import { Chess } from "../lib/chess.js";
+import { Board } from "./board.js";
+import { PIECES } from "./pieces.js";
+import { avatar, YOU } from "./avatars.js";
+import { BOTS, botById } from "./bots.js";
+import { botMove } from "./brain.js";
+import { browserEngine } from "./engine.js";
+import { evaluate, reviewGame, ratingFrom, winOf, VALUE } from "./review.js";
+import { KINDS, explain, evalText, opening, setOpenings, sanOf, ltr } from "./coach.js";
+import { play as ping, sound } from "./sound.js";
+import { me, save, saveSettings, live, connect } from "./store.js";
+
+const $ = id => document.getElementById(id), COACH = botById("huda");
+const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+const pick = { bot: "reem", color: "w", tc: "0", ...(me.set.pick || {}) };
+const TIMES = { 0: ["بدون", null], "10": ["10 د", [600, 0]], "5+3": ["5+3", [300, 3]], "3": ["3 د", [180, 0]] };
+const COLORS = { w: ["أبيض", "wk"], r: ["عشوائي", null], b: ["أسود", "bk"] };
+const RESULT = { 1: ["فوز", "res1"], 0: ["خسارة", "res0"], 0.5: ["تعادل", "res5"] };
+const REASON = { mate: "كش ملك", resign: "انسحاب", time: "انتهاء الوقت", stale: "الملك مخنوق (بات)", rep: "تكرار الموقف 3 مرات", fifty: "قاعدة الخمسين نقلة", material: "ما بقى قطع تكفي للكش", agreed: "باتفاق الطرفين" };
+sound.on = me.set.sound;
+
+// ---------- engine ----------
+let engine = null, engineOk = null;
+const evals = new Map();
+function bootEngine() {
+  engine = browserEngine();
+  engineOk = Promise.race([engine.ready.then(() => true, () => false), new Promise(r => setTimeout(r, 90000, false))]);
+}
+bootEngine();
+// Each position is analysed once; the game in progress is analysed quietly while you think, so the review opens fast.
+function evalOf(fen, prio = 1) {
+  if (!evals.has(fen)) {
+    const p = evaluate(engine, fen, prio);
+    evals.set(fen, p);
+    p.then(r => { if (!r || !r.lines.length) evals.delete(fen); });
+  }
+  return evals.get(fen);
+}
+fetch(new URL("../lib/openings.txt", import.meta.url)).then(r => r.ok ? r.text() : "").then(t => { if (t) { setOpenings(t); showOpening(); } }).catch(() => {});
+
+// ---------- dialog ----------
+const dlg = $("dlg");
+let dlgClose = null;
+function ask(html, { close = null } = {}) {
+  dlg.innerHTML = html; dlgClose = close;
+  if (!dlg.open) dlg.showModal();
+  return new Promise(r => { dlg.onclick = e => { const b = e.target.closest("[data-v]"); if (b) { dlgClose = null; dlg.close(); r(b.dataset.v); } else if (e.target === dlg && close !== null) dlg.close(); }; dlg.onclose = () => { if (dlgClose !== null) r(dlgClose); }; dlg.oncancel = e => { if (close === null) e.preventDefault(); }; });
+}
+
+// ---------- home ----------
+const seg = (el, opts, key, draw) => {
+  el.innerHTML = Object.keys(opts).map(k => `<button role="radio" data-k="${k}">${draw(opts[k])}</button>`).join("");
+  const mark = () => [...el.children].forEach(b => b.setAttribute("aria-checked", b.dataset.k === pick[key]));
+  el.onclick = e => { const b = e.target.closest("button"); if (b) { pick[key] = b.dataset.k; mark(); keepPick(); } };
+  mark();
+};
+const keepPick = () => { me.set.pick = { ...pick }; saveSettings(); };
+function hero(scroll) {
+  const b = botById(pick.bot);
+  $("hero").style.setProperty("--b", b.look.bg);
+  $("hero").style.color = b.id === "saqr" ? "#f3f7f1" : "";
+  $("heroSay").style.color = "#1d1a1c";
+  $("heroArt").innerHTML = avatar(b.look); $("heroSay").textContent = b.say.hi; $("heroName").textContent = b.name; $("heroTag").textContent = `${b.tag}. تقييمه ${b.rating}`;
+  [...$("bots").children].forEach(x => { const on = x.dataset.b === b.id; x.setAttribute("aria-checked", on); if (on && scroll) x.scrollIntoView({ block: "nearest", inline: "center" }); });
+}
+const chip = () => { $("meBtn").textContent = me.rating ? `${me.name || "أنت"} ${me.rating}` : "لاعب جديد"; };
+function home() {
+  stopClock(); R = null;
+  $("home").hidden = false; $("play").hidden = true; $("opn").textContent = "";
+  $("resume").hidden = !(G && !G.over);
+  chip();
+  const gs = me.games, rated = gs.filter(g => g.after != null).slice().reverse();
+  const won = gs.filter(g => g.result === 1).length;
+  let chart = "";
+  if (rated.length > 1) {
+    const v = [rated[0].before, ...rated.map(g => g.after)], lo = Math.min(...v) - 20, hi = Math.max(...v) + 20;
+    const pts = v.map((y, i) => `${(i / (v.length - 1) * 296 + 2).toFixed(1)},${(86 - (y - lo) / (hi - lo) * 80).toFixed(1)}`).join(" ");
+    chart = `<svg viewBox="0 0 300 90" preserveAspectRatio="none" role="img" aria-label="تطور تقييمك من ${v[0]} إلى ${v.at(-1)}"><polyline points="${pts}" fill="none" stroke="#ff7a59" stroke-width="3" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></svg>`;
+  }
+  $("rateBox").innerHTML = me.rating ? `<b>${me.rating}</b><p>تقييمك الحالي. المباريات: ${gs.length}، والفوز: ${won}.</p>${chart}` : `<p class="empty">أول ما تبدأ نسألك عن مستواك، ونعطيك تقييم يتغيّر مع كل مباراة.</p>`;
+  $("games").innerHTML = gs.length ? gs.map(g => {
+    const b = botById(g.bot), d = g.after != null ? g.after - g.before : null;
+    return `<button data-g="${Number(g.id)}"><span class="av" style="background:${b.look.bg}">${avatar(b.look)}</span><span>${b.name} <small>${esc(REASON[g.reason] || "")}، ${Math.ceil(g.moves.split(" ").length / 2)} نقلة، ${new Date(g.id).toLocaleDateString("ar-u-nu-latn", { day: "numeric", month: "long" })}</small></span><span>${g.acc ? `<small>الدقة</small>${Number(g.acc).toFixed(1)}` : `<small>راجعها</small>`}</span><em class="${RESULT[g.result][1]}">${RESULT[g.result][0]}${d === null ? "" : ` <bdi dir="ltr">${d >= 0 ? "+" : ""}${d}</bdi>`}</em></button>`;
+  }).join("") : `<p class="empty">ما لعبت ولا مباراة بعد. كل مباراة تلعبها تنحفظ هنا، وتقدر تراجعها متى ما تبي.</p>`;
+}
+$("games").onclick = e => { const b = e.target.closest("[data-g]"); if (b) review(me.games.find(g => g.id === +b.dataset.g)); };
+$("bots").innerHTML = BOTS.map(b => `<button role="radio" data-b="${b.id}"><i style="background:${b.look.bg}">${avatar(b.look)}</i>${b.name}<small>${b.rating}</small></button>`).join("");
+$("bots").onclick = e => { const b = e.target.closest("button"); if (b) { pick.bot = b.dataset.b; keepPick(); hero(); } };
+for (const g of [$("bots"), $("colorSeg"), $("timeSeg")]) g.addEventListener("keydown", e => {
+  const d = { ArrowLeft: 1, ArrowDown: 1, ArrowRight: -1, ArrowUp: -1 }[e.key], a = [...g.children], i = a.indexOf(document.activeElement);
+  if (d && i >= 0) { e.preventDefault(); const n = a[(i + d + a.length) % a.length]; n.focus(); n.click(); }
+});
+seg($("colorSeg"), COLORS, "color", ([t, p]) => (p ? PIECES[p] : "") + t);
+seg($("timeSeg"), TIMES, "tc", ([t]) => t);
+
+// ---------- game ----------
+let G = null, R = null, view = null, ticker = null, token = 0;
+const board = new Board($("board"), {
+  targets: sq => {
+    if (R) return R.retry ? new Chess(R.retry.before).moves({ square: sq, verbose: true }).map(m => m.to) : [];
+    return !G || G.over || view !== null || G.ch.turn() !== G.color ? [] : G.ch.moves({ square: sq, verbose: true }).map(m => m.to);
+  },
+  onMove: async (from, to) => {
+    const fen = R ? R.retry.before : G.ch.fen(), opts = new Chess(fen).moves({ square: from, verbose: true }).filter(m => m.to === to);
+    let lan = opts[0].lan;
+    if (opts.length > 1) {
+      const c = opts[0].color, v = await ask(`<h2>ترقية البيدق</h2><div class="promo">${["q", "r", "b", "n"].map(p => `<button data-v="${p}" aria-label="${{ q: "وزير", r: "قلعة", b: "فيل", n: "حصان" }[p]}">${PIECES[c + p]}</button>`).join("")}</div>`, { close: "" });
+      if (!v) { board.set(fen, { last: board.last, check: board.check }); return; }
+      lan = from + to + v;
+    }
+    if (R) { if (R.retry) tryMove(lan); } else if (G && !G.over && G.ch.fen() === fen) userMove(lan);
+  },
+});
+board.say = t => { $("live").textContent = t; };
+const kingSq = ch => ch.isCheck() ? ch.findPiece({ type: "k", color: ch.turn() })[0] : null;
+
+async function newGame() {
+  if (!me.rating) {
+    const v = await ask(`<h2>وش مستواك؟</h2><p>نبدأ تقييمك منه، وبعدها يتغيّر حسب نتائجك.</p><label>اسمك <input type="text" id="nm" maxlength="16" placeholder="اختياري" autocomplete="off"></label>${[[400, "توّي أتعلّم"], [800, "ألعب للتسلية"], [1200, "أعرف الخطط والفخاخ"], [1600, "لاعب متمرّس"]].map(([n, t]) => `<button class="ghost" data-v="${n}">${t} (${n})</button>`).join("")}`, { close: "" });
+    if (!v) return;
+    me.name = $("nm").value.trim(); me.rating = +v; save();
+  }
+  if (G && !G.over && G.ch.history().length > 1) {
+    if (await ask(`<h2>عندك مباراة ما خلصت</h2><p>لو بدأت وحدة جديدة تنحسب عليك خسارة.</p><button class="cta" data-v="">أكمل القديمة</button><button class="ghost" data-v="new">ابدأ جديدة</button>`, { close: "" }) !== "new") { openGame(); return; }
+    finish(0, "resign", true);
+  }
+  engine.cancel(); evals.clear();
+  const tc = TIMES[pick.tc][1];
+  G = { id: Date.now(), bot: pick.bot, color: pick.color === "r" ? (Math.random() < .5 ? "w" : "b") : pick.color, tc, clock: tc && { w: tc[0] * 1000, b: tc[0] * 1000 }, ch: new Chess(), rated: true, over: false, say: botById(pick.bot).say.hi };
+  openGame();
+}
+function openGame() {
+  R = null; view = null; token++; $("play").classList.remove("intro"); $("nav").hidden = $("moves").hidden = $("report").hidden = false;
+  $("home").hidden = true; $("play").hidden = false; $("side").className = "";
+  $("report").innerHTML = ""; $("graphBox").hidden = true;
+  board.el.classList.remove("graded"); board.arrows([]);
+  board.orient(G.color === "b"); $("table").style.flexDirection = ""; chip();
+  drawGame(true); startClock(); scrollTo(0, 0); keep();
+  if (G.ch.turn() !== G.color) botTurn(); else evalOf(G.ch.fen());
+}
+const keep = () => live.set(G && !G.over ? { id: G.id, bot: G.bot, color: G.color, tc: G.tc, clock: G.clock, rated: G.rated, moves: G.ch.history().join(" ") } : null);
+
+function who(el, isMe, ch, color, extra) {
+  const g = R ? R.game : G, b = botById(g.bot);
+  // Pieces this side has taken, and by how many points it leads.
+  const n = {}; for (const r of ch.board()) for (const p of r) if (p) n[p.color + p.type] = (n[p.color + p.type] || 0) + 1;
+  const foe = color === "w" ? "b" : "w", full = { q: 1, r: 2, b: 2, n: 2, p: 8 };
+  let got = "", lead = 0;
+  for (const t in full) { got += PIECES[foe + t].repeat(Math.max(0, full[t] - (n[foe + t] || 0))); lead += VALUE[t] * ((n[color + t] || 0) - (n[foe + t] || 0)); }
+  const rating = isMe ? (R ? g.before : me.rating) : b.rating;
+  el.innerHTML = `<span class="av" style="background:${isMe ? YOU.bg : b.look.bg}">${avatar(isMe ? YOU : b.look)}</span><div><b>${isMe ? esc(me.name || "أنت") : b.name}</b><small>${rating ?? ""}</small><span class="caps">${got ? `<span class="got">${got}</span>` : ""}${lead > 0 ? `<b dir="ltr">+${lead}</b>` : ""}</span></div>${extra || ""}`;
+}
+function drawGame(instant) {
+  const h = G.ch.history({ verbose: true }), n = view === null ? h.length : view;
+  let ch = G.ch;
+  if (view !== null) { ch = new Chess(); h.slice(0, n).forEach(m => ch.move(m.san)); }
+  const m = h[n - 1];
+  board.set(ch.fen(), { last: m ? [m.from, m.to] : null, check: kingSq(ch), instant });
+  const clk = c => G.clock ? `<span class="clock" data-c="${c}"></span>` : "", foe = G.color === "w" ? "b" : "w";
+  who($("whoTop"), false, ch, foe, clk(foe)); who($("whoBot"), true, ch, G.color, clk(G.color));
+  drawClock(); bar(ch.fen());
+  drawMoves(h.map(m => m.san), n);
+  const b = botById(G.bot), thinking = !G.over && G.ch.turn() !== G.color;
+  $("talk").querySelector(".face").innerHTML = avatar(b.look); $("talk").querySelector(".face").style.background = b.look.bg;
+  $("bubble").textContent = G.hint || G.say;
+  if (G.hint) $("bubble").innerHTML = G.hint;
+  $("acts").innerHTML = G.over ? `<button class="cta" data-a="review">راجع المباراة</button><button class="ghost" data-a="again">مباراة جديدة</button><button class="ghost" data-a="home">الرئيسية</button>`
+    : `<button class="ghost" data-a="hint" ${thinking || view !== null ? "disabled" : ""}>تلميح</button><button class="ghost" data-a="undo" ${h.length > (G.color === "w" ? 0 : 1) ? "" : "disabled"}>تراجع</button><button class="ghost" data-a="flip">اقلب الرقعة</button><button class="ghost" data-a="draw" ${h.length < 2 ? "disabled" : ""}>اعرض تعادل</button><button class="ghost" data-a="resign">انسحب</button>`;
+  showOpening();
+}
+function showOpening() {
+  if (!G && !R) return;
+  const o = R ? R.opn : opening(G.ch.history({ verbose: true }).map(m => m.lan));
+  $("opn").dir = o && o.name && !o.ar ? "ltr" : "rtl";
+  $("opn").innerHTML = o && o.name && !$("play").hidden ? (o.ar ? o.ar + " " : "") + ltr(esc(o.name)) : "";
+}
+function drawMoves(sans, n, rows) {
+  let h = "";
+  sans.forEach((s, i) => {
+    if (i % 2 === 0) h += `<span>${i / 2 + 1}.</span>`;
+    const k = rows && KINDS[rows[i].kind];
+    h += `<button data-i="${i + 1}" class="${i + 1 === n ? "on" : ""}">${k ? badge(rows[i].kind) : ""}${esc(s)}</button>`;
+  });
+  const el = $("moves"); el.innerHTML = h || `<span style="grid-column:1/-1" dir="rtl">النقلات تظهر هنا</span>`;
+  const on = el.querySelector(".on");
+  // Scroll only this list, never the page.
+  if (on) { el.scrollTop = on.offsetTop - el.offsetTop - el.clientHeight / 2; el.scrollLeft = on.offsetLeft - el.offsetLeft - el.clientWidth / 2; }
+}
+const badge = k => `<span class="k" style="background:${KINDS[k].color}">${KINDS[k].sym}</span>`;
+
+async function bar(fen) {
+  const on = R ? true : me.set.bar; $("bar").hidden = !on; if (!on) return;
+  const e = await evalOf(fen, 2), cur = shownFen(); if (!e || !e.lines.length || cur !== fen) return;
+  const w = fen.split(" ")[1] === "w", l = e.lines[0], p = w ? winOf(l) : 100 - winOf(l);
+  $("bar").classList.toggle("flip", board.flip);
+  $("bar").firstElementChild.style.transform = `scaleY(${p / 100})`; $("bar").lastElementChild.textContent = l.mate === 0 ? "#" : evalText(l, w).replace(/^[+-]/, "");
+}
+function shownFen() {
+  if (R) return R.retry ? R.retry.before : R.data ? R.intro ? R.data.rows.at(-1).after : fenAt(R.at) : null;
+  if (view === null) return G.ch.fen();
+  const ch = new Chess(); G.ch.history().slice(0, view).forEach(m => ch.move(m)); return ch.fen();
+}
+function moveSound(m, ch) { ping(ch.isCheck() ? "check" : m.captured ? "capture" : m.san.startsWith("O") ? "castle" : "move"); }
+
+function commit(lan) {
+  const c = G.ch.turn(), m = G.ch.move(lan);
+  if (G.clock) { tick(); G.clock[c] += G.tc[1] * 1000; }
+  G.hint = null; board.arrows([]); moveSound(m, G.ch);
+  $("live").textContent = (c === G.color ? "أنت: " : botById(G.bot).name + ": ") + m.san;
+  view = null; evalOf(G.ch.fen());
+  const ch = G.ch;
+  const end = ch.isCheckmate() ? [ch.turn() === G.color ? 0 : 1, "mate"] : ch.isStalemate() ? [.5, "stale"] : ch.isInsufficientMaterial() ? [.5, "material"] : ch.isThreefoldRepetition() ? [.5, "rep"] : ch.isDrawByFiftyMoves() ? [.5, "fifty"] : null;
+  if (end) { finish(...end); return m; }
+  keep(); return m;
+}
+function userMove(lan) {
+  const m = commit(lan); if (G.over) return;
+  if (m.captured && m.captured !== "p") G.say = botById(G.bot).say.lost;
+  drawGame(); botTurn();
+}
+async function botTurn() {
+  const my = ++token, b = botById(G.bot), fen = G.ch.fen(), t0 = performance.now();
+  if (!engine.up) { G.say = "لحظة، أجهّز نفسي…"; drawGame(); }
+  if (!await engineOk) {
+    if (my !== token) return;
+    stopClock(); G.hint = "ما قدرنا نشغّل محرك الشطرنج. تأكد من الاتصال وحدّث الصفحة، والمباراة محفوظة."; drawGame(); return;
+  }
+  let mv = await botMove(engine, fen, b.think);
+  if (my !== token) return;
+  const left = G.clock ? G.clock[G.ch.turn()] : 1e9, want = Math.min(500 + Math.random() * 1100 * (G.ch.history().length > 10 ? 1 : .4), left / 25);
+  await new Promise(r => setTimeout(r, Math.max(0, want - (performance.now() - t0))));
+  if (my !== token || !G || G.over || G.ch.fen() !== fen) return;
+  if (!mv || mv === "(none)") mv = G.ch.moves({ verbose: true })[0].lan;
+  const m = commit(mv); if (G.over) return;
+  if (G.ch.isCheck()) G.say = b.say.check; else if (m.captured && m.captured !== "p") G.say = b.say.cap; else if (G.say === "لحظة، أجهّز نفسي…") G.say = b.say.hi;
+  drawGame();
+}
+function finish(result, reason, quiet) {
+  token++; stopClock(); G.over = true;
+  const b = botById(G.bot), before = me.rating;
+  let after = null;
+  if (G.rated) {
+    const n = me.games.filter(g => g.after != null).length, exp = 1 / (1 + 10 ** ((b.rating - before) / 400));
+    after = Math.max(100, Math.round(before + (n < 10 ? 60 : n < 30 ? 32 : 20) * (result - exp))); me.rating = after;
+  }
+  G.saved = { id: G.id, bot: G.bot, color: G.color, result, reason, moves: G.ch.history().join(" "), before, after, tc: G.tc };
+  if (G.saved.moves) me.games.unshift(G.saved);
+  save(); live.set(null); chip();
+  if (quiet) return;
+  G.say = result === 1 ? b.say.lose : result === 0 ? b.say.win : "تعادل! مباراة متكافئة.";
+  drawGame(); ping(result === 1 ? "win" : result === 0 ? "lose" : "draw");
+  // Let the last move be seen before the result covers the board.
+  const id = G.id;
+  setTimeout(async () => {
+    if (!G || G.id !== id || R || $("play").hidden) return;
+    const d = after === null ? null : after - before;
+    const v = await ask(`<div class="face" style="background:${b.look.bg}">${avatar(b.look)}</div><h2>${result === 1 ? "فزت على " + b.name + "!" : result === 0 ? b.name + (["noura", "reem", "huda", "dana", "layla"].includes(b.id) ? " فازت" : " فاز") : "تعادل"}</h2><p>${REASON[reason]}</p>${d === null ? `<p>ما انحسبت في تقييمك لأنك استخدمت تلميح أو تراجع.</p>` : `<p class="delta">${after} <bdi dir="ltr" style="font-size:22px;color:${d >= 0 ? "#3f7d22" : "#c2283a"}">${d >= 0 ? "+" : ""}${d}</bdi></p><p>تقييمك الجديد</p>`}${G.saved.moves ? `<button class="cta" data-v="review">راجع المباراة</button>` : ""}<button class="ghost" data-v="again">مباراة جديدة</button><button class="ghost" data-v="">شوف الرقعة</button>`, { close: "" });
+    if (v === "review") review(G.saved); if (v === "again") newGame();
+  }, reason === "mate" ? 1100 : 350);
+}
+
+// ---------- clock ----------
+let stamp = 0;
+function tick() {
+  if (!G || !G.clock || G.over) return;
+  const now = performance.now(), c = G.ch.turn();
+  if (G.ch.history().length > 1) G.clock[c] = Math.max(0, G.clock[c] - (now - stamp));
+  stamp = now;
+}
+function startClock() {
+  stopClock(); if (!G.clock || G.over) return;
+  stamp = performance.now();
+  ticker = setInterval(() => {
+    const c = G.ch.turn(), was = G.clock[c]; tick(); drawClock();
+    if (c === G.color && was > 10000 && G.clock[c] <= 10000) ping("low");
+    if (G.clock[c] <= 0) {
+      const foe = c === "w" ? "b" : "w", alone = G.ch.board().flat().filter(p => p && p.color === foe).length === 1;
+      finish(alone ? .5 : c === G.color ? 0 : 1, "time");
+    }
+  }, 100);
+}
+function stopClock() { if (ticker) { tick(); clearInterval(ticker); ticker = null; if (G && !G.over) keep(); } }
+function drawClock() {
+  if (!G || !G.clock || R) return;
+  for (const el of document.querySelectorAll(".clock")) {
+    const c = el.dataset.c, ms = G.clock[c], s = Math.ceil(ms / 1000), t = ms < 10000 ? (ms / 1000).toFixed(1) : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+    if (el.textContent !== t) el.textContent = t;
+    el.className = "clock" + (!G.over && G.ch.turn() === c ? ms < 20000 ? " low" : " on" : "");
+  }
+}
+addEventListener("pagehide", () => { if (G && !G.over) { tick(); keep(); } });
+
+// ---------- buttons ----------
+const unrate = async what => !G.rated || await ask(`<h2>${what}؟</h2><p>المباراة ما بتنحسب في تقييمك بعدها.</p><button class="cta" data-v="y">تمام</button><button class="ghost" data-v="">لا، أكمل بدون</button>`, { close: "" }) === "y";
+const ACT = {
+  async hint() {
+    const fen = G.ch.fen();
+    if (!await unrate("تبي تلميح") || G.over || G.ch.fen() !== fen) return;
+    G.rated = false; keep(); G.hint = "خلّني أشوف…"; drawGame();
+    const e = await evalOf(fen, 2); if (!G || G.over || R || G.ch.fen() !== fen) return;
+    if (!e) { G.hint = null; drawGame(); return; }
+    const mv = e.lines[0].pv[0]; G.hint = `جرّب ${ltr(sanOf(fen, mv))}.`; drawGame();
+    board.arrows([{ from: mv.slice(0, 2), to: mv.slice(2, 4), color: "#12a594" }]);
+  },
+  async undo() {
+    if (!await unrate("تتراجع عن نقلتك") || G.over) return;
+    token++; engine.cancel(j => j.prio === 3); G.rated = false; G.hint = null; view = null;
+    G.ch.undo(); if (G.ch.turn() !== G.color) G.ch.undo();
+    if (G.ch.turn() !== G.color) botTurn();
+    board.arrows([]); stamp = performance.now(); keep(); drawGame();
+  },
+  flip() { board.orient(!board.flip); if (R) showRow(); else drawGame(true); flipWho(); },
+  async draw() {
+    const e = await evalOf(G.ch.fen(), 2); if (!e || !G || G.over) return;
+    const l = e.lines[0], s = G.ch.turn() === G.color ? -1 : 1, forBot = l.mate !== null ? l.mate * s * 1000 : l.cp * s;
+    if (G.ch.history().length >= 30 && forBot < 40) finish(.5, "agreed"); else { G.say = "تعادل؟ لا، خلّنا نكمّل."; G.hint = null; drawGame(); }
+  },
+  async resign() { if (await ask(`<h2>تنسحب؟</h2><p>تنحسب خسارة.</p><button class="cta" data-v="">أكمل اللعب</button><button class="ghost" data-v="y">انسحب</button>`, { close: "" }) === "y" && G && !G.over) finish(0, "resign"); },
+  review() { review(G.saved); }, again() { newGame(); }, home() { home(); },
+  start() { R.at = 0; R.intro = false; go("next"); },
+  sum() { R.intro = true; R.retry = null; R.at = 0; showRow(); },
+  key() { const i = R.data.rows.findIndex((r, i) => i >= R.at && NOTABLE.includes(r.kind)); R.intro = false; R.at = (i < 0 ? R.data.rows.findIndex(r => NOTABLE.includes(r.kind)) : i) + 1; showRow(); },
+  retry() { const r = R.data.rows[R.at - 1]; R.retry = { ...r, note: null }; showRow(); },
+  solve() { R.retry.done = true; R.retry.note = `الحل: ${ltr(sanOf(R.retry.before, R.retry.best[0]))}.`; showRow(); },
+  back() { R.retry = null; showRow(); },
+  best() { R.best = !R.best; showRow(); },
+  async pgn(btn) {
+    const g = R.game, ch = new Chess(), b = botById(g.bot), d = new Date(g.id);
+    const mine = me.name || "Player";
+    ch.setHeader("Event", "Kish"); ch.setHeader("Date", `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, "0")}.${String(d.getDate()).padStart(2, "0")}`);
+    ch.setHeader("White", g.color === "w" ? mine : b.name); ch.setHeader("Black", g.color === "b" ? mine : b.name);
+    ch.setHeader("Result", g.result === .5 ? "1/2-1/2" : (g.result === 1) === (g.color === "w") ? "1-0" : "0-1");
+    g.moves.split(" ").forEach(m => ch.move(m));
+    try { await navigator.clipboard.writeText(ch.pgn()); btn.textContent = "انتسخت"; } catch { btn.textContent = "ما قدرنا ننسخ"; }
+  },
+};
+// The player's own bar stays at the bottom unless the board is turned round.
+function flipWho() { const g = R ? R.game : G, up = board.flip !== (g.color === "b"); $("table").style.flexDirection = up ? "column-reverse" : ""; }
+$("acts").onclick = e => { const b = e.target.closest("[data-a]"); if (b && !b.disabled) ACT[b.dataset.a](b); };
+$("moves").onclick = e => { const b = e.target.closest("[data-i]"); if (b) go(+b.dataset.i); };
+$("nav").onclick = e => { const b = e.target.closest("[data-n]"); if (b) go(b.dataset.n); };
+function go(to) {
+  if ($("play").hidden || (R && !R.data)) return;
+  const max = R ? R.data.rows.length : G.ch.history().length, cur = R ? R.at : view === null ? max : view;
+  const n = Math.max(0, Math.min(max, to === "first" ? 0 : to === "last" ? max : to === "next" ? cur + 1 : to === "prev" ? cur - 1 : to));
+  if (R) {
+    if (n === cur && !R.retry && !R.intro) return;
+    const fwd = n === cur + 1; R.at = n; R.retry = null; R.best = false; R.intro = false; showRow();
+    const r = R.data.rows[n - 1]; if (r && fwd) moveSound(r, { isCheck: () => /[+#]/.test(r.san) });
+  } else { view = n === max ? null : n; board.arrows([]); drawGame(); }
+}
+addEventListener("keydown", e => {
+  if ($("play").hidden || dlg.open || e.target.closest("input,select")) return;
+  const k = { ArrowLeft: "prev", ArrowRight: "next", Home: "first", End: "last" }[e.key];
+  if (k) { e.preventDefault(); go(k); }
+});
+$("go").onclick = newGame; $("resume").onclick = openGame; $("logo").onclick = home; $("meBtn").onclick = async () => { home(); $("past").scrollIntoView({ behavior: "smooth" }); };
+$("setBtn").onclick = async () => {
+  const s = me.set, box = (k, t) => `<label>${t}<input type="checkbox" id="s-${k}" ${s[k] ? "checked" : ""}></label>`;
+  const p = ask(`<h2>الإعدادات</h2><label>اسمك <input type="text" id="s-name" maxlength="16" value="${esc(me.name)}" autocomplete="off"></label>${box("sound", "الأصوات")}${box("dots", "أظهر النقلات الممكنة")}${box("coords", "أرقام وحروف الرقعة")}${box("bar", "شريط التقييم وقت اللعب")}<button class="cta" data-v="">تم</button>`, { close: "" });
+  dlg.oninput = e => { const k = e.target.id.slice(2); if (k === "name") me.name = e.target.value.trim(); else { s[k] = e.target.checked; sound.on = s.sound; } applySet(); };
+  await p; dlg.oninput = null; if (me.at) save(); else saveSettings();
+  if ($("play").hidden) home(); else if (R) { if (R.data) showRow(); } else drawGame();
+};
+function applySet() { board.el.classList.toggle("nodots", !me.set.dots); board.el.classList.toggle("nocoords", !me.set.coords); }
+
+// ---------- review ----------
+const NOTABLE = ["brilliant", "great", "miss", "mistake", "blunder"];
+const fenAt = i => i ? R.data.rows[i - 1].after : R.start;
+async function review(game) {
+  stopClock(); token++;
+  const my = R = { game, at: 0, intro: true, retry: null, data: null, start: new Chess().fen() };
+  $("play").classList.remove("intro"); $("report").hidden = $("moves").hidden = false; $("nav").hidden = true;
+  $("home").hidden = true; $("play").hidden = false; $("side").className = "rev"; $("graphBox").hidden = true; $("moves").innerHTML = ""; $("acts").innerHTML = ""; $("bar").hidden = true;
+  scrollTo(0, 0);
+  const sans = game.moves.split(" "), ch = new Chess(), fens = [ch.fen()], lans = [];
+  for (const s of sans) { lans.push(ch.move(s).lan); fens.push(ch.fen()); }
+  R.opn = opening(lans); showOpening();
+  board.arrows([]); board.orient(game.color === "b"); flipWho(); board.set(ch.fen(), { check: kingSq(ch) });
+  const foe = game.color === "w" ? "b" : "w"; who($("whoTop"), false, ch, foe); who($("whoBot"), true, ch, game.color);
+  coach("<strong>أراجع مباراتك…</strong>أمرّ على كل نقلة وأقارنها بأقوى نقلة في الموقف.");
+  $("report").innerHTML = `<div class="prog" role="progressbar" aria-label="تقدم المراجعة"><i></i></div>`;
+  if (!await engineOk) { if (R === my) { coach("ما قدرنا نشغّل محرك الشطرنج. تأكد من الاتصال وحدّث الصفحة."); $("report").innerHTML = ""; $("acts").innerHTML = `<button class="ghost" data-a="home">الرئيسية</button>`; } return; }
+  let done = 0;
+  const out = await Promise.all(fens.map(async f => { let e = null; for (let t = 0; !e && t < 4 && R === my; t++) { e = await evalOf(f, 2); if (e && !e.lines.length) e = null; } done++; const i = $("report").querySelector(".prog i"); if (R === my && i) i.style.width = done / fens.length * 100 + "%"; return e; }));
+  if (R !== my) return;
+  if (out.some(e => !e)) { coach("ما اكتملت المراجعة. جرّبها مرة ثانية."); $("report").innerHTML = ""; $("acts").innerHTML = `<button class="ghost" data-a="home">الرئيسية</button>`; return; }
+  R.data = reviewGame({ moves: sans, evals: out, bookPly: R.opn.ply });
+  const mine = R.data[game.color], bot = botById(game.bot);
+  const long = sans.length >= 20; // too few moves say little about strength
+  R.est = { me: !long ? "-" : ratingFrom(mine.accuracy, bot.rating, game.result), bot: !long ? "-" : ratingFrom(R.data[foe].accuracy, game.before, 1 - game.result) };
+  const saved = me.games.find(g => g.id === game.id);
+  if (saved && saved.acc !== +mine.accuracy.toFixed(1)) { saved.acc = +mine.accuracy.toFixed(1); save(); }
+  showRow(); ping("good");
+}
+function coach(html) { const f = $("talk").querySelector(".face"); f.innerHTML = avatar(COACH.look); f.style.background = COACH.look.bg; $("bubble").innerHTML = html; }
+function verdict() {
+  const c = R.data[R.game.color], n = k => c.counts[k] || 0, bad = n("blunder") + n("mistake") + n("miss");
+  const ph = Object.entries({ open: "الافتتاح", mid: "وسط المباراة", end: "النهاية" }).filter(([k]) => c.phases[k] !== null).sort((a, b) => c.phases[a[0]] - c.phases[b[0]]);
+  let t = c.accuracy >= 90 ? "لعب ممتاز ودقيق!" : c.accuracy >= 78 ? "مباراة قوية." : c.accuracy >= 62 ? "مباراة فيها أفكار حلوة وأخطاء تتعلّم منها." : "كانت مباراة صعبة. نشوف وين صار الخلل.";
+  if (n("brilliant")) t += " وفيها نقلة عبقرية!";
+  t += bad ? ` عندك ${bad === 1 ? "لحظة وحدة تستاهل" : bad === 2 ? "لحظتين تستاهل" : bad < 11 ? bad + " لحظات تستاهل" : bad + " لحظة تستاهل"} المراجعة` : " وما فيه أخطاء كبيرة";
+  return t + (ph.length > 1 ? `، وأضعف مرحلة لك كانت ${ph[0][1]}.` : ".");
+}
+function report() {
+  const g = R.game, m = R.data[g.color], b = R.data[g.color === "w" ? "b" : "w"], bot = botById(g.bot), f = x => x === null ? "-" : x.toFixed(1);
+  const row = (t, k, a, z) => `<span class="t">${t}</span><b ${k ? `style="color:${lite(k)}"` : ""}>${a}</b>${k ? badge(k) : "<span></span>"}<b ${k ? `style="color:${lite(k)}"` : ""}>${z}</b>`;
+  $("report").innerHTML = `<div class="rep"><span></span><span class="av" style="background:${YOU.bg}">${avatar(YOU)}</span><span></span><span class="av" style="background:${bot.look.bg}">${avatar(bot.look)}</span>
+<span class="t">الدقة</span><span class="big me">${f(m.accuracy)}</span><span></span><span class="big">${f(b.accuracy)}</span>
+<span class="t">لعبت بمستوى</span><span class="big me">${R.est.me}</span><span></span><span class="big">${R.est.bot}</span>${R.est.me === "-" ? `<span class="note">المباراة أقصر من أن نقدّر المستوى منها.</span>` : ""}<hr>
+${Object.keys(KINDS).filter(k => k !== "forced" && (m.counts[k] || b.counts[k] || !["book"].includes(k))).map(k => row(KINDS[k].name, k, m.counts[k] || 0, b.counts[k] || 0)).join("")}<hr>
+${row("دقة الافتتاح", "", f(m.phases.open), f(b.phases.open))}${row("دقة الوسط", "", f(m.phases.mid), f(b.phases.mid))}${row("دقة النهاية", "", f(m.phases.end), f(b.phases.end))}</div>`;
+}
+const lite = k => `color-mix(in srgb,${KINDS[k].color} 62%,white)`;
+function showRow() {
+  const d = R.data, r = d.rows[R.at - 1], g = R.game, t = R.retry, foe = g.color === "w" ? "b" : "w";
+  const fen = t ? t.before : R.intro ? d.rows.at(-1).after : fenAt(R.at), ch = new Chess(fen), shown = R.intro ? d.rows.at(-1) : r;
+  const prev = t && d.rows[t.i - 1], lst = t ? prev : shown;
+  board.set(fen, { last: lst ? [lst.from, lst.to] : null, check: kingSq(ch) });
+  board.el.classList.toggle("graded", !!r && !t && !R.intro);
+  const acc = c => `<span class="acc">${d[c].accuracy.toFixed(1)}</span>`;
+  who($("whoTop"), false, ch, foe, acc(foe)); who($("whoBot"), true, ch, g.color, acc(g.color)); flipWho();
+  drawMoves(d.rows.map(r => r.san), R.intro ? 0 : t ? t.i : R.at, d.rows); graph(); showOpening();
+  $("play").classList.toggle("intro", R.intro); $("nav").hidden = !!R.intro; $("moves").hidden = !!R.intro; $("report").hidden = !R.intro;
+  board.arrows([]);
+  const A = (a, t, cls = "ghost") => `<button class="${cls}" data-a="${a}">${t}</button>`;
+  if (R.intro) {
+    bar(fen); coach(`<strong>${RESULT[g.result][0]} (${REASON[g.reason]})</strong>${verdict()}`); report();
+    $("acts").innerHTML = A("start", "ابدأ المراجعة", "cta") + A("pgn", "انسخ PGN") + A("again", "مباراة جديدة") + A("home", "الرئيسية"); return;
+  }
+  bar(fen);
+  if (t) {
+    coach(t.note || `<strong>دورك!</strong>في المباراة لعبت ${ltr(t.san)}. لاقِ نقلة أحسن.`);
+    if (t.done) board.arrows([{ from: t.best[0].slice(0, 2), to: t.best[0].slice(2, 4), color: "#5d9e3a" }]);
+    $("acts").innerHTML = (t.done ? "" : A("solve", "ورّني الحل")) + A("back", "رجوع للمراجعة", t.done ? "cta" : "ghost"); return;
+  }
+  if (!r) coach("<strong>بداية المباراة</strong>امشِ مع النقلات بالأسهم.");
+  else {
+    const mine = r.color === g.color, k = KINDS[r.kind];
+    board.badge({ sq: r.to, html: k.sym, color: k.color }); [r.from, r.to].forEach(s => board.sq[s].style.setProperty("--mark", k.color));
+    coach(`<strong>${badge(r.kind)}<span>${ltr(esc(r.san))} ${k.name}</span><small dir="ltr" style="margin-inline-start:auto;font-size:14px">${evalText(r.cp, r.color === "b")}</small></strong>${explain(r, R.opn, mine)}`);
+    if (!r.isBest && r.best[0] && !["book", "forced"].includes(r.kind) && (R.best || ["miss", "mistake", "blunder", "inaccuracy"].includes(r.kind))) board.arrows([{ from: r.best[0].slice(0, 2), to: r.best[0].slice(2, 4), color: "#5d9e3a" }]);
+    $("live").textContent = `${r.san} ${k.name}`;
+  }
+  const bad = r && r.color === g.color && ["miss", "mistake", "blunder", "inaccuracy"].includes(r.kind);
+  $("acts").innerHTML = (bad ? A("retry", "جرّبها من جديد", "cta") : "") + (d.rows.some(x => NOTABLE.includes(x.kind)) ? A("key", "اللحظة التالية") : "") + A("sum", "الملخّص") + A("flip", "اقلب الرقعة");
+}
+async function tryMove(lan) {
+  const t = R.retry, my = R, ch = new Chess(t.before), m = ch.move(lan);
+  board.set(ch.fen(), { last: [m.from, m.to], check: kingSq(ch) }); moveSound(m, ch); coach("أشوف نقلتك…");
+  const e = await evalOf(ch.fen(), 2); if (R !== my || R.retry !== t) return;
+  const loss = !e ? 100 : t.w0 - (100 - winOf(e.lines[0])), ok = lan === t.best[0] || loss < 2;
+  ping(ok ? "good" : "bad");
+  if (ok) {
+    coach(`<strong>${badge(lan === t.best[0] ? "best" : "excellent")}<span>صح! ${ltr(esc(m.san))}</span></strong>${lan === t.best[0] ? "هذي أقوى نقلة في الموقف." : `نقلة قوية. وفيه بعد ${ltr(sanOf(t.before, t.best[0]))}.`}`);
+    board.badge({ sq: m.to, html: "✓", color: KINDS.best.color }); R.retry.done = true; R.retry.before = t.before;
+    $("acts").innerHTML = `<button class="cta" data-a="back">كمّل المراجعة</button>`;
+  } else {
+    board.badge({ sq: m.to, html: "×", color: KINDS.blunder.color });
+    t.note = `<strong>مو هذي</strong>${ltr(esc(m.san))} ${lan === t.lan ? "هي نفس نقلتك في المباراة." : "ما تكفي."} جرّب غيرها.`;
+    $("bubble").innerHTML = t.note; setTimeout(() => { if (R === my && R.retry === t && !t.done) showRow(); }, 1000);
+  }
+}
+function graph() {
+  const s = $("graph"), w = R.data.wins, n = w.length - 1; $("graphBox").hidden = false;
+  const W = s.clientWidth || 400, H = 84, x = i => i / Math.max(1, n) * W, y = v => H - 4 - v / 100 * (H - 8);
+  s.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  s.innerHTML = `<path d="M0 ${H}${w.map((v, i) => `L${x(i).toFixed(1)} ${y(v).toFixed(1)}`).join("")}L${W} ${H}Z" fill="#f3f7f1"/><path d="M0 ${H / 2}H${W}" stroke="#8aa0a4" stroke-dasharray="4 4"/>${R.intro ? "" : `<path d="M${x(R.at)} 0V${H}" stroke="#ff7a59" stroke-width="2"/>`}${R.data.rows.filter(r => NOTABLE.includes(r.kind)).map(r => `<circle cx="${Math.max(5, Math.min(W - 5, x(r.i + 1)))}" cy="${y(w[r.i + 1])}" r="4.5" fill="${KINDS[r.kind].color}" stroke="#263238" stroke-width="1.5"/>`).join("")}`;
+}
+$("graph").onclick = e => { const b = $("graph").getBoundingClientRect(); go(Math.round((e.clientX - b.left) / b.width * R.data.rows.length)); };
+const ro = new ResizeObserver(() => { if (R && R.data && !$("graphBox").hidden) graph(); }); ro.observe($("graphBox"));
+
+// ---------- start ----------
+applySet(); hero();
+const L = live.get();
+if (L && L.moves !== undefined) {
+  try { const ch = new Chess(); if (L.moves) L.moves.split(" ").forEach(m => ch.move(m)); G = { ...L, ch, over: false, say: "وين وصلنا؟ آه، دورك." }; } catch { live.set(null); }
+}
+home(); hero(true);
+connect(() => { if (!$("home").hidden) home(); });
