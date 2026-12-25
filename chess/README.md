@@ -11,6 +11,7 @@ Run it: serve this folder (`npx serve chess`) and open it. No build step.
 | `js/engine.js` | Queue in front of Stockfish; background analysis gives way to bot moves and hints |
 | `js/review.js` | Move labels, accuracy (Lichess's published formula), rating estimate |
 | `js/coach.js` | Arabic names and comments for the review, openings |
+| `js/pgn.js` | Reading imported PGN games |
 | `js/board.js`, `js/pieces.js`, `js/avatars.js`, `js/sound.js` | Board, drawings, sounds |
 | `js/store.js` | Rating, history and settings: this browser, plus the player's private data on claude.ai |
 | `js/main.js` | Screens, clocks, buttons |

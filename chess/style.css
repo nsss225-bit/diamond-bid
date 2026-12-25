@@ -97,6 +97,8 @@ dialog::backdrop{background:#0a1f24b8}dialog h2{font-size:28px;line-height:1.3;f
 dialog .cta{width:100%;margin-top:14px}dialog .ghost{background:#dbe5dd;width:100%;margin-top:8px}dialog .ghost:hover{background:#cad8cd}
 dialog .delta{font-size:44px;font-weight:800;line-height:1.3}dialog label{display:flex;justify-content:space-between;align-items:center;min-height:48px;gap:12px;text-align:start;border-bottom:1px solid #d3dcd2}
 dialog input[type=checkbox]{width:24px;height:24px;accent-color:#d9532f}dialog input[type=text],dialog select{font:inherit;padding:8px 12px;border-radius:10px;border:2px solid #9db3b0;background:#fff;color:#172c31;width:190px;min-height:44px}
+dialog{max-height:calc(100dvh - 24px);overflow-y:auto}dialog textarea{width:100%;height:150px;margin-top:12px;padding:10px;border-radius:12px;border:2px solid #9db3b0;background:#fff;color:#172c31;font:16px/1.5 ui-monospace,Consolas,monospace;resize:vertical;display:block}#pgnErr{color:#b3202c;font-weight:500;min-height:26px}
+.list{max-height:50dvh;overflow-y:auto}.list small{display:block;font-size:13px;color:#4c666b}.side{display:flex;align-items:center;gap:12px;font-size:17px}.side svg{width:44px;flex:none}.side span{overflow-wrap:anywhere;text-align:start}
 .promo{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px}.promo button{background:var(--d);border-radius:12px;padding:6px}.promo svg{display:block}
 #live{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 
@@ -110,6 +112,6 @@ dialog input[type=checkbox]{width:24px;height:24px;accent-color:#d9532f}dialog i
 #side{max-height:none;overflow:visible;border-radius:14px;padding:10px;gap:10px}
 #moves{display:flex;overflow-x:auto;overflow-y:hidden;min-height:0;flex:none;align-items:center;gap:2px;order:-1}#moves span{padding:0 2px 0 8px}#moves button{flex:none;min-height:40px}
 .face{width:56px;height:56px}#bubble{min-height:56px}
-#side.rev #acts{bottom:0;z-index:3;margin-bottom:0}.intro #table{display:none}#side.rev #nav{order:-2}
+#side.rev #acts{position:static;padding:0;margin:0}.intro #side.rev #acts{position:sticky;bottom:0;z-index:3;padding:10px 0 14px}#side.rev #talk{order:-1}#side.rev #moves{order:0}.intro #table{display:none}#side.rev #nav{order:-2}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}

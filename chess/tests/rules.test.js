@@ -7,6 +7,19 @@ import { evaluate, reviewGame, ratingFrom, hanging } from "../js/review.js";
 import { setOpenings, opening, explain } from "../js/coach.js";
 import { botMove } from "../js/brain.js";
 import { BOTS } from "../js/bots.js";
+import { splitPgn, readPgn } from "../js/pgn.js";
+// PGN: chess.com style clocks, comments, variations, several games, set positions, junk.
+const cc = `[Event "Live Chess"]\r\n[White "a<b>"]\r\n[Black "bob"]\r\n[Result "0-1"]\r\n[WhiteElo "812"]\r\n[BlackElo "?"]\r\n\r\n1. e4 {[%clk 0:09:58.1]} 1... e5 {[%clk 0:09:55]} 2. Nf3 $1 (2. f4 exf4) 2... Nc6 0-1\r\n`;
+const g1 = readPgn(cc);
+assert.deepEqual([g1.moves, g1.white, g1.we, g1.be, g1.score, g1.start], ["e4 e5 Nf3 Nc6", "a<b>", 812, null, 0, null]);
+assert.equal(splitPgn(cc + "\n" + cc + "\n" + cc).length, 3);
+assert.equal(readPgn(splitPgn(cc + "\n" + cc)[1]).moves, g1.moves);
+assert.equal(readPgn("1. f3 e5 2. g4 Qh4#").score, 0);
+assert.equal(readPgn("e4 e5 Nf3").moves, "e4 e5 Nf3");
+assert.equal(readPgn("1. e4 e5 *").score, null);
+const set = readPgn('[SetUp "1"]\n[FEN "4k3/8/8/8/8/8/4P3/4K3 b - - 0 30"]\n\n30... Kd7 31. e4 *');
+assert.equal(set.moves, "Kd7 e4"); assert.ok(set.start.startsWith("4k3"));
+for (const bad of ["", "hello", "1. e4 e5 2. Ke4", "https://www.chess.com/game/live/1"]) assert.equal(readPgn(bad), null);
 const e = await nodeEngine();
 setOpenings(readFileSync(new URL("../lib/openings.txt", import.meta.url), "utf8"));
 async function review(text) {

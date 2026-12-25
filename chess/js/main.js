@@ -8,6 +8,7 @@ import { browserEngine } from "./engine.js";
 import { evaluate, reviewGame, ratingFrom, winOf, VALUE } from "./review.js";
 import { KINDS, explain, evalText, opening, setOpenings, sanOf, ltr } from "./coach.js";
 import { play as ping, sound } from "./sound.js";
+import { splitPgn, readPgn } from "./pgn.js";
 import { me, save, saveSettings, live, connect } from "./store.js";
 
 const $ = id => document.getElementById(id), COACH = botById("huda");
@@ -18,6 +19,11 @@ const COLORS = { w: ["أبيض", "wk"], r: ["عشوائي", null], b: ["أسود
 const RESULT = { 1: ["فوز", "res1"], 0: ["خسارة", "res0"], 0.5: ["تعادل", "res5"] };
 const REASON = { mate: "كش ملك", resign: "انسحاب", time: "انتهاء الوقت", stale: "الملك مخنوق (بات)", rep: "تكرار الموقف 3 مرات", fifty: "قاعدة الخمسين نقلة", material: "ما بقى قطع تكفي للكش", agreed: "باتفاق الطرفين" };
 sound.on = me.set.sound;
+
+// The other side of a game: one of the bots, or a player from an imported game.
+const GUEST = { skin: "#c99a74", hair: "#3b3b44", style: "short", cloth: "#6b7f86", bg: "#c3d2d2" };
+const foeOf = g => g.ext ? { name: esc(g.foe || "الخصم"), rating: g.foeElo, look: GUEST } : botById(g.bot);
+const outcome = g => g.result === null ? "بدون نتيجة" : RESULT[g.result][0];
 
 // ---------- engine ----------
 let engine = null, engineOk = null;
@@ -44,7 +50,7 @@ let dlgClose = null;
 function ask(html, { close = null } = {}) {
   dlg.innerHTML = html; dlgClose = close;
   if (!dlg.open) dlg.showModal();
-  return new Promise(r => { dlg.onclick = e => { const b = e.target.closest("[data-v]"); if (b) { dlgClose = null; dlg.close(); r(b.dataset.v); } else if (e.target === dlg && close !== null) dlg.close(); }; dlg.onclose = () => { if (dlgClose !== null) r(dlgClose); }; dlg.oncancel = e => { if (close === null) e.preventDefault(); }; });
+  return new Promise(r => { dlg.onclick = e => { const b = e.target.closest("[data-v]"); if (b) { dlgClose = null; dlg.close(); r(b.dataset.v); } else if (e.target === dlg && close !== null) dlg.close(); }; dlg.onclose = () => { if (dlg.open) return; /* late event from the dialog before this one */ if (dlgClose !== null) r(dlgClose); }; dlg.oncancel = e => { if (close === null) e.preventDefault(); }; });
 }
 
 // ---------- home ----------
@@ -70,17 +76,17 @@ function home() {
   $("resume").hidden = !(G && !G.over);
   chip();
   const gs = me.games, rated = gs.filter(g => g.after != null).slice().reverse();
-  const won = gs.filter(g => g.result === 1).length;
+  const own = gs.filter(g => !g.ext), won = own.filter(g => g.result === 1).length;
   let chart = "";
   if (rated.length > 1) {
     const v = [rated[0].before, ...rated.map(g => g.after)], lo = Math.min(...v) - 20, hi = Math.max(...v) + 20;
     const pts = v.map((y, i) => `${(i / (v.length - 1) * 296 + 2).toFixed(1)},${(86 - (y - lo) / (hi - lo) * 80).toFixed(1)}`).join(" ");
     chart = `<svg viewBox="0 0 300 90" preserveAspectRatio="none" role="img" aria-label="تطور تقييمك من ${v[0]} إلى ${v.at(-1)}"><polyline points="${pts}" fill="none" stroke="#ff7a59" stroke-width="3" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></svg>`;
   }
-  $("rateBox").innerHTML = me.rating ? `<b>${me.rating}</b><p>تقييمك الحالي. المباريات: ${gs.length}، والفوز: ${won}.</p>${chart}` : `<p class="empty">أول ما تبدأ نسألك عن مستواك، ونعطيك تقييم يتغيّر مع كل مباراة.</p>`;
+  $("rateBox").innerHTML = me.rating ? `<b>${me.rating}</b><p>تقييمك الحالي. المباريات: ${own.length}، والفوز: ${won}.</p>${chart}` : `<p class="empty">أول ما تبدأ نسألك عن مستواك، ونعطيك تقييم يتغيّر مع كل مباراة.</p>`;
   $("games").innerHTML = gs.length ? gs.map(g => {
-    const b = botById(g.bot), d = g.after != null ? g.after - g.before : null;
-    return `<button data-g="${Number(g.id)}"><span class="av" style="background:${b.look.bg}">${avatar(b.look)}</span><span>${b.name} <small>${esc(REASON[g.reason] || "")}، ${Math.ceil(g.moves.split(" ").length / 2)} نقلة، ${new Date(g.id).toLocaleDateString("ar-u-nu-latn", { day: "numeric", month: "long" })}</small></span><span>${g.acc ? `<small>الدقة</small>${Number(g.acc).toFixed(1)}` : `<small>راجعها</small>`}</span><em class="${RESULT[g.result][1]}">${RESULT[g.result][0]}${d === null ? "" : ` <bdi dir="ltr">${d >= 0 ? "+" : ""}${d}</bdi>`}</em></button>`;
+    const b = foeOf(g), n = Math.ceil(g.moves.split(" ").length / 2), d = g.after != null ? g.after - g.before : null;
+    return `<button data-g="${Number(g.id)}"><span class="av" style="background:${b.look.bg}">${avatar(b.look)}</span><span><bdi>${b.name}</bdi> <small>${g.ext ? "مستوردة" : esc(REASON[g.reason] || "")}، ${n} نقلة، ${new Date(g.id).toLocaleDateString("ar-u-nu-latn", { day: "numeric", month: "long" })}</small></span><span>${g.acc ? `<small>الدقة</small>${Number(g.acc).toFixed(1)}` : `<small>راجعها</small>`}</span><em class="${g.result === null ? "res5" : RESULT[g.result][1]}">${g.result === null ? "" : outcome(g)}${d === null ? "" : ` <bdi dir="ltr">${d >= 0 ? "+" : ""}${d}</bdi>`}</em></button>`;
   }).join("") : `<p class="empty">ما لعبت ولا مباراة بعد. كل مباراة تلعبها تنحفظ هنا، وتقدر تراجعها متى ما تبي.</p>`;
 }
 $("games").onclick = e => { const b = e.target.closest("[data-g]"); if (b) review(me.games.find(g => g.id === +b.dataset.g)); };
@@ -141,14 +147,14 @@ function openGame() {
 const keep = () => live.set(G && !G.over ? { id: G.id, bot: G.bot, color: G.color, tc: G.tc, clock: G.clock, rated: G.rated, moves: G.ch.history().join(" ") } : null);
 
 function who(el, isMe, ch, color, extra) {
-  const g = R ? R.game : G, b = botById(g.bot);
+  const g = R ? R.game : G, b = foeOf(g);
   // Pieces this side has taken, and by how many points it leads.
   const n = {}; for (const r of ch.board()) for (const p of r) if (p) n[p.color + p.type] = (n[p.color + p.type] || 0) + 1;
   const foe = color === "w" ? "b" : "w", full = { q: 1, r: 2, b: 2, n: 2, p: 8 };
   let got = "", lead = 0;
   for (const t in full) { got += PIECES[foe + t].repeat(Math.max(0, full[t] - (n[foe + t] || 0))); lead += VALUE[t] * ((n[color + t] || 0) - (n[foe + t] || 0)); }
-  const rating = isMe ? (R ? g.before : me.rating) : b.rating;
-  el.innerHTML = `<span class="av" style="background:${isMe ? YOU.bg : b.look.bg}">${avatar(isMe ? YOU : b.look)}</span><div><b>${isMe ? esc(me.name || "أنت") : b.name}</b><small>${rating ?? ""}</small><span class="caps">${got ? `<span class="got">${got}</span>` : ""}${lead > 0 ? `<b dir="ltr">+${lead}</b>` : ""}</span></div>${extra || ""}`;
+  const rating = isMe ? (g.ext ? g.myElo : R ? g.before : me.rating) : b.rating;
+  el.innerHTML = `<span class="av" style="background:${isMe ? YOU.bg : b.look.bg}">${avatar(isMe ? YOU : b.look)}</span><div><b><bdi>${isMe ? esc(g.ext && g.mine || me.name || "أنت") : b.name}</bdi></b><small>${rating ?? ""}</small><span class="caps">${got ? `<span class="got">${got}</span>` : ""}${lead > 0 ? `<b dir="ltr">+${lead}</b>` : ""}</span></div>${extra || ""}`;
 }
 function drawGame(instant) {
   const h = G.ch.history({ verbose: true }), n = view === null ? h.length : view;
@@ -174,10 +180,11 @@ function showOpening() {
   $("opn").dir = o && o.name && !o.ar ? "ltr" : "rtl";
   $("opn").innerHTML = o && o.name && !$("play").hidden ? (o.ar ? o.ar + " " : "") + ltr(esc(o.name)) : "";
 }
-function drawMoves(sans, n, rows) {
-  let h = "";
+function drawMoves(sans, n, rows, start) {
+  const f = start ? start.split(" ") : [], off = f[1] === "b" ? 1 : 0, first = +f[5] || 1; // a game may start from a set position
+  let h = off ? `<span>${first}.</span><span>…</span>` : "";
   sans.forEach((s, i) => {
-    if (i % 2 === 0) h += `<span>${i / 2 + 1}.</span>`;
+    if ((i + off) % 2 === 0) h += `<span>${(i + off) / 2 + first}.</span>`;
     const k = rows && KINDS[rows[i].kind];
     h += `<button data-i="${i + 1}" class="${i + 1 === n ? "on" : ""}">${k ? badge(rows[i].kind) : ""}${esc(s)}</button>`;
   });
@@ -325,11 +332,11 @@ const ACT = {
   back() { R.retry = null; showRow(); },
   best() { R.best = !R.best; showRow(); },
   async pgn(btn) {
-    const g = R.game, ch = new Chess(), b = botById(g.bot), d = new Date(g.id);
-    const mine = me.name || "Player";
-    ch.setHeader("Event", "Kish"); ch.setHeader("Date", `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, "0")}.${String(d.getDate()).padStart(2, "0")}`);
+    const g = R.game, ch = new Chess(R.start), b = { name: g.ext ? g.foe || "?" : botById(g.bot).name }, d = new Date(g.id);
+    const mine = (g.ext ? g.mine : me.name) || "Player";
+    ch.setHeader("Event", "Kish"); ch.setHeader("Date", g.ext ? g.date || "????.??.??" : `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, "0")}.${String(d.getDate()).padStart(2, "0")}`);
     ch.setHeader("White", g.color === "w" ? mine : b.name); ch.setHeader("Black", g.color === "b" ? mine : b.name);
-    ch.setHeader("Result", g.result === .5 ? "1/2-1/2" : (g.result === 1) === (g.color === "w") ? "1-0" : "0-1");
+    ch.setHeader("Result", g.result === null ? "*" : g.result === .5 ? "1/2-1/2" : (g.result === 1) === (g.color === "w") ? "1-0" : "0-1");
     g.moves.split(" ").forEach(m => ch.move(m));
     try { await navigator.clipboard.writeText(ch.pgn()); btn.textContent = "انتسخت"; } catch { btn.textContent = "ما قدرنا ننسخ"; }
   },
@@ -350,7 +357,7 @@ function go(to) {
   } else { view = n === max ? null : n; board.arrows([]); drawGame(); }
 }
 addEventListener("keydown", e => {
-  if ($("play").hidden || dlg.open || e.target.closest("input,select")) return;
+  if ($("play").hidden || dlg.open || e.target.closest("input,select,textarea")) return;
   const k = { ArrowLeft: "prev", ArrowRight: "next", Home: "first", End: "last" }[e.key];
   if (k) { e.preventDefault(); go(k); }
 });
@@ -369,13 +376,13 @@ const NOTABLE = ["brilliant", "great", "miss", "mistake", "blunder"];
 const fenAt = i => i ? R.data.rows[i - 1].after : R.start;
 async function review(game) {
   stopClock(); token++;
-  const my = R = { game, at: 0, intro: true, retry: null, data: null, start: new Chess().fen() };
+  const my = R = { game, at: 0, intro: true, retry: null, data: null, start: game.start || new Chess().fen() };
   $("play").classList.remove("intro"); $("report").hidden = $("moves").hidden = false; $("nav").hidden = true;
   $("home").hidden = true; $("play").hidden = false; $("side").className = "rev"; $("graphBox").hidden = true; $("moves").innerHTML = ""; $("acts").innerHTML = ""; $("bar").hidden = true;
   scrollTo(0, 0);
-  const sans = game.moves.split(" "), ch = new Chess(), fens = [ch.fen()], lans = [];
+  const sans = game.moves.split(" "), ch = new Chess(R.start), fens = [ch.fen()], lans = [];
   for (const s of sans) { lans.push(ch.move(s).lan); fens.push(ch.fen()); }
-  R.opn = opening(lans); showOpening();
+  R.opn = game.start ? { ply: 0, name: null } : opening(lans); showOpening();
   board.arrows([]); board.orient(game.color === "b"); flipWho(); board.set(ch.fen(), { check: kingSq(ch) });
   const foe = game.color === "w" ? "b" : "w"; who($("whoTop"), false, ch, foe); who($("whoBot"), true, ch, game.color);
   coach("<strong>أراجع مباراتك…</strong>أمرّ على كل نقلة وأقارنها بأقوى نقلة في الموقف.");
@@ -385,10 +392,10 @@ async function review(game) {
   const out = await Promise.all(fens.map(async f => { let e = null; for (let t = 0; !e && t < 4 && R === my; t++) { e = await evalOf(f, 2); if (e && !e.lines.length) e = null; } done++; const i = $("report").querySelector(".prog i"); if (R === my && i) i.style.width = done / fens.length * 100 + "%"; return e; }));
   if (R !== my) return;
   if (out.some(e => !e)) { coach("ما اكتملت المراجعة. جرّبها مرة ثانية."); $("report").innerHTML = ""; $("acts").innerHTML = `<button class="ghost" data-a="home">الرئيسية</button>`; return; }
-  R.data = reviewGame({ moves: sans, evals: out, bookPly: R.opn.ply });
-  const mine = R.data[game.color], bot = botById(game.bot);
+  R.data = reviewGame({ start: game.start, moves: sans, evals: out, bookPly: R.opn.ply });
+  const mine = R.data[game.color], bot = foeOf(game), scored = game.result !== null;
   const long = sans.length >= 20; // too few moves say little about strength
-  R.est = { me: !long ? "-" : ratingFrom(mine.accuracy, bot.rating, game.result), bot: !long ? "-" : ratingFrom(R.data[foe].accuracy, game.before, 1 - game.result) };
+  R.est = { me: !long ? "-" : ratingFrom(mine.accuracy, scored ? bot.rating : null, game.result), bot: !long ? "-" : ratingFrom(R.data[foe].accuracy, scored ? (game.ext ? game.myElo : game.before) : null, 1 - game.result) };
   const saved = me.games.find(g => g.id === game.id);
   if (saved && saved.acc !== +mine.accuracy.toFixed(1)) { saved.acc = +mine.accuracy.toFixed(1); save(); }
   showRow(); ping("good");
@@ -403,7 +410,7 @@ function verdict() {
   return t + (ph.length > 1 ? `، وأضعف مرحلة لك كانت ${ph[0][1]}.` : ".");
 }
 function report() {
-  const g = R.game, m = R.data[g.color], b = R.data[g.color === "w" ? "b" : "w"], bot = botById(g.bot), f = x => x === null ? "-" : x.toFixed(1);
+  const g = R.game, m = R.data[g.color], b = R.data[g.color === "w" ? "b" : "w"], bot = foeOf(g), f = x => x === null ? "-" : x.toFixed(1);
   const row = (t, k, a, z) => `<span class="t">${t}</span><b ${k ? `style="color:${lite(k)}"` : ""}>${a}</b>${k ? badge(k) : "<span></span>"}<b ${k ? `style="color:${lite(k)}"` : ""}>${z}</b>`;
   $("report").innerHTML = `<div class="rep"><span></span><span class="av" style="background:${YOU.bg}">${avatar(YOU)}</span><span></span><span class="av" style="background:${bot.look.bg}">${avatar(bot.look)}</span>
 <span class="t">الدقة</span><span class="big me">${f(m.accuracy)}</span><span></span><span class="big">${f(b.accuracy)}</span>
@@ -420,12 +427,12 @@ function showRow() {
   board.el.classList.toggle("graded", !!r && !t && !R.intro);
   const acc = c => `<span class="acc">${d[c].accuracy.toFixed(1)}</span>`;
   who($("whoTop"), false, ch, foe, acc(foe)); who($("whoBot"), true, ch, g.color, acc(g.color)); flipWho();
-  drawMoves(d.rows.map(r => r.san), R.intro ? 0 : t ? t.i : R.at, d.rows); graph(); showOpening();
+  drawMoves(d.rows.map(r => r.san), R.intro ? 0 : t ? t.i : R.at, d.rows, R.start); graph(); showOpening();
   $("play").classList.toggle("intro", R.intro); $("nav").hidden = !!R.intro; $("moves").hidden = !!R.intro; $("report").hidden = !R.intro;
   board.arrows([]);
   const A = (a, t, cls = "ghost") => `<button class="${cls}" data-a="${a}">${t}</button>`;
   if (R.intro) {
-    bar(fen); coach(`<strong>${RESULT[g.result][0]} (${REASON[g.reason]})</strong>${verdict()}`); report();
+    bar(fen); coach(`<strong>${outcome(g)}${g.reason ? ` (${REASON[g.reason]})` : ""}</strong>${verdict()}`); report();
     $("acts").innerHTML = A("start", "ابدأ المراجعة", "cta") + A("pgn", "انسخ PGN") + A("again", "مباراة جديدة") + A("home", "الرئيسية"); return;
   }
   bar(fen);
@@ -469,6 +476,46 @@ function graph() {
 }
 $("graph").onclick = e => { const b = $("graph").getBoundingClientRect(); go(Math.round((e.clientX - b.left) / b.width * R.data.rows.length)); };
 const ro = new ResizeObserver(() => { if (R && R.data && !$("graphBox").hidden) graph(); }); ro.observe($("graphBox"));
+
+// ---------- import ----------
+let draft = "";
+async function importGame() {
+  let note = "", games = [];
+  while (!games.length) {
+    const p = ask(`<h2>حلّل مباراة PGN</h2><p>الصق نص المباراة أو افتح ملفها. تلقاه في chess.com و Lichess من زر المشاركة أو التنزيل.</p><textarea id="pgnText" dir="ltr" spellcheck="false" aria-label="نص PGN" placeholder="1. e4 e5 2. Nf3 Nc6 …">${esc(draft)}</textarea><p id="pgnErr" role="alert">${note}</p><button class="cta" data-v="go">حلّل</button><button class="ghost" data-v="file">افتح ملف PGN</button><input type="file" id="pgnFile" accept=".pgn,.txt,application/x-chess-pgn,text/plain" hidden><button class="ghost" data-v="">إلغاء</button>`, { close: "" });
+    dlg.querySelector('[data-v="file"]').onclick = e => { e.stopPropagation(); $("pgnFile").click(); };
+    $("pgnFile").onchange = async e => {
+      const f = e.target.files[0]; if (!f) return;
+      if (f.size > 2e6) { $("pgnErr").textContent = "الملف كبير. اختر ملف أقل من 2 ميغابايت."; return; }
+      $("pgnText").value = await f.text(); $("pgnErr").textContent = "انفتح الملف. اضغط حلّل.";
+    };
+    const v = await p; draft = $("pgnText").value;
+    if (v !== "go") return;
+    const parts = splitPgn(draft);
+    // Only a list to choose from is needed first; each game is read when chosen.
+    if (parts.length > 1) games = parts.slice(0, 200).map(text => ({ text, tag: k => (text.match(new RegExp(`\\[${k}\\s+"([^"]*)"`)) || [])[1] || "?" }));
+    else { const g = parts.length && readPgn(parts[0]); if (g) games = [g]; }
+    if (!games.length) note = !draft.trim() ? "الصق المباراة أول." : /^\s*https?:/.test(draft) ? "هذا رابط. نحتاج نص PGN نفسه، انسخه من صفحة المباراة." : "ما قدرنا نقرأ المباراة. تأكد إن النص كامل وإنها شطرنج عادي.";
+  }
+  let g = games[0];
+  if (games.length > 1) {
+    const v = await ask(`<h2>أي مباراة؟</h2><p>${games.length === 200 ? "نعرض أول 200 مباراة." : `عدد المباريات: ${games.length}`}</p><div class="list">${games.map((x, i) => `<button class="ghost" data-v="${i}"><bdi>${esc(x.tag("White"))}</bdi> ضد <bdi>${esc(x.tag("Black"))}</bdi> <small dir="ltr">${esc(x.tag("Result"))} ${esc(x.tag("Date"))}</small></button>`).join("")}</div>`, { close: "" });
+    if (v === "") return;
+    g = readPgn(games[+v].text);
+    if (!g) { await ask(`<h2>ما قدرنا نقرأ هذي المباراة</h2><p>يمكن تكون فاضية أو مو شطرنج عادي.</p><button class="cta" data-v="">تمام</button>`, { close: "" }); return; }
+  }
+  const side = (c, name, elo) => `<button class="ghost side" data-v="${c}">${PIECES[c + "k"]}<span><bdi>${esc(name || (c === "w" ? "الأبيض" : "الأسود"))}</bdi> ${elo || ""}</span></button>`;
+  const color = await ask(`<h2>مين أنت فيها؟</h2><p>نراجعها من جهتك.</p>${side("w", g.white, g.we)}${side("b", g.black, g.be)}`, { close: "" });
+  if (!color) return;
+  const w = color === "w";
+  let rec = me.games.find(x => x.ext && x.moves === g.moves && x.color === color && (x.start || null) === g.start);
+  if (!rec) {
+    rec = { id: Date.now(), ext: true, color, mine: w ? g.white : g.black, foe: w ? g.black : g.white, myElo: w ? g.we : g.be, foeElo: w ? g.be : g.we, date: g.date, result: g.score === null ? null : w ? g.score : 1 - g.score, reason: g.reason, moves: g.moves, start: g.start };
+    me.games.unshift(rec); save();
+  }
+  draft = ""; review(rec);
+}
+$("import").onclick = importGame;
 
 // ---------- start ----------
 applySet(); hero();
