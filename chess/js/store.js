@@ -34,3 +34,13 @@ export async function connect(changed) {
     doc = d; if (me.at) push();
   } catch { /* play on with the browser copy */ }
 }
+
+// Deep analyses take minutes, so the last few are kept in this browser: per position, the two best lines' scores and first moves.
+const DEEP = "kish.deep", KEEP = 20;
+export const deepStore = {
+  get(id) {
+    const d = (read(DEEP) || []).find(x => x.id === id);
+    return d ? d.e.map(p => ({ lines: p.map(([cp, mate, m]) => ({ cp, mate, pv: m ? [m] : [] })) })) : null;
+  },
+  set(id, evals) { write(DEEP, [{ id, e: evals.map(p => p.lines.slice(0, 2).map(l => [l.cp, l.mate, l.pv[0] || ""])) }, ...(read(DEEP) || []).filter(x => x.id !== id)].slice(0, KEEP)); },
+};

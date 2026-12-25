@@ -9,7 +9,7 @@ Run it: serve this folder (`npx serve chess`) and open it. No build step.
 | `js/bots.js` | The characters: rating, lines, looks, and how well each one thinks |
 | `js/brain.js` | How a bot picks its move |
 | `js/engine.js` | Queue in front of Stockfish; background analysis gives way to bot moves and hints |
-| `js/review.js` | Move labels, accuracy (Lichess's published formula), rating estimate |
+| `js/review.js` | Move labels, accuracy (Lichess's published formula), rating estimate; `ANALYSIS` and `DEEP` set how long each position is searched |
 | `js/coach.js` | Arabic names and comments for the review, openings |
 | `js/pgn.js` | Reading imported PGN games |
 | `js/board.js`, `js/pieces.js`, `js/avatars.js`, `js/sound.js` | Board, drawings, sounds |

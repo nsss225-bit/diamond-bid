@@ -3,6 +3,7 @@ import { Chess } from "../lib/chess.js";
 
 export const VALUE = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 100 };
 export const ANALYSIS = { go: "nodes 120000", opts: { MultiPV: 2 } };
+export const DEEP = { go: "nodes 1000000", opts: { MultiPV: 2 } };
 
 // Lichess's published curve from centipawns to winning chances (0–100).
 export const winOf = l => l.mate !== null ? (l.mate > 0 ? 100 : 0) : 100 / (1 + Math.exp(-0.00368208 * Math.max(-1500, Math.min(1500, l.cp))));
@@ -13,8 +14,8 @@ export function terminal(chess) {
   if (chess.isStalemate() || chess.isInsufficientMaterial()) return { over: true, lines: [{ cp: 0, mate: null, pv: [] }] };
   return null;
 }
-export async function evaluate(engine, fen, prio = 1) {
-  return terminal(new Chess(fen)) || engine.search({ fen, prio, ...ANALYSIS });
+export async function evaluate(engine, fen, prio = 1, how = ANALYSIS) {
+  return terminal(new Chess(fen)) || engine.search({ fen, prio, ...how });
 }
 
 // The most the side to move can win by capturing on a square, if both sides then take back sensibly.

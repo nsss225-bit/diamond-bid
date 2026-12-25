@@ -5,11 +5,11 @@ import { avatar, YOU } from "./avatars.js";
 import { BOTS, botById } from "./bots.js";
 import { botMove } from "./brain.js";
 import { browserEngine } from "./engine.js";
-import { evaluate, reviewGame, ratingFrom, winOf, VALUE } from "./review.js";
+import { evaluate, ANALYSIS, DEEP, reviewGame, ratingFrom, winOf, VALUE } from "./review.js";
 import { KINDS, explain, evalText, opening, setOpenings, sanOf, ltr } from "./coach.js";
 import { play as ping, sound } from "./sound.js";
 import { splitPgn, readPgn } from "./pgn.js";
-import { me, save, saveSettings, live, connect } from "./store.js";
+import { me, save, saveSettings, live, connect, deepStore } from "./store.js";
 
 const $ = id => document.getElementById(id), COACH = botById("huda");
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -34,14 +34,16 @@ function bootEngine() {
 }
 bootEngine();
 // Each position is analysed once; the game in progress is analysed quietly while you think, so the review opens fast.
-function evalOf(fen, prio = 1) {
-  if (!evals.has(fen)) {
-    const p = evaluate(engine, fen, prio);
-    evals.set(fen, p);
-    p.then(r => { if (!r || !r.lines.length) evals.delete(fen); });
+function evalOf(fen, prio = 1, how = ANALYSIS) {
+  const key = how.go + fen;
+  if (!evals.has(key)) {
+    const p = evaluate(engine, fen, prio, how);
+    evals.set(key, p);
+    p.then(r => { if (!r || !r.lines.length) evals.delete(key); });
   }
-  return evals.get(fen);
+  return evals.get(key);
 }
+const stopDeep = () => engine.cancel(j => j.go === DEEP.go);
 fetch(new URL("../lib/openings.txt", import.meta.url)).then(r => r.ok ? r.text() : "").then(t => { if (t) { setOpenings(t); showOpening(); } }).catch(() => {});
 
 // ---------- dialog ----------
@@ -71,7 +73,7 @@ function hero(scroll) {
 }
 const chip = () => { $("meBtn").textContent = me.rating ? `${me.name || "أنت"} ${me.rating}` : "لاعب جديد"; };
 function home() {
-  stopClock(); R = null;
+  stopClock(); R = null; stopDeep();
   $("home").hidden = false; $("play").hidden = true; $("opn").textContent = "";
   $("resume").hidden = !(G && !G.over);
   chip();
@@ -136,7 +138,7 @@ async function newGame() {
   openGame();
 }
 function openGame() {
-  R = null; view = null; token++; $("play").classList.remove("intro"); $("nav").hidden = $("moves").hidden = $("report").hidden = false;
+  R = null; stopDeep(); view = null; token++; $("play").classList.remove("intro"); $("nav").hidden = $("moves").hidden = $("report").hidden = false;
   $("home").hidden = true; $("play").hidden = false; $("side").className = "";
   $("report").innerHTML = ""; $("graphBox").hidden = true;
   board.el.classList.remove("graded"); board.arrows([]);
@@ -197,7 +199,7 @@ const badge = k => `<span class="k" style="background:${KINDS[k].color}">${KINDS
 
 async function bar(fen) {
   const on = R ? true : me.set.bar; $("bar").hidden = !on; if (!on) return;
-  const e = await evalOf(fen, 2), cur = shownFen(); if (!e || !e.lines.length || cur !== fen) return;
+  const e = R && R.evals ? R.evals[R.retry ? R.retry.i : R.intro ? R.evals.length - 1 : R.at] : await evalOf(fen, 2), cur = shownFen(); if (!e || !e.lines.length || cur !== fen) return;
   const w = fen.split(" ")[1] === "w", l = e.lines[0], p = w ? winOf(l) : 100 - winOf(l);
   $("bar").classList.toggle("flip", board.flip);
   $("bar").firstElementChild.style.transform = `scaleY(${p / 100})`; $("bar").lastElementChild.textContent = l.mate === 0 ? "#" : evalText(l, w).replace(/^[+-]/, "");
@@ -324,6 +326,7 @@ const ACT = {
   },
   async resign() { if (await ask(`<h2>تنسحب؟</h2><p>تنحسب خسارة.</p><button class="cta" data-v="">أكمل اللعب</button><button class="ghost" data-v="y">انسحب</button>`, { close: "" }) === "y" && G && !G.over) finish(0, "resign"); },
   review() { review(G.saved); }, again() { newGame(); }, home() { home(); },
+  deep() { review(R.game, DEEP); }, fast() { review(R.game, ANALYSIS); },
   start() { R.at = 0; R.intro = false; go("next"); },
   sum() { R.intro = true; R.retry = null; R.at = 0; showRow(); },
   key() { const i = R.data.rows.findIndex((r, i) => i >= R.at && NOTABLE.includes(r.kind)); R.intro = false; R.at = (i < 0 ? R.data.rows.findIndex(r => NOTABLE.includes(r.kind)) : i) + 1; showRow(); },
@@ -364,7 +367,7 @@ addEventListener("keydown", e => {
 $("go").onclick = newGame; $("resume").onclick = openGame; $("logo").onclick = home; $("meBtn").onclick = async () => { home(); $("past").scrollIntoView({ behavior: "smooth" }); };
 $("setBtn").onclick = async () => {
   const s = me.set, box = (k, t) => `<label>${t}<input type="checkbox" id="s-${k}" ${s[k] ? "checked" : ""}></label>`;
-  const p = ask(`<h2>الإعدادات</h2><label>اسمك <input type="text" id="s-name" maxlength="16" value="${esc(me.name)}" autocomplete="off"></label>${box("sound", "الأصوات")}${box("dots", "أظهر النقلات الممكنة")}${box("coords", "أرقام وحروف الرقعة")}${box("bar", "شريط التقييم وقت اللعب")}<button class="cta" data-v="">تم</button>`, { close: "" });
+  const p = ask(`<h2>الإعدادات</h2><label>اسمك <input type="text" id="s-name" maxlength="16" value="${esc(me.name)}" autocomplete="off"></label>${box("sound", "الأصوات")}${box("dots", "أظهر النقلات الممكنة")}${box("coords", "أرقام وحروف الرقعة")}${box("bar", "شريط التقييم وقت اللعب")}<p class="credit">المحرك: <a href="https://github.com/nmrugg/stockfish.js">Stockfish.js 18</a> برخصة <a href="https://www.gnu.org/licenses/gpl-3.0.html">GPLv3</a>. رسم القطع: Colin M.L. Burnett.</p><button class="cta" data-v="">تم</button>`, { close: "" });
   dlg.oninput = e => { const k = e.target.id.slice(2); if (k === "name") me.name = e.target.value.trim(); else { s[k] = e.target.checked; sound.on = s.sound; } applySet(); };
   await p; dlg.oninput = null; if (me.at) save(); else saveSettings();
   if ($("play").hidden) home(); else if (R) { if (R.data) showRow(); } else drawGame();
@@ -374,9 +377,11 @@ function applySet() { board.el.classList.toggle("nodots", !me.set.dots); board.e
 // ---------- review ----------
 const NOTABLE = ["brilliant", "great", "miss", "mistake", "blunder"];
 const fenAt = i => i ? R.data.rows[i - 1].after : R.start;
-async function review(game) {
-  stopClock(); token++;
-  const my = R = { game, at: 0, intro: true, retry: null, data: null, start: game.start || new Chess().fen() };
+async function review(game, how = null) {
+  stopClock(); token++; stopDeep();
+  // A game analysed deeply before opens straight from what was kept.
+  const kept = how ? null : deepStore.get(game.id), deep = how === DEEP;
+  const my = R = { game, at: 0, intro: true, retry: null, data: null, deep: deep || !!kept, start: game.start || new Chess().fen() };
   $("play").classList.remove("intro"); $("report").hidden = $("moves").hidden = false; $("nav").hidden = true;
   $("home").hidden = true; $("play").hidden = false; $("side").className = "rev"; $("graphBox").hidden = true; $("moves").innerHTML = ""; $("acts").innerHTML = ""; $("bar").hidden = true;
   scrollTo(0, 0);
@@ -385,13 +390,27 @@ async function review(game) {
   R.opn = game.start ? { ply: 0, name: null } : opening(lans); showOpening();
   board.arrows([]); board.orient(game.color === "b"); flipWho(); board.set(ch.fen(), { check: kingSq(ch) });
   const foe = game.color === "w" ? "b" : "w"; who($("whoTop"), false, ch, foe); who($("whoBot"), true, ch, game.color);
-  coach("<strong>أراجع مباراتك…</strong>أمرّ على كل نقلة وأقارنها بأقوى نقلة في الموقف.");
-  $("report").innerHTML = `<div class="prog" role="progressbar" aria-label="تقدم المراجعة"><i></i></div>`;
-  if (!await engineOk) { if (R === my) { coach("ما قدرنا نشغّل محرك الشطرنج. تأكد من الاتصال وحدّث الصفحة."); $("report").innerHTML = ""; $("acts").innerHTML = `<button class="ghost" data-a="home">الرئيسية</button>`; } return; }
-  let done = 0;
-  const out = await Promise.all(fens.map(async f => { let e = null; for (let t = 0; !e && t < 4 && R === my; t++) { e = await evalOf(f, 2); if (e && !e.lines.length) e = null; } done++; const i = $("report").querySelector(".prog i"); if (R === my && i) i.style.width = done / fens.length * 100 + "%"; return e; }));
+  let out = kept && kept.length === fens.length ? kept : null;
+  if (!out) {
+    R.deep = deep;
+    coach(deep ? "<strong>تحليل عميق…</strong>أحسب كل موقف أعمق بكثير. ياخذ دقايق، فخلّ الصفحة مفتوحة." : "<strong>أراجع مباراتك…</strong>أمرّ على كل نقلة وأقارنها بأقوى نقلة في الموقف.");
+    $("report").innerHTML = `<div class="prog" role="progressbar" aria-label="تقدم المراجعة" aria-valuemin="0" aria-valuemax="100"><i></i></div><p id="left"></p>`;
+    if (deep) $("acts").innerHTML = `<button class="ghost" data-a="fast">إلغاء التحليل العميق</button>`;
+    if (!await engineOk) { if (R === my) { coach("ما قدرنا نشغّل محرك الشطرنج. تأكد من الاتصال وحدّث الصفحة."); $("report").innerHTML = ""; $("acts").innerHTML = `<button class="ghost" data-a="home">الرئيسية</button>`; } return; }
+    let done = 0; const t0 = performance.now();
+    out = await Promise.all(fens.map(async f => {
+      let e = null;
+      for (let t = 0; !e && t < 4 && R === my; t++) { e = await evalOf(f, 2, deep ? DEEP : ANALYSIS); if (e && !e.lines.length) e = null; }
+      if (R !== my) return e;
+      const pc = Math.round(++done / fens.length * 100), box = $("report").querySelector(".prog");
+      if (box) { box.firstElementChild.style.width = pc + "%"; box.setAttribute("aria-valuenow", pc); }
+      if (deep && done > 3 && $("left")) { const s = (performance.now() - t0) / done * (fens.length - done) / 1000; $("left").textContent = `${done} من ${fens.length}. ` + (s < 60 ? "باقي أقل من دقيقة." : `باقي حوالي ${Math.ceil(s / 60)} د.`); }
+      return e;
+    }));
+  }
   if (R !== my) return;
   if (out.some(e => !e)) { coach("ما اكتملت المراجعة. جرّبها مرة ثانية."); $("report").innerHTML = ""; $("acts").innerHTML = `<button class="ghost" data-a="home">الرئيسية</button>`; return; }
+  R.evals = out; if (deep) deepStore.set(game.id, out);
   R.data = reviewGame({ start: game.start, moves: sans, evals: out, bookPly: R.opn.ply });
   const mine = R.data[game.color], bot = foeOf(game), scored = game.result !== null;
   const long = sans.length >= 20; // too few moves say little about strength
@@ -432,8 +451,8 @@ function showRow() {
   board.arrows([]);
   const A = (a, t, cls = "ghost") => `<button class="${cls}" data-a="${a}">${t}</button>`;
   if (R.intro) {
-    bar(fen); coach(`<strong>${outcome(g)}${g.reason ? ` (${REASON[g.reason]})` : ""}</strong>${verdict()}`); report();
-    $("acts").innerHTML = A("start", "ابدأ المراجعة", "cta") + A("pgn", "انسخ PGN") + A("again", "مباراة جديدة") + A("home", "الرئيسية"); return;
+    bar(fen); coach(`<strong>${outcome(g)}${g.reason ? ` (${REASON[g.reason]})` : ""}${R.deep ? `<span class="tagd">تحليل عميق</span>` : ""}</strong>${verdict()}`); report();
+    $("acts").innerHTML = A("start", "ابدأ المراجعة", "cta") + (R.deep ? "" : A("deep", "تحليل عميق")) + A("pgn", "انسخ PGN") + A("again", "مباراة جديدة") + A("home", "الرئيسية"); return;
   }
   bar(fen);
   if (t) {
@@ -455,7 +474,7 @@ function showRow() {
 async function tryMove(lan) {
   const t = R.retry, my = R, ch = new Chess(t.before), m = ch.move(lan);
   board.set(ch.fen(), { last: [m.from, m.to], check: kingSq(ch) }); moveSound(m, ch); coach("أشوف نقلتك…");
-  const e = await evalOf(ch.fen(), 2); if (R !== my || R.retry !== t) return;
+  const e = await evalOf(ch.fen(), 2, R.deep ? DEEP : ANALYSIS); if (R !== my || R.retry !== t) return;
   const loss = !e ? 100 : t.w0 - (100 - winOf(e.lines[0])), ok = lan === t.best[0] || loss < 2;
   ping(ok ? "good" : "bad");
   if (ok) {
