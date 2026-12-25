@@ -20,6 +20,33 @@ assert.equal(readPgn("1. e4 e5 *").score, null);
 const set = readPgn('[SetUp "1"]\n[FEN "4k3/8/8/8/8/8/4P3/4K3 b - - 0 30"]\n\n30... Kd7 31. e4 *');
 assert.equal(set.moves, "Kd7 e4"); assert.ok(set.start.startsWith("4k3"));
 for (const bad of ["", "hello", "1. e4 e5 2. Ke4", "https://www.chess.com/game/live/1"]) assert.equal(readPgn(bad), null);
+// Training: mistakes become puzzles, progress survives another review, deleted games stay deleted.
+import { fromReview, addPuzzles, grade, due, mastered, daysUntil } from "../js/train.js";
+import { merge } from "../js/store.js";
+{
+  const row = (i, color, kind, w0 = 60) => ({ i, color, kind, w0, best: ["e2e4"], before: "f" + i, san: "a3", lan: "a2a3", from: "a2", to: "a3" });
+  const rows = [row(0, "w", "blunder"), row(1, "b", "blunder"), row(2, "w", "best"), row(3, "w", "miss", 5), row(4, "w", "mistake")], g = { id: 7, color: "w" };
+  const now = +new Date(2026, 0, 31, 23, 50);
+  let l = addPuzzles([], g, fromReview(g, rows, "x", now));
+  assert.deepEqual(l.map(p => p.id), ["7:0", "7:4"]); assert.equal(due(l, now).length, 2);
+  grade(l[0], true, now); assert.equal(daysUntil(l[0].due, now), 1); assert.equal(due(l, now + 6e5 * 2).length, 2); // past midnight
+  l = addPuzzles(l, g, fromReview(g, rows, "x", now)); assert.equal(l.length, 2); assert.equal(l[0].box, 1);
+  for (let i = 0; i < 4; i++) grade(l[0], true, now); assert.ok(mastered(l[0])); assert.equal(due(l, now * 2).length, 1);
+  grade(l[1], true, now); grade(l[1], false, now); assert.equal(l[1].box, 0);
+  const m = merge({ at: 2, games: [], puz: [{ id: "7:0", g: 7, t: 1, box: 0 }], gone: [9] }, { at: 1, games: [{ id: 9 }, { id: 7 }], puz: [{ id: "7:0", g: 7, t: 5, box: 2 }, { id: "9:1", g: 9, t: 9 }] });
+  assert.deepEqual(m.games.map(g => g.id), [7]); assert.deepEqual(m.puz.map(p => [p.id, p.box]), [["7:0", 2]]);
+}
+// Premoves: geometry only, own squares included (for recaptures), castling, promotion, chains.
+import { after, toFen, reach } from "../js/premove.js";
+{
+  const s0 = new Chess().fen(), m = after(s0, []);
+  assert.equal(toFen(m).replace(/1+/g, x => x.length), s0.split(" ")[0]);
+  assert.deepEqual(reach(m, "e2").sort(), ["d3", "e3", "e4", "f3"]); assert.ok(reach(m, "f1").includes("e2") && reach(m, "f1").includes("a6"));
+  assert.ok(reach(m, "e1").includes("g1") && reach(m, "e8").includes("c8")); assert.ok(!reach(m, "e8").includes("e6"));
+  const c = after(s0, [{ from: "g1", to: "f3" }, { from: "f1", to: "c4" }, { from: "e1", to: "g1" }]);
+  assert.equal(c.f1, "wr"); assert.equal(c.g1, "wk"); assert.ok(!c.h1); assert.ok(!reach(c, "g1").includes("e1"));
+  assert.equal(after("8/P7/8/8/8/8/8/k1K5 w - - 0 1", [{ from: "a7", to: "a8" }]).a8, "wq");
+}
 const e = await nodeEngine();
 setOpenings(readFileSync(new URL("../lib/openings.txt", import.meta.url), "utf8"));
 async function review(text) {

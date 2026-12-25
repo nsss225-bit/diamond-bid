@@ -1,17 +1,20 @@
 // The player's rating, games and settings: kept in this browser, and in the artifact's private
 // per-person database when the page runs on claude.ai, so they follow the player to other devices.
-const KEY = "kish.v1", LIVE = "kish.live", MAX = 60;
-const fresh = () => ({ name: "", rating: null, at: 0, games: [], set: { sound: true, dots: true, coords: true, bar: false } });
+const KEY = "kish.v1", LIVE = "kish.live", MAX = 60, DEEP = "kish.deep", KEEP = 20;
+const fresh = () => ({ name: "", rating: null, at: 0, games: [], puz: [], gone: [], set: { sound: true, dots: true, pre: true, coords: true, bar: false } });
 const read = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
 const write = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch { /* storage is off */ } };
 const base = fresh(), had = read(KEY) || {};
 export const me = { ...base, ...had, set: { ...base.set, ...had.set } };
 let doc = null, busy = false, again = false;
 
-function merge(a, b) { // newer profile wins; games are joined
+export function merge(a, b) { // newer profile wins; games are joined
   const [n, o] = (a.at || 0) >= (b.at || 0) ? [a, b] : [b, a], ids = new Map();
   [...(o.games || []), ...(n.games || [])].forEach(g => ids.set(g.id, g));
-  return { ...n, games: [...ids.values()].sort((x, y) => y.id - x.id).slice(0, MAX) };
+  // Deleted games stay deleted on every device; a puzzle keeps its latest try.
+  const gone = [...new Set([...(n.gone || []), ...(o.gone || [])])].sort((x, y) => y - x).slice(0, 300), dead = new Set(gone), puz = new Map();
+  [...(o.puz || []), ...(n.puz || [])].forEach(p => { const q = puz.get(p.id); if (!dead.has(p.g) && (!q || p.t >= q.t)) puz.set(p.id, p); });
+  return { ...n, gone, puz: [...puz.values()], games: [...ids.values()].filter(g => !dead.has(g.id)).sort((x, y) => y.id - x.id).slice(0, MAX) };
 }
 async function push() {
   if (!doc) return; if (busy) { again = true; return; }
@@ -20,6 +23,10 @@ async function push() {
   busy = false; if (again) { again = false; push(); }
 }
 export function save() { me.at = Date.now(); me.games = me.games.slice(0, MAX); write(KEY, me); push(); }
+export function removeGame(id) {
+  me.games = me.games.filter(g => g.id !== id); me.puz = me.puz.filter(p => p.g !== id); me.gone = [id, ...me.gone].slice(0, 300);
+  write(DEEP, (read(DEEP) || []).filter(x => x.id !== id)); save();
+}
 export function saveSettings() { write(KEY, me); }
 export const live = { get: () => read(LIVE), set: v => write(LIVE, v) };
 
@@ -36,7 +43,6 @@ export async function connect(changed) {
 }
 
 // Deep analyses take minutes, so the last few are kept in this browser: per position, the two best lines' scores and first moves.
-const DEEP = "kish.deep", KEEP = 20;
 export const deepStore = {
   get(id) {
     const d = (read(DEEP) || []).find(x => x.id === id);

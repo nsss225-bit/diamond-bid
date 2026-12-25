@@ -3,9 +3,10 @@ import { PIECES } from "./pieces.js";
 const FILES = "abcdefgh", NAMES = { p: "بيدق", n: "حصان", b: "فيل", r: "قلعة", q: "وزير", k: "ملك" };
 
 export class Board {
+  // onClear: an empty tap or right click, used to drop queued moves
   // targets(square) → list of squares the piece there may go to (empty = can't be picked up)
-  constructor(el, { targets, onMove }) {
-    Object.assign(this, { el, targets, onMove, flip: false, pieces: [], sel: null, cursor: "e2" });
+  constructor(el, { targets, onMove, onClear = () => {} }) {
+    Object.assign(this, { el, targets, onMove, onClear, pre: [], flip: false, pieces: [], sel: null, cursor: "e2" });
     el.classList.add("board"); el.dir = "ltr"; el.tabIndex = 0; el.setAttribute("role", "application");
     el.setAttribute("aria-label", "رقعة الشطرنج. الأسهم للتنقل، و Enter لاختيار القطعة ووجهتها.");
     el.innerHTML = '<div class="sqs"></div><div class="pcs"></div><svg class="arr" viewBox="0 0 8 8" aria-hidden="true"></svg><div class="top"></div>';
@@ -15,7 +16,7 @@ export class Board {
     el.addEventListener("pointermove", e => this.moveDrag(e));
     el.addEventListener("pointerup", e => this.up(e));
     el.addEventListener("pointercancel", () => this.endDrag());
-    el.addEventListener("contextmenu", e => e.preventDefault());
+    el.addEventListener("contextmenu", e => { e.preventDefault(); this.onClear(); });
     el.addEventListener("keydown", e => this.key(e));
     el.addEventListener("blur", () => { this.kb = false; this.paint(); });
   }
@@ -37,7 +38,7 @@ export class Board {
   }
   place(p) { const [x, y] = this.xy(p.sq); p.el.style.transform = `translate(${x * 100}%,${y * 100}%)`; }
   // last: [from,to] squares to highlight; check: king's square
-  set(fen, { last = null, check = null, instant = false } = {}) {
+  set(fen, { last = null, check = null, instant = false, pre = [], keep = false } = {}) {
     const want = [];
     fen.split(" ")[0].split("/").forEach((row, r) => { let f = 0; for (const c of row) { if (+c) f += +c; else { want.push({ sq: FILES[f] + (8 - r), k: (c < "a" ? "w" : "b") + c.toLowerCase() }); f++; } } });
     const old = this.pieces, left = [];
@@ -55,14 +56,17 @@ export class Board {
       c.sq = w.sq; this.pieces.push(c);
     }
     old.forEach(p => p.el.remove());
-    this.pieces.forEach(p => this.place(p));
-    this.last = last; this.check = check; this.sel = null; this.badge(null); this.paint();
+    // keep: a piece already picked up stays in hand if it is still standing there.
+    const held = keep && this.sel && this.pieces.find(p => p.sq === this.sel), d = this.drag;
+    if (d && (!held || held !== d.p)) { this.drag = null; d.p.el.classList.remove("drag"); }
+    this.pieces.forEach(p => { if (!this.drag || !this.drag.on || p !== this.drag.p) this.place(p); });
+    this.last = last; this.check = check; this.pre = pre; if (!held) this.sel = null; this.badge(null); this.paint();
   }
   paint() {
     const t = this.sel ? this.targets(this.sel) : [], occ = new Set(this.pieces.map(p => p.sq));
     for (const s in this.sq) {
       const c = this.sq[s].classList;
-      c.toggle("last", !!this.last && this.last.includes(s)); c.toggle("sel", this.sel === s); c.toggle("chk", this.check === s);
+      c.toggle("last", !!this.last && this.last.includes(s)); c.toggle("sel", this.sel === s); c.toggle("pre", this.pre.includes(s)); c.toggle("chk", this.check === s);
       c.toggle("to", t.includes(s) && !occ.has(s)); c.toggle("cap", t.includes(s) && occ.has(s)); c.toggle("cur", !!this.kb && this.cursor === s);
     }
   }
@@ -93,7 +97,8 @@ export class Board {
       this.sel = s; const p = this.pieces.find(p => p.sq === s);
       this.drag = { p, s, was, x: e.clientX, y: e.clientY, id: e.pointerId };
       this.el.setPointerCapture(e.pointerId);
-    } else this.sel = null;
+    } else if (this.sel) this.sel = null;
+    else this.onClear();
     this.paint();
   }
   moveDrag(e) {
@@ -116,7 +121,7 @@ export class Board {
     else if (e.key === "Enter" || e.key === " ") {
       if (this.sel && this.targets(this.sel).includes(this.cursor)) { e.preventDefault(); this.try(this.sel, this.cursor); return; }
       this.sel = this.targets(this.cursor).length ? this.cursor : null;
-    } else if (e.key === "Escape") this.sel = null;
+    } else if (e.key === "Escape") { if (this.sel) this.sel = null; else this.onClear(); }
     else return;
     e.preventDefault(); e.stopPropagation(); this.kb = true; this.paint();
     const p = this.pieces.find(p => p.sq === this.cursor);

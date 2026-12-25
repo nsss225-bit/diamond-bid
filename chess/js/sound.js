@@ -21,6 +21,7 @@ export function play(k) {
     if (k === "draw") [440, 440].forEach((f, i) => tone(f, t + i * .18, .4, .1));
     if (k === "good") [784, 1175].forEach((f, i) => tone(f, t + i * .08, .3, .11));
     if (k === "bad") tone(180, t, .25, .16, "triangle");
+    if (k === "pre") knock(t, 300, .18);
     if (k === "low") tone(880, t, .1, .1);
   } catch { /* no audio here */ }
 }
