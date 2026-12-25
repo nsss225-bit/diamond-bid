@@ -5,7 +5,7 @@ const GFX = {
   plain: false, scale: 1, acc: 0, n: 0, low: 0,
   init() {
     const cv = $('#c'); this.r = new THREE.WebGLRenderer({ canvas: cv, antialias: false, powerPreference: 'high-performance' }); const r = this.r; r.toneMapping = THREE.NoToneMapping; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap; r.shadowMap.autoUpdate = false; r.info.autoReset = false;
-    this.scene = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(60, 1, .12, 3200); this.sun = new THREE.DirectionalLight(0xffb878, 5.4); this.sun.castShadow = true; const s = this.sun.shadow; s.camera.near = 1; s.camera.far = 560; s.bias = -.0006; s.normalBias = .05; s.radius = 2.2; this.scene.add(this.sun, this.sun.target); this.scene.add(new THREE.HemisphereLight(0x9fb0c4, 0xb87848, .95));
+    this.scene = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(60, 1, .12, 3200); this.sun = new THREE.DirectionalLight(0xffb878, 5.4); this.sun.castShadow = true; const s = this.sun.shadow; s.camera.near = 1; s.camera.far = 560; s.bias = -.0006; s.normalBias = .05; s.radius = 2.2; this.scene.add(this.sun, this.sun.target); this.scene.add(new THREE.HemisphereLight(0xa4bbdc, 0xb87848, 1.15));
     addEventListener('resize', () => this.size());
   },
   env() { const p = new THREE.PMREMGenerator(this.r), s = new THREE.Scene(), k = buildSky(); k.material = k.material.clone(); k.material.uniforms = { uSun: { value: SUN }, uT: U.time }; s.add(k); const g = new THREE.Mesh(new THREE.CircleGeometry(40, 24).rotateX(-Math.PI / 2).translate(0, -3, 0), new THREE.MeshBasicMaterial({ color: new THREE.Color(.42, .24, .13) })); s.add(g); this.scene.environment = p.fromScene(s, 0, .1, 100).texture; for (const m of MATS) m.envMapIntensity = .62; this.scene.add(this.sky = buildSky()); },
@@ -25,12 +25,12 @@ async function boot() {
   try {
     if (!window.THREE) throw new Error('three'); GFX.init(); let i = 0; for (const k in SURF_MAKERS) { await step('نحت الرمل والصخور', 5 + i++ * 9); SURF[k] = SURF_MAKERS[k](); }
     await step('رفع الجبال', 42); buildTerrain(); buildMesas(); await step('بناء القرى', 58); buildVillages(); buildRocks(); await step('زراعة النخيل', 70); buildPlants(); buildGuns(); buildCar(); buildAir(); GFX.scene.add(WORLD.group); GFX.water = new Water(); GFX.scene.add(GFX.water.mesh);
-    await step('ضبط الشمس', 80); GFX.env(); GFX.post = new Post(GFX.r); G.init(GFX.scene, GFX.cam); INPUT.init($('#c')); HUD.init(); GFX.quality(); HUD.stats(); await step('آخر اللمسات', 90); G.drawItems(); G.step(.05); G.camStep(.05); GFX.draw(); document.body.dataset.s = 'menu';
+    await step('ضبط الشمس', 80); GFX.env(); GFX.post = new Post(GFX.r); G.init(GFX.scene, GFX.cam); VFX.init(GFX.scene); INPUT.init($('#c')); HUD.init(); GFX.quality(); HUD.stats(); await step('آخر اللمسات', 90); G.drawItems(); G.step(.05); G.camStep(.05); GFX.draw(); document.body.dataset.s = 'menu';
   } catch (e) { console.error(e); $('#ldt').textContent = e.message === 'three' ? 'ما قدرنا نحمّل محرك الرسم. تأكد من الاتصال وحدّث الصفحة.' : 'جهازك أو متصفحك ما يدعم رسومات اللعبة (WebGL 2).'; $('#ldb').hidden = true; return; }
   let last = performance.now(); const loop = now => { requestAnimationFrame(loop); if (document.hidden || window.HOLD) { last = now; return; } const ms = Math.min(now - last, 200), dt = Math.min(ms / 1000, .05); last = now; frame(dt); GFX.adapt(ms); }; requestAnimationFrame(loop); document.addEventListener('visibilitychange', () => { if (document.hidden) HUD.pause(true); });
 }
 function frame(dt) {
-  if (!HUD.paused) { U.time.value += dt; G.step(dt); if (G.mode === 'play') G.poseAll(dt); G.camStep(dt); G.fx.update(dt); G.tr.update(dt); if (G.dirty) G.drawItems(); }
+  if (!HUD.paused) { U.time.value += dt; G.step(dt); if (G.mode === 'play') G.poseAll(dt); G.camStep(dt); VFX.update(dt); G.fx.update(dt); G.tr.update(dt); if (G.dirty) G.drawItems(); }
   HUD.tick(dt); const e = G.me, p = G.mode === 'play'; SND.loop(HUD.paused ? 0 : p && (e.st === 'fall' || e.st === 'plane') ? .22 : p && e.st === 'chute' ? .12 : .035, p && !HUD.paused && e.st === 'car' ? .16 : 0, p && e.car ? Math.abs(e.car.sp) / 24 : 0); GFX.draw();
 }
 boot();

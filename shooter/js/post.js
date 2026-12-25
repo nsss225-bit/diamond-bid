@@ -9,17 +9,17 @@ class Post {
     const v = x => ({ value: x }), ip = v(new M4()), cw = v(new M4()), px = () => v(new THREE.Vector2());
     this.ao = M({ tD: v(null), ip, p: v(new THREE.Vector2()), px: px() }, `uniform sampler2D tD;uniform mat4 ip;uniform vec2 p,px;
       vec3 P(vec2 u){vec4 q=ip*vec4(vec3(u,texture2D(tD,u).x)*2.-1.,1.);return q.xyz/q.w;}
-      void main(){ float d=texture2D(tD,vUv).x; if(d>.9999999){gl_FragColor=vec4(1.);return;}
-        vec3 c=P(vUv); vec3 l=P(vUv-vec2(px.x,0.)),r=P(vUv+vec2(px.x,0.)),b=P(vUv-vec2(0.,px.y)),t=P(vUv+vec2(0.,px.y));
+      void main(){ vec2 U_=(floor(gl_FragCoord.xy)*2.+.5)*px; /* exact texel centres: half-way samples flip between rows and draw a line */ float d=texture2D(tD,U_).x; if(d>.9999999){gl_FragColor=vec4(1.);return;}
+        vec3 c=P(U_); vec3 l=P(U_-vec2(px.x,0.)),r=P(U_+vec2(px.x,0.)),b=P(U_-vec2(0.,px.y)),t=P(U_+vec2(0.,px.y));
         vec3 dx=abs(r.z-c.z)<abs(c.z-l.z)?r-c:c-l, dy=abs(t.z-c.z)<abs(c.z-b.z)?t-c:c-b; vec3 n=normalize(cross(dx,dy));
-        float a=fract(52.98*fract(dot(gl_FragCoord.xy,vec2(.0671,.00584))))*6.283, o=0.; float R=clamp(-c.z*.09,.55,2.4); vec2 s=R*p*.5/(-c.z);
-        for(int i=0;i<10;i++){float f=(float(i)+.6)/10.; float g=a+float(i)*2.4; vec3 v=P(vUv+vec2(cos(g),sin(g))*s*f)-c; float q=dot(v,v); o+=max(dot(v,n)-.012*-c.z*.35-.01,0.)/(q+.02)*smoothstep(R*R*1.6,0.,q);}
+        float a=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))*6.283, o=0.; float R=clamp(-c.z*.09,.55,2.4); vec2 s=R*p*.5/(-c.z);
+        for(int i=0;i<10;i++){float f=(float(i)+.6)/10.; float g=a+float(i)*2.4; vec3 v=P(U_+vec2(cos(g),sin(g))*s*f)-c; float q=dot(v,v); o+=max(dot(v,n)-.012*-c.z*.35-.01,0.)/(q+.02)*smoothstep(R*R*1.6,0.,q);}
         o=1.-clamp(o*.16*R*1.35,0.,.88); gl_FragColor=vec4(mix(o,1.,smoothstep(120.,260.,-c.z)));}`);
     this.bright = M({ t: v(null), tD: v(null), px: px() }, `uniform sampler2D t,tD;uniform vec2 px;void main(){vec3 c=vec3(0.);for(int i=0;i<4;i++){vec2 o=vec2(i==0||i==3?-1.:1.,i<2?-1.:1.);c+=min(texture2D(t,vUv+o*px).rgb,vec3(14.));}
       c/=4.;float l=max(c.r,max(c.g,c.b));float sky=step(.9999999,texture2D(tD,vUv).x);gl_FragColor=vec4(c*smoothstep(1.35,3.,l),sky*smoothstep(.9,2.6,l));}`);
     this.blur = M({ t: v(null), px: px() }, `uniform sampler2D t;uniform vec2 px;void main(){vec4 c=texture2D(t,vUv)*4.;for(int i=0;i<4;i++){vec2 o=vec2(i==0||i==3?-1.:1.,i<2?-1.:1.);c+=texture2D(t,vUv+o*px)*2.;c+=texture2D(t,vUv+vec2(i<2?float(i)*2.-1.:0.,i<2?0.:float(i)*2.-5.)*px*2.);}gl_FragColor=c/16.;}`);
     this.up = M({ a: v(null), b: v(null), px: px(), k: v(.7) }, `uniform sampler2D a,b;uniform vec2 px;uniform float k;void main(){vec4 c=vec4(0.);for(int i=0;i<4;i++){vec2 o=vec2(i==0||i==3?-1.:1.,i<2?-1.:1.);c+=texture2D(b,vUv+o*px);}gl_FragColor=texture2D(a,vUv)+c*.25*k;}`);
-    this.rays = M({ t: v(null), s: v(new V3()) }, `uniform sampler2D t;uniform vec3 s;void main(){vec2 d=(s.xy-vUv)/20.;float j=fract(52.98*fract(dot(gl_FragCoord.xy,vec2(.0671,.00584))));vec2 u=vUv+d*j;float o=0.,w=1.;for(int i=0;i<20;i++){o+=texture2D(t,clamp(u,0.,1.)).a*w;u+=d;w*=.95;}gl_FragColor=vec4(o/13.*s.z);}`);
+    this.rays = M({ t: v(null), s: v(new V3()) }, `uniform sampler2D t;uniform vec3 s;void main(){vec2 d=(s.xy-vUv)/20.;float j=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));vec2 u=vUv+d*j;float o=0.,w=1.;for(int i=0;i<20;i++){o+=texture2D(t,clamp(u,0.,1.)).a*w;u+=d;w*=.95;}gl_FragColor=vec4(o/13.*s.z);}`);
     this.final = M({ t: v(null), tD: v(null), tAO: v(null), tB: v(null), tR: v(null), ip, cw, uSun: v(SUN), px: px(), on: v(new V3(1, 1, 1)), hurt: v(0), zone: v(0), time: U.time, cam: v(new V3()), dust: v(1) }, SKY_GLSL + `
       uniform sampler2D t,tD,tAO,tB,tR;uniform mat4 ip,cw;uniform vec2 px;uniform vec3 on,cam;uniform float hurt,zone,time,dust;
       vec3 aces(vec3 v){v=mat3(.59719,.076,.0284,.35458,.90834,.13383,.04823,.01566,.83777)*v;vec3 a=v*(v+.0245786)-.000090537,b=v*(.983729*v+.432951)+.238081;return clamp(mat3(1.60475,-.10208,-.00327,-.53108,1.10813,-.07276,-.07367,-.00605,1.07602)*(a/b),0.,1.);}

@@ -8,7 +8,8 @@ Run it: serve this folder (`npx serve shooter`) and open it. No build step. thre
 | --- | --- |
 | `js/game.js` | Match rules: weapons (`GUN`), storm phases (`ZONES`), difficulty (`LEVEL`), loot, damage, buggies |
 | `js/bots.js` | Bot decisions and getting around walls |
-| `js/world.js` | Terrain, mesas, villages (`PLACES`), oasis water, collisions |
+| `js/world.js` | Terrain, mesas, `PLACES`, trees, oasis water, collisions |
+| `js/village.js` | Buildings, fort, market, tents, farm, props, fires, lamps, birds |
 | `js/materials.js`, `js/post.js` | Procedural surfaces and the after-effects |
 | `js/models.js`, `js/fx.js` | People, weapons, buggy, particles, sound |
 | `js/player.js`, `js/hud.js`, `js/main.js` | Controls and camera, menus, start-up and automatic quality |
