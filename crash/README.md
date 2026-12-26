@@ -1,6 +1,6 @@
 # Rust Bowl
 
-A 3D car-crash arena game: four scrap-built war cars in one ring, last one running wins the round. One to four people on one device; bots drive the empty seats. English and Arabic. It is separate from Diamond Bid.
+A 3D car-crash game with two modes: Arena (four scrap-built war cars in one ring, last one running wins the round) and Death race (4.4 km of canyons, tunnels, fire grates and swinging spiked balls round the outside of the amphitheatre; wrecked cars come back after a moment). There are five cars, four per match. One to four people on one device; bots drive the empty seats. In a race with several people the screen is split. English and Arabic. It is separate from Diamond Bid.
 
 Run it: serve this folder (`npx serve crash`) and open it. No build step. three.js 0.159.0 loads from jsDelivr.
 
@@ -16,7 +16,8 @@ Run it: serve this folder (`npx serve crash`) and open it. No build step. three.
 
 | File | What it holds |
 | --- | --- |
-| `js/cars.js` | The four cars: numbers (`DEFS`), shapes (`BUILD`), denting and parts that tear off |
+| `js/cars.js` | The five cars: numbers (`DEFS`), loading, added armour, denting and parts that tear off |
+| `js/race.js` | The death race: track line, cliffs, tunnels, traps, props, laps and places (`RACE`), bot drivers (`RACER`) |
 | `js/physics.js` | Rigid bodies (cannon-es): suspension, tyres, rollovers and self-righting, loose parts, barrels, and the tyre marks |
 | `lib/cannon-es.js` | cannon-es 0.20.0 (MIT), wrapped as a plain script |
 | `js/game.js` | Match rules, driving, collisions, weapons, crates, closing fire, cameras, bot drivers (`BOT`, `LEVEL`) |
@@ -28,6 +29,8 @@ Run it: serve this folder (`npx serve crash`) and open it. No build step. three.
 
 `js/ripper-model.js` and `models/ripper-steel.jpg` are generated: run `python3 tools/convert_ripper.py <file.glb>` to rebuild them.
 
-Ripper is "Wasteland Interceptor - Rustfang", made with [WillItBlender](https://willitblender.dev/assets/20c67f79-9122-4380-a7ce-c78a9547ec5a), CC0 1.0. Quill's body (`js/quill-model.js`, `models/quill-*.jpg`) comes from a supplied `post-apocalyptic-armored-car.glb`, cut up by `tools/split_quill.py`; the file carries no licence, so confirm its terms before selling the game. Everything else on screen and every sound is made in code.
+Ripper is "Wasteland Interceptor - Rustfang", made with [WillItBlender](https://willitblender.dev/assets/20c67f79-9122-4380-a7ce-c78a9547ec5a), CC0 1.0. Quill's body (`js/quill-model.js`, `models/quill-*.jpg`) comes from a supplied `post-apocalyptic-armored-car.glb`, cut up by `tools/split_quill.py`; the file carries no licence, so confirm its terms before selling the game. Fang, Hauler and Scout are made by `python3 -I tools/convert_cars.py <buggy.glb> <truck.glb> <4x4.glb>`. Fang (a supplied desert buggy) and Hauler (a supplied `overland-expedition-truck.glb`) carry no licence in their files either, so confirm those too. Scout is based on "Light Utility 4x4" by [vinish.dev](https://vinish.dev/free-3d-models/), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), cut into parts and repainted with armour and a gun added; that credit must stay with the game.
+
+Everything else on screen and every sound is made in code.
 
 The arena is "Roman amphitheatre, small (generic)" by Innerscene Corp (innerscene.com), CC0 1.0, reshaped to fit the ring.

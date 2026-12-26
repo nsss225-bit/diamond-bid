@@ -5,6 +5,7 @@ const R_WALL = 43, TOWER = 3.1, RAMPS = [0, 1, 2, 3].map(i => { const a = i * Ma
 const SPIKES = [0, 1, 2, 3].map(i => [i * Math.PI / 2 + Math.PI / 4, .24]);
 const isSpiked = a => SPIKES.some(([m, w]) => Math.abs(angDiff(a, m)) < w);
 function groundH(x, z) {
+  if (RACE.on) return RACE.h(x, z);
   const r = Math.hypot(x, z); let h = sstep(33, 43, r) * 2.1;
   for (const p of RAMPS) { const dx = x - p.x, dz = z - p.z; if (dx * dx + dz * dz > 80) continue; const u = Math.abs(dx * p.tx + dz * p.tz), v = Math.abs(dx * p.tz - dz * p.tx); h = Math.max(h, 1.75 * clamp((7.4 - u) / 5.4, 0, 1) * clamp((3.3 - v) / .35, 0, 1)); }
   return h;
@@ -18,16 +19,19 @@ function buildSky() {
       c+=vec3(26.,17.,9.)*smoothstep(.99945,.99975,s);gl_FragColor=vec4(c,1.);}` }));
   m.frustumCulled = false; m.renderOrder = -1; return m;
 }
+const mesaGeo = (w, h) => loft([[-10, w * 1.5, w * 1.3], [h * .35, w * 1.12, w], [h * .4, w * .95, w * .86], [h * .8, w * .88, w * .8], [h, w * .8, w * .74]], 11);
 function buildArena() {
   const r = rng(5), g = ARENA.g, mesh = (geo, mat, cast = true) => { const m = new THREE.Mesh(geo, mat); m.castShadow = cast; m.receiveShadow = true; m.frustumCulled = false; g.add(m); return m; };
   /* floor and dunes: one polar grid */
   const N = 128, rad = []; for (let q = 0; q <= 45; q += 1) rad.push(q); for (let q = 47, d = 2.4; q < 1500; q += d, d *= 1.17) rad.push(q);
   const p = [], rd = [], ix = [];
   rad.forEach((q, j) => { for (let i = 0; i < N; i++) { const a = i / N * 6.28319, x = Math.cos(a) * q, z = Math.sin(a) * q; let y = q <= 45 ? sstep(33, 43, q) * 2.1 : lerp(2.1, 0, sstep(58, 80, q)); if (q > 60) y += sstep(60, 170, q) * (Math.abs(fbm(x * .006, z * .006, 3, 4)) * 26 + fbm(x * .02, z * .02, 8, 3) * 6); p.push(x, y, z); rd.push(q < 45 ? q - 28 : 40, 1, q < 45 ? .9 : 0); if (j) { const b = (j - 1) * N, c = j * N, k = (i + 1) % N; ix.push(b + i, b + k, c + i, b + k, c + k, c + i); } } });
-  const fg = new THREE.BufferGeometry(); fg.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); fg.setAttribute('road', new THREE.Float32BufferAttribute(rd, 3)); fg.setIndex(ix); fg.computeVertexNormals(); mesh(fg, surfaceMat('terrain', { surf: 'sand' }), false);
+  const fg = new THREE.BufferGeometry(); fg.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); fg.setAttribute('road', new THREE.Float32BufferAttribute(rd, 3)); fg.setIndex(ix); fg.computeVertexNormals();
+  /* in two parts, so the race track can take the place of everything outside the ring */
+  { const A = rad.findIndex(v => v >= 58) * N * 6, tm = ARENA.sand = surfaceMat('terrain', { surf: 'sand' }); ARENA.out = []; for (const [a, b] of [[0, A], [A, ix.length]]) { const q = new THREE.BufferGeometry(); for (const k in fg.attributes) q.setAttribute(k, fg.attributes[k]); q.setIndex(ix.slice(a, b)); const m = mesh(q, tm, false); if (a) ARENA.out.push(m); } }
   /* mesas on the horizon */
-  const M = new Merger(); for (let i = 0; i < 15; i++) { const a = i / 15 * 6.283 + r() * .3, d = 330 + r() * 420, w = 40 + r() * 80, h = 50 + r() * 100; M.add(loft([[-10, w * 1.5, w * 1.3], [h * .35, w * 1.12, w], [h * .4, w * .95, w * .86], [h * .8, w * .88, w * .8], [h, w * .8, w * .74]], 11), 0xffffff, at(Math.cos(a) * d, 0, Math.sin(a) * d, 0, r() * 3)); }
-  mesh(M.build(), surfaceMat('rock', { surf: 'rock', scale: .03 }), false);
+  const M = new Merger(); for (let i = 0; i < 15; i++) { const a = i / 15 * 6.283 + r() * .3, d = 330 + r() * 420, w = 40 + r() * 80, h = 50 + r() * 100; M.add(mesaGeo(w, h), 0xffffff, at(Math.cos(a) * d, 0, Math.sin(a) * d, 0, r() * 3)); }
+  ARENA.mesaM = surfaceMat('rock', { surf: 'rock', scale: .03 }); ARENA.out.push(mesh(M.build(), ARENA.mesaM, false));
   /* scrap wall */
   const W = new Merger(), add = (geo, c, m, k = 0) => W.add(geo, c, m, { metal: k }), COL = [0x6b3a22, 0x7d4a2a, 0x4e5a57, 0x8a5a2e, 0x5b3324, 0x3f4a4e, 0x93702f, 0x6e2a1c];
   const sheet = (w, h) => { const s = new THREE.BoxGeometry(w, h, .12, 18, 1, 1), q = s.attributes.position; for (let i = 0; i < q.count; i++) q.setZ(i, q.getZ(i) + (Math.round((q.getX(i) / w + .5) * 18) % 2 ? .08 : -.08)); const n = s.toNonIndexed(); n.computeVertexNormals(); return n; };
@@ -57,9 +61,13 @@ function buildArena() {
 }
 /* The amphitheatre: two half-circles of real masonry round the ring */
 function buildAmphi(mesh) {
-  const D = s => Uint8Array.from(atob(s), c => c.charCodeAt(0)).buffer, v = new Int16Array(D(AMPHI.v)), ix = new (AMPHI.w === 2 ? Uint16Array : Uint32Array)(D(AMPHI.i)), mt = new Uint8Array(D(AMPHI.m)), n = ix.length, p = new Float32Array(n * 6), c = new Float32Array(n * 6), S = AMPHI.s.map(x => x / 32767), C = [0, 0xd6c6a4, 0x94705a, 0xb8a482, 0xdcc8a0].map(x => new THREE.Color(x));
-  for (let h = 0; h < 2; h++) for (let i = 0; i < n; i++) { const q = ix[i] * 3, o = (h * n + i) * 3, a = v[q + 2] * S[2] + h * Math.PI, r = v[q] * S[0], k = C[mt[i / 3 | 0]]; p[o] = Math.cos(a) * r; p[o + 1] = v[q + 1] * S[1]; p[o + 2] = Math.sin(a) * r; c[o] = k.r; c[o + 1] = k.g; c[o + 2] = k.b; }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('color', new THREE.BufferAttribute(c, 3)); g.computeVertexNormals(); const M = surfaceMat('stone', { surf: 'rock', vc: 1, side: THREE.DoubleSide }); mesh(g, M);
+  const D = s => Uint8Array.from(atob(s), c => c.charCodeAt(0)).buffer, v = new Int16Array(D(AMPHI.v)), S = AMPHI.s.map(x => x / 32767), C = [0, 0xd6c6a4, 0x94705a, 0xb8a482, 0xdcc8a0].map(x => new THREE.Color(x)), M = surfaceMat('stone', { surf: 'rock', vc: 1, side: THREE.DoubleSide });
+  const part = (is, ms) => {
+    const ix = new (AMPHI.w === 2 ? Uint16Array : Uint32Array)(D(is)), mt = new Uint8Array(D(ms)), n = ix.length, p = new Float32Array(n * 6), c = new Float32Array(n * 6);
+    for (let h = 0; h < 2; h++) for (let i = 0; i < n; i++) { const q = ix[i] * 3, o = (h * n + i) * 3, a = v[q + 2] * S[2] + h * Math.PI, r = v[q] * S[0], k = C[mt[i / 3 | 0]]; p[o] = Math.cos(a) * r; p[o + 1] = v[q + 1] * S[1]; p[o + 2] = Math.sin(a) * r; c[o] = k.r; c[o + 1] = k.g; c[o + 2] = k.b; }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('color', new THREE.BufferAttribute(c, 3)); g.computeVertexNormals(); return mesh(g, M);
+  };
+  part(AMPHI.i, AMPHI.m); ARENA.front = part(AMPHI.fi, AMPHI.fm); ARENA.front.visible = false; /* the outside, only seen from the race track */
   /* cloth hung over the podium, each side of the gates */
   const B = new Merger(); for (let i = 0; i < 12; i++) { const a = (i + .5) / 12 * 6.28319 + .13, w = 2.1, f = new THREE.PlaneGeometry(w, 3.5, 14, 10), q = f.attributes.position; for (let k = 0; k < q.count; k++) { const x = q.getX(k), y = q.getY(k), d = (1.75 - y) / 3.5; q.setZ(k, Math.sin(x * 6.5 + i) * .10 * d + .06 + d * .1); if (d > .99) q.setY(k, y + Math.abs(Math.sin(x * 9 + i * 2)) * .45); } f.computeVertexNormals(); if (!isSpiked(a)) B.add(f, i % 2 ? 0x5e1a14 : 0x7a6030, new M4().makeRotationY(-a - Math.PI / 2).setPosition(Math.cos(a) * 43.98, 4.75, Math.sin(a) * 43.98)); }
   mesh(B.build(), surfaceMat('cloth', { surf: 'rough', vc: 1, side: THREE.DoubleSide }));

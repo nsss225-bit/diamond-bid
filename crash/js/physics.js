@@ -5,8 +5,9 @@ const GRAV = 25, CV = CANNON.Vec3, CAT = { car: 1, fixed: 2, part: 4, barrel: 8 
 /* box [half width, bottom, top, front, back], cabin [half width, top, front, back], com = centre of mass height */
 const HULL = {
   ripper: { b: [1.0, .48, 1.1, -2.35, 2.1], k: [.75, 1.75, -.5, 1.2], com: .66 },
-  fang: { b: [.95, .5, 1.05, -2.3, 2.2], k: [.55, 1.85, -.4, 1.2], com: .62 },
-  hauler: { b: [1.1, .6, 1.8, -3.1, 2.9], k: [.95, 2.6, -1.0, .9], com: .9 },
+  fang: { b: [.95, .5, 1.25, -2.2, 2.2], k: [.62, 2.1, -.45, 1.1], com: .64 },
+  hauler: { b: [1.15, .75, 2.0, -2.9, 2.7], k: [1.05, 3.35, -1.9, 2.5], com: .95 },
+  scout: { b: [.98, .5, 1.25, -2.4, 2.2], k: [.75, 1.9, -.8, .9], com: .64 },
   quill: { b: [1.0, .48, 1.05, -2.35, 2.2], k: [.75, 1.7, -.5, 1.4], com: .64 },
 };
 const PHY = {
@@ -50,7 +51,7 @@ const PHY = {
     const r = this.a, p = b.position; let top = 0; for (const q of pts) {
       b.quaternion.vmult(q, r); const x = p.x + r.x, y = p.y + r.y, z = p.z + r.z, g = groundH(x, z), pen = g - y;
       if (pen > 0 && (pen < .55 || !c)) { const e = .15, gx = clamp((groundH(x + e, z) - groundH(x - e, z)) / .3, -1.2, 1.2), gz = clamp((groundH(x, z + e) - groundH(x, z - e)) / .3, -1.2, 1.2), l = Math.hypot(gx, 1, gz), s = this.stop(b, r, -gx / l, 1 / l, -gz / l, pen, .18, mu); if (s > top) { top = s; if (c) c.gp = [x, z]; } }
-      const R = Math.hypot(x, z); if (R > R_WALL && y < 9) { const nx = -x / R, nz = -z / R, s = this.stop(b, r, nx, 0, nz, R - R_WALL, .3, c ? .12 : .3); if (c && s > 7 && c.hit <= 0 && G.state !== 'count') { const sp = isSpiked(Math.atan2(z, x)); c.hit = .3; c.stun = Math.max(c.stun, .25); G.impact(c, x, z, (s - 5) * .62 * (sp ? 2 : .55), c.byT > 0 ? c.by : null, sp); } }
+      const R = Math.hypot(x, z); if (RACE.on) { if (R < 80 && y < 16) this.stop(b, r, x / R, 0, z / R, 80 - R, .3, .12); } else if (R > R_WALL && y < 9) { const nx = -x / R, nz = -z / R, s = this.stop(b, r, nx, 0, nz, R - R_WALL, .3, c ? .12 : .3); if (c && s > 7 && c.hit <= 0 && G.state !== 'count') { const sp = isSpiked(Math.atan2(z, x)); c.hit = .3; c.stun = Math.max(c.stun, .25); G.impact(c, x, z, (s - 5) * .62 * (sp ? 2 : .55), c.byT > 0 ? c.by : null, sp); } }
     } return top;
   },
   /* suspension, tyres, steering and self-righting for one car */
@@ -63,9 +64,9 @@ const PHY = {
     for (const h of c.m.wh) { h.down = false; if (!h.on || up.y < .3) { h.off = -.16; continue; } r.set(h.s.home[0], -c.com, h.s.home[2]); q.vmult(r, r); const x = b.position.x + r.x, z = b.position.z + r.z, y = b.position.y + r.y, off = groundH(x, z) - y; h.off = off; if (off < -sag || off > .8) { h.off = -.16; continue; } down++; h.down = true; const vy = v.y + w.z * r.x - w.x * r.z, e = .25, slope = clamp(((groundH(x + v.x * .02, z + v.z * .02) - groundH(x, z)) / .02), -12, 12), f = Math.max(0, m / n * (om * om * (off + sag) + (off > .14 ? 420 * (off - .14) : 0) - 1.05 * om * (vy - slope))); this.kick(b, r, 0, f * dt, 0, .9); }
     const grip = Math.min(1, down / n * 1.35); c.air = down === 0; let sp = v.dot(F), la = v.dot(R);
     if (grip > 0) {
-      const s0 = sp, l0 = la, top = d.top * (c.boost ? 1.32 : 1) * (c.ram > 0 ? 1.45 : 1), ac = d.acc * (c.boost ? 1.7 : 1) * (c.ram > 0 ? 2.4 : 1), ctl = c.stun > 0 ? .35 : 1;
+      const s0 = sp, l0 = la, top = (RACE.on ? lerp(31.5, d.top, .22) * c.r.tow : d.top) * (c.boost ? 1.32 : 1) * (c.ram > 0 ? 1.45 : 1), ac = (RACE.on ? lerp(26, d.acc, .35) : d.acc) * (c.boost ? 1.7 : 1) * (c.ram > 0 ? 2.4 : 1), ctl = c.stun > 0 ? .35 : 1;
       if (th > 0) sp += ac * th * Math.max(0, 1 - Math.max(0, sp) / top) * dt * 1.5 * ctl + (sp < 0 ? 26 * dt : 0); else if (th < 0) sp += (sp > .5 ? -38 : -16 * Math.max(0, 1 + sp / 13)) * -th * dt * ctl;
-      sp *= Math.exp(-(c.alive ? (th ? .12 : .7) : 1.6) * dt); const slide = th < 0 && sp > 8 && Math.abs(c.steer) > .4; la *= Math.exp(-(c.stun > 0 ? 1.3 : slide ? 1.9 : c.boost ? 4.2 : 6.5) * dt); c.slide = Math.abs(la); c.lock = th < 0 && sp > 6;
+      sp *= Math.exp(-(c.alive ? (th ? .12 : .7) + (RACE.on ? .8 * sstep(9, 13, Math.abs(c.r.l)) : 0) : 1.6) * dt); const slide = th < 0 && sp > 8 && Math.abs(c.steer) > .4; la *= Math.exp(-(c.stun > 0 ? 1.3 : slide ? 1.9 : c.boost ? 4.2 : 6.5) * dt); c.slide = Math.abs(la); c.lock = th < 0 && sp > 6;
       /* tyre force acts below the centre of mass: the nose lifts, dives and leans */
       const js = (sp - s0) * grip * m, jl = (la - l0) * grip * m; r.set(-up.x * .5, -up.y * .5, -up.z * .5); this.kick(b, r, F.x * js, F.y * js, F.z * js, .8); this.kick(b, r, R.x * jl, R.y * jl, R.z * jl, .42);
       const yw = w.dot(up), tw = c.steer * d.turn * clamp(sp / 9, -1, 1) * (1 - .32 * clamp((Math.abs(sp) - 15) / 25, 0, 1)) * (slide ? 1.5 : 1), k = (damp(yw, c.alive ? tw : 0, c.stun > 0 ? 1.6 : 9, dt) - yw) * grip; w.x += up.x * k; w.y += up.y * k; w.z += up.z * k;
@@ -91,7 +92,7 @@ const PHY = {
       for (const b of W.bodies) if (b.mass) { (b.pv ||= new CV()).copy(b.velocity); (b.pw ||= new CV()).copy(b.angularVelocity); }
       W.step(h);
       for (const b of W.bodies) if (b.pts && b.sleepState !== 2) { b.updateInertiaWorld(); this.hold(b, b.pts, b.mu); }
-      for (const c of cars) { const vy = c.body.velocity.y; c.body.updateInertiaWorld(); const s = this.hold(c.body, c.pts, c.alive ? .3 : .6, c); this.back(c); if (c.was && !c.air && vy < -7) G.landed(c); if (s > 9 && c.hit <= 0 && c.up.y < .6) { c.hit = .3; G.impact(c, c.gp[0], c.gp[1], (s - 7) * .8, c.byT > 0 ? c.by : null); } }
+      for (const c of cars) { const vy = c.body.velocity.y; c.body.updateInertiaWorld(); const s = this.hold(c.body, c.pts, c.alive ? .3 : .6, c); if (RACE.on) RACE.bump(c); this.back(c); if (c.was && !c.air && vy < -7) G.landed(c); if (s > 9 && c.hit <= 0 && c.up.y < .6) { c.hit = .3; G.impact(c, c.gp[0], c.gp[1], (s - 7) * .8, c.byT > 0 ? c.by : null); } }
       this.hits();
     }
   },
@@ -105,7 +106,7 @@ const PHY = {
 };
 /* Tyre marks: a long ribbon of quads that darken the sand; the oldest are reused first. */
 class Marks {
-  constructor(n = 7000) {
+  constructor(n = 16000) {
     this.n = n; this.i = 0; const g = this.g = new THREE.BufferGeometry(), ix = new Uint32Array(n * 6); this.p = new Float32Array(n * 12); this.a = new Float32Array(n * 12); for (let i = 0; i < n; i++) ix.set([i * 4, i * 4 + 1, i * 4 + 2, i * 4 + 2, i * 4 + 1, i * 4 + 3], i * 6);
     g.setAttribute('position', new THREE.BufferAttribute(this.p, 3)); g.setAttribute('a', new THREE.BufferAttribute(this.a, 3)); g.setIndex(new THREE.BufferAttribute(ix, 1)); g.setDrawRange(0, 0);
     /* a = across, along (metres), strength */
