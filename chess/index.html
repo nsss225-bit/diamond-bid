@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>كش — شطرنج وتقييم</title>
-<meta name="claude:search" content="Arabic chess game against twelve computer characters, from beginner to full-strength engine. After each game a review labels every move (brilliant, best, mistake, blunder), shows accuracy, an evaluation graph, coach comments, an estimated rating, and lets the player retry mistakes or play on from any position. Mistakes become puzzles that return over days. Games from elsewhere can be pasted or opened as PGN and reviewed too. Keeps a player rating and game history. Teal board, illustrated opponents; similar to playing chess bots with game review.">
+<meta name="claude:search" content="Arabic chess game against twelve computer characters, from beginner to full-strength engine. After each game a review labels every move (brilliant, best, mistake, blunder), shows accuracy, an evaluation graph, coach comments, an estimated rating, and lets the player retry mistakes or play on from any position. An optional 3D board turns the pieces into fighters who battle on every capture, and two bots can be watched playing each other. Mistakes become puzzles that return over days. Games from elsewhere can be pasted or opened as PGN and reviewed too. Keeps a player rating and game history. Teal board, illustrated opponents; similar to playing chess bots with game review.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alexandria:wght@400;500;700;800&display=swap">
 <link rel="stylesheet" href="style.css">
@@ -29,6 +29,12 @@
     <button id="go" class="cta">ابدأ المباراة</button>
     <button id="import" class="ghost">حلّل مباراة من برّا (PGN)</button>
     <button id="resume" class="ghost" hidden>كمّل المباراة الحالية</button>
+  </section>
+  <section id="mod">
+    <img src="mod.webp" alt="رقعة شطرنج عليها مقاتلين بيض وذهبيين ضد مقاتلين سود وبنفسجيين" width="900" height="600">
+    <div><h2>طور المقاتلين</h2><p>القطع تصير مقاتلين ثلاثيي الأبعاد على الرقعة. وكل أخذة معركة، والمغلوب يتفتت مكعبات.</p>
+      <button id="modOn" role="switch" aria-checked="false"><i></i>العب بالمقاتلين</button>
+      <button id="simGo" class="cta">تفرّج على بوتين يتقاتلون</button></div>
   </section>
   <section id="train"></section>
   <section id="past"><h2>مبارياتك</h2><div id="rateBox"></div><div id="games"></div></section>

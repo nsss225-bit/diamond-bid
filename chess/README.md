@@ -12,7 +12,9 @@ Run it: serve this folder (`npx serve chess`) and open it. No build step.
 | `js/review.js` | Move labels, accuracy (Lichess's published formula), rating estimate; `ANALYSIS` and `DEEP` set how long each position is searched |
 | `js/coach.js` | Arabic names and comments for the review, openings |
 | `js/train.js` | Puzzles from the player's mistakes and when each one returns |
-| `js/duel3d.js`, `models/` | The 3D duel shown when a piece is taken |
+| `js/fighters.js`, `models/` | Loads the 3D fighters and plays one striking another; `models/lite/` is for the board |
+| `js/duel3d.js` | The duel scene over the flat board |
+| `js/board3d.js` | The fighters mod: the board in 3D, with captures fought on the square |
 | `blender/build_set.py` | Models the 12 fighters in Blender and exports them to `models/` |
 | `blender/strike.py` | Keyframes one piece striking another inside Blender |
 | `js/premove.js` | Moves queued while the bot thinks (up to 8) |
@@ -37,5 +39,6 @@ Tests: `npm test` in this folder (reviews known games with the real engine). `no
 pip install bpy
 python blender/build_set.py --glb out --blend chess_set.blend --sheet sheet.png
 npx @gltf-transform/cli quantize out/white_king.glb models/white_king.glb   # each file; about a quarter smaller
+python blender/build_set.py --glb lite --detail 0.5   # the lighter set, quantized into models/lite/
 python blender/strike.py chess_set.blend White_Knight Dark_Pawn --out clash.blend
 ```

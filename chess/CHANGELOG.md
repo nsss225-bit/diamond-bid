@@ -1,5 +1,9 @@
 # كش changelog
 
+## 1.2
+- Fighters mod: the whole board in 3D, with the figures as the pieces. Captures are fought on the square itself and the camera leans in. Turn it on from the home page, the settings or during a game; it also works in reviews and puzzles.
+- Simulation: pick two bots and watch them fight a whole game. Pause, change speed, turn the board, then review it. It is not saved with your games, and your own unfinished game is kept.
+
 ## 1.1
 - Taking a piece plays a short 3D duel over the board. The 12 fighters are modelled in Blender, and each strikes in its own way: sword, spear, lance charge, magic beam, pillar of light, ground smash. The struck piece turns into toy bricks that scatter over the floor. Touch the board to skip it, or turn it off in settings.
 

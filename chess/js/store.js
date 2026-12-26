@@ -1,7 +1,7 @@
 // The player's rating, games and settings: kept in this browser, and in the artifact's private
 // per-person database when the page runs on claude.ai, so they follow the player to other devices.
 const KEY = "kish.v1", LIVE = "kish.live", MAX = 60, DEEP = "kish.deep", KEEP = 20;
-const fresh = () => ({ name: "", rating: null, at: 0, games: [], puz: [], gone: [], set: { sound: true, dots: true, pre: true, duel: true, coords: true, bar: false } });
+const fresh = () => ({ name: "", rating: null, at: 0, games: [], puz: [], gone: [], set: { sound: true, dots: true, pre: true, duel: true, d3: false, coords: true, bar: false } });
 const read = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
 const write = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch { /* storage is off */ } };
 const base = fresh(), had = read(KEY) || {};

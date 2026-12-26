@@ -1,6 +1,6 @@
 """Builds the 12 fighters of the chess set in Blender and exports one GLB per piece for the game.
 
-    python build_set.py [--blend set.blend] [--sheet sheet.png] [--glb ../models] [--only White_King,...]
+    python build_set.py [--blend set.blend] [--sheet sheet.png] [--glb ../models] [--only White_King,...] [--detail 0.5]
 
 Needs `pip install bpy`; it also runs in Blender's Scripting tab. It grew out of the Chess_Anime_Set blockout:
 same collections, roots, materials, roster and heights, with the proxies replaced by modelled parts.
@@ -13,6 +13,9 @@ from math import sin, cos, pi, radians
 
 argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:]
 opt = lambda k, d=None: argv[argv.index(k) + 1] if k in argv else d
+
+DETAIL = float(opt("--detail", 1))  # under 1: fewer sides on everything round, for figures seen small
+few = lambda n, low: n if n <= low else max(low, round(n * DETAIL))
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 root = bpy.data.collections.new("Chess_Anime_Set")
@@ -78,12 +81,12 @@ class Part:
 
     def lathe(self, prof, m, at=(0, 0, 0), axis=(0, 0, 1), sx=1, sy=1, n=18, spin=0, arc=None):
         """Turns a profile [(radius, height)] around an axis through `at`."""
-        q = Vector((0, 0, 1)).rotation_difference(Vector(axis).normalized()).to_matrix() @ Matrix.Rotation(spin, 3, "Z"); at = Vector(at)
+        n = few(n, 6); q = Vector((0, 0, 1)).rotation_difference(Vector(axis).normalized()).to_matrix() @ Matrix.Rotation(spin, 3, "Z"); at = Vector(at)
         rows = [[at + q @ Vector((max(r, 1e-4) * cos(2 * pi * k / n) * sx, max(r, 1e-4) * sin(2 * pi * k / n) * sy, z)) for k in range(n)] for r, z in prof]
         return self.grid(rows, m)
 
     def ball(self, at, r, m, sx=1, sy=1, sz=1, n=18, axis=(0, 0, 1), lo=-90, hi=90, k=9):
-        return self.lathe([(r * cos(radians(lo + (hi - lo) * i / k)), r * sz * sin(radians(lo + (hi - lo) * i / k))) for i in range(k + 1)], m, at, axis, sx, sy, n)
+        k = few(k, 4); return self.lathe([(r * cos(radians(lo + (hi - lo) * i / k)), r * sz * sin(radians(lo + (hi - lo) * i / k))) for i in range(k + 1)], m, at, axis, sx, sy, n)
 
     def limb(self, a, b, r1, r2, m, bulge=.12, n=14, flat=1):
         a, b = Vector(a), Vector(b); L = (b - a).length
@@ -91,7 +94,7 @@ class Part:
         return self.lathe(pr, m, a, b - a, 1, flat, n)
 
     def ring(self, at, r, w, h, m, axis=(0, 0, 1), sx=1, sy=1, n=20):
-        q = Vector((0, 0, 1)).rotation_difference(Vector(axis).normalized()).to_matrix(); at = Vector(at)
+        n = few(n, 6); q = Vector((0, 0, 1)).rotation_difference(Vector(axis).normalized()).to_matrix(); at = Vector(at)
         prof = [(r - w, -h), (r + w * .7, -h), (r + w, 0), (r + w * .7, h), (r - w, h), (r - w, -h)]
         rows = [[at + q @ Vector((a * cos(2 * pi * k / n) * sx, a * sin(2 * pi * k / n) * sy, z)) for k in range(n)] for a, z in prof]
         return self.grid(rows, m, caps=False)
@@ -102,7 +105,7 @@ class Part:
 
     def horn(self, pts, r, m, n=8):
         """A tapering tube through points."""
-        pts = [Vector(p) for p in pts]; rows = []
+        n = few(n, 4); pts = [Vector(p) for p in pts]; rows = []
         for i, p in enumerate(pts):
             d = (pts[min(i + 1, len(pts) - 1)] - pts[max(i - 1, 0)]).normalized(); x = d.orthogonal().normalized()
             if rows: x = (last - d * last.dot(d)).normalized()
@@ -112,7 +115,7 @@ class Part:
 
     def box(self, at, size, m, taper=1, bevel=.18, rot=None, n=2):
         """A bevelled block; taper scales its top."""
-        i, x, y, z = self.slot(m), *[v / 2 for v in size]; q = rot.to_matrix() if rot else Matrix.Identity(3); t = bmesh.new()
+        n = 1 if DETAIL < 1 else n; i, x, y, z = self.slot(m), *[v / 2 for v in size]; q = rot.to_matrix() if rot else Matrix.Identity(3); t = bmesh.new()
         v = [t.verts.new((sx * x * (taper if sz > 0 else 1), sy * y * (taper if sz > 0 else 1), sz * z)) for sz in (-1, 1) for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
         for f in ((3, 2, 1, 0), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)): t.faces.new([v[k] for k in f])
         bmesh.ops.bevel(t, geom=t.edges[:], offset=min(size) * bevel, segments=n, affect="EDGES", profile=.6)
@@ -123,7 +126,7 @@ class Part:
 
     def sheet(self, fn, m, nu=10, nv=8, thick=.008, back=None, rim=None):
         """A curved plate from fn(u, v) → point, given a thickness; back: material of the other side."""
-        P = [[Vector(fn(u / nu, v / nv)) for u in range(nu + 1)] for v in range(nv + 1)]
+        nu, nv = few(nu, 3), few(nv, 3); P = [[Vector(fn(u / nu, v / nv)) for u in range(nu + 1)] for v in range(nv + 1)]
         def nrm(v, u):
             a = P[v][min(u + 1, nu)] - P[v][max(u - 1, 0)]; b = P[min(v + 1, nv)][u] - P[max(v - 1, 0)][u]
             c = a.cross(b); return c.normalized() if c.length > 1e-9 else Vector((0, 1, 0))
