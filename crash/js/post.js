@@ -3,7 +3,7 @@
 /* where the four cars are, for effects that must tell a car from the ground */
 const CARV = { p: [0, 1, 2, 3].map(() => new THREE.Vector4(0, -99, 0, 1)), f: [0, 1, 2, 3].map(() => new THREE.Vector4(0, 1, 3, 1.4)), v: [0, 1, 2, 3].map(() => new V3()), s: [0, 1, 2, 3].map(() => new V3()),
   set(L) { L.forEach((c, i) => { const h = c.def.id === 'hauler'; this.p[i].set(c.x, c.y, c.z, h ? 4.6 : 2.9); this.f[i].set(-Math.sin(c.yaw), -Math.cos(c.yaw), h ? 3.5 : 3, 1.45); this.s[i].set(c.vx, c.vy, c.vz); }); },
-  glsl: 'uniform vec4 cars[4],carf[4];float boxC(vec3 w,vec4 p,vec4 f){vec3 d=w-p.xyz;return step(abs(dot(d.xz,f.xy)),f.z)*step(abs(dot(d.xz,vec2(-f.y,f.x))),f.w)*step(.10,d.y)*step(d.y,p.w);}float inCar(vec3 w){float k=0.;for(int i=0;i<4;i++)k=max(k,boxC(w,cars[i],carf[i]));return k;}' };
+  glsl: 'uniform vec4 cars[4],carf[4];float boxC(vec3 w,vec4 p,vec4 f){vec3 d=w-p.xyz;return step(abs(dot(d.xz,f.xy)),f.z)*step(abs(dot(d.xz,vec2(-f.y,f.x))),f.w)*step(.26,d.y)*step(d.y,p.w);}float inCar(vec3 w){float k=0.;for(int i=0;i<4;i++)k=max(k,boxC(w,cars[i],carf[i]));return k;}' };
 class Post {
   still = matchMedia('(prefers-reduced-motion: reduce)').matches;
   constructor(r) {
@@ -18,8 +18,8 @@ class Post {
         vec3 c=P(U_); vec3 l=P(U_-vec2(px.x,0.)),r=P(U_+vec2(px.x,0.)),b=P(U_-vec2(0.,px.y)),t=P(U_+vec2(0.,px.y));
         vec3 dx=abs(r.z-c.z)<abs(c.z-l.z)?r-c:c-l, dy=abs(t.z-c.z)<abs(c.z-b.z)?t-c:c-b; vec3 n=normalize(cross(dx,dy));
         float a=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))*6.283, o=0.; float R=clamp(-c.z*.09,.55,2.4); vec2 s=R*p*.5/(-c.z);
-        for(int i=0;i<10;i++){float f=(float(i)+.6)/10.; float g=a+float(i)*2.4; vec3 v=P(U_+vec2(cos(g),sin(g))*s*f)-c; float q=dot(v,v); o+=max(dot(v,n)-.012*-c.z*.35-.01,0.)/(q+.02)*smoothstep(R*R*1.6,0.,q);}
-        o=1.-clamp(o*.16*R*1.35,0.,.88); gl_FragColor=vec4(mix(o,1.,smoothstep(120.,260.,-c.z)));}`);
+        for(int i=0;i<16;i++){float f=(float(i)+.6)/16.; float g=a+float(i)*2.4; vec3 v=P(U_+vec2(cos(g),sin(g))*s*f)-c; float q=dot(v,v); o+=max(dot(v,n)-.012*-c.z*.35-.01,0.)/(q+.02)*smoothstep(R*R*1.6,0.,q);}
+        o=1.-clamp(o*.10*R*1.35,0.,.88); gl_FragColor=vec4(mix(o,1.,smoothstep(120.,260.,-c.z)));}`);
     this.bright = M({ t: v(null), tD: v(null), px: px() }, `uniform sampler2D t,tD;uniform vec2 px;void main(){vec3 c=vec3(0.);for(int i=0;i<4;i++){vec2 o=vec2(i==0||i==3?-1.:1.,i<2?-1.:1.);c+=min(texture2D(t,vUv+o*px).rgb,vec3(14.));}
       c/=4.;float l=max(c.r,max(c.g,c.b));float sky=step(.9999999,texture2D(tD,vUv).x);gl_FragColor=vec4(c*smoothstep(1.35,3.,l),sky*smoothstep(.9,2.6,l));}`);
     this.blur = M({ t: v(null), px: px() }, `uniform sampler2D t;uniform vec2 px;void main(){vec4 c=texture2D(t,vUv)*4.;for(int i=0;i<4;i++){vec2 o=vec2(i==0||i==3?-1.:1.,i<2?-1.:1.);c+=texture2D(t,vUv+o*px)*2.;c+=texture2D(t,vUv+vec2(i<2?float(i)*2.-1.:0.,i<2?0.:float(i)*2.-5.)*px*2.);}gl_FragColor=c/16.;}`);
@@ -37,6 +37,8 @@ class Post {
             for(int i=0;i<20;i++){ vec3 p=vp+rr*st; if(p.z>-.2)break; vec4 h=pm*vec4(p,1.); vec2 u=h.xy/h.w*.5+.5; if(u.x<0.||u.x>1.||u.y>1.||u.y<0.)break; vec4 z=ip*vec4(vec3(u,texture2D(tD,u).x)*2.-1.,1.); float sz=z.z/z.w; if(p.z<sz-.03&&p.z>sz-.5-st*.22){ vec2 e=smoothstep(vec2(0.),vec2(.08),u)*smoothstep(vec2(1.),vec2(.92),u); c=mix(c,texture2D(t,u).rgb*.9,clamp(fr*1.5+.08,0.,.85)*pu*e.x*e.y*see); break; } st*=1.27; } } }
         if(d<.9999999){
           if(on.x>.5){float a=0.;for(int i=0;i<4;i++){vec2 o=vec2(i==0||i==3?-1.:1.,i<2?-1.:1.);a+=texture2D(tAO,vUv+o*px).r;}a=mix(1.,a*.25,see);c*=mix(vec3(a),vec3(1.),vec3(.10,.03,0.)*(1.-a));}
+          /* the dark patch every car leaves on the ground right beneath it, even in the shade */
+          float un=0.;for(int i=0;i<4;i++){vec3 g=wp-cars[i].xyz;float x=abs(dot(g.xz,carf[i].xy))/carf[i].z,z=abs(dot(g.xz,vec2(-carf[i].y,carf[i].x)))/carf[i].w;un=max(un,smoothstep(1.12,.50,x)*smoothstep(1.45,.45,z)*smoothstep(.34,.12,g.y)*smoothstep(-1.3,-.15,g.y));} c*=1.-un*.72*see;
           float b=.028, y=rd.y; float ty=abs(y)<1e-4?1e-4:y; float I=exp(-b*max(cam.y,0.))*(1.-exp(-b*L*ty))/(b*ty);
           float f=1.-exp(-(.0017*I+.00016*L+pow(L/1500.,2.))*dust); c=mix(c,hazeCol(rd)*1.02,clamp(f,0.,.985)*mix(.3,1.,see)); }
         /* sheets of rain further off */
@@ -46,13 +48,16 @@ class Post {
         c=aces(c*mix(1.12,1.55,uStorm)); float gy=dot(c,vec3(.3,.59,.11)); c=mix(vec3(gy),c,mix(.96,.80,uStorm)); c=mix(c,c*mix(vec3(.90,.99,1.08),vec3(1.05,1.01,.95),smoothstep(.05,.6,gy)),mix(.5,1.,uStorm)); c=mix(c,c*c*(3.-2.*c),.22);
         float ed=smoothstep(.25,.85,length(e*vec2(1.15,1.1))*1.35); c=mix(c,vec3(.55,.02,.01),ed*hurt*.34); c=mix(c,c*vec3(.55,.8,1.35)+vec3(.0,.03,.08),zone*.7);
         c=mix(c*12.92,1.055*pow(max(c,vec3(.0031308)),vec3(.41666))-.055,step(.0031308,c));
-        c+=(fract(sin(dot(gl_FragCoord.xy,vec2(12.98,78.2))+time)*43758.5)-.5)*.032*(1.1-gy); gl_FragColor=vec4(c,1.);}`);
+        c+=(fract(sin(dot(gl_FragCoord.xy,vec2(12.98,78.2))+time)*43758.5)-.5)*.020*(1.1-gy); gl_FragColor=vec4(c,1.);}`);
     /* how far each point moved on the screen since the last picture; points on a car move with that car */
     this.vel = M({ tD: v(null), ip, cw, cam: final_cam, pv: v(new M4()), k: v(0), cars: v(CARV.p), carf: v(CARV.f), carv: v(CARV.v) }, `uniform sampler2D tD;uniform mat4 ip,cw,pv;uniform float k;uniform vec3 cam;uniform vec3 carv[4];` + CARV.glsl + `
       void main(){ vec4 q=ip*vec4(vec3(vUv,texture2D(tD,vUv).x)*2.-1.,1.); vec3 w=(cw*vec4(q.xyz/q.w,1.)).xyz; float car=0.; vec3 o=w; for(int i=0;i<4;i++) if(boxC(w,cars[i],carf[i])>.5){ o=w-carv[i]; car=1.; } vec4 p=pv*vec4(o,1.); vec2 m=(vUv-(p.xy/p.w*.5+.5))*k; float l=length(m); m*=min(1.,.045/max(l,1e-5)); gl_FragColor=vec4(p.w>0.?m:vec2(0.),car,1.); }`);
     /* shutter blur along that movement; a car never smears onto the road beside it */
     this.mb = M({ t: v(null), tV: v(null), px: px() }, `uniform sampler2D t,tV;uniform vec2 px;void main(){ vec3 v=texture2D(tV,vUv).xyz, c=texture2D(t,vUv).rgb; vec2 r=v.xy/px; if(dot(r,r)<.6){gl_FragColor=vec4(c,1.);return;} float j=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))-.5, n=1.;
       for(int i=0;i<14;i++){ vec2 u=vUv+v.xy*((float(i)+.5+j)/14.-.5); if(u.x<0.||u.x>1.||u.y<0.||u.y>1.)continue; float w=1.-step(.5,abs(texture2D(tV,u).z-v.z)); c+=texture2D(t,u).rgb*w; n+=w; } gl_FragColor=vec4(c/n,1.); }`);
+    /* the garage: a long lens, sharp on the car and soft behind it */
+    this.dof = M({ t: v(null), tD: v(null), ip, F: v(9), asp: v(1.7) }, `uniform sampler2D t,tD;uniform mat4 ip;uniform float F,asp;float co(vec2 u){vec4 q=ip*vec4(0.,0.,texture2D(tD,u).x*2.-1.,1.);float z=-q.z/q.w;return clamp((1.-F/z)*1.7-.35,0.,1.);}
+      void main(){float a=co(vUv);vec3 c=texture2D(t,vUv).rgb;float n=1.,j=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))*6.283;if(a>.01)for(int i=0;i<40;i++){float r=sqrt((float(i)+.5)/40.),g=float(i)*2.39996+j;vec2 u=vUv+vec2(cos(g)/asp,sin(g))*r*a*.0085;float w=smoothstep(0.,.25,co(u));vec3 q=texture2D(t,u).rgb;w*=1.+dot(q,q)*1.2;c+=q*w;n+=w;}gl_FragColor=vec4(c/n,1.);}`);
     /* edge smoothing (FXAA) and enlarging to the full screen size, with a little sharpening */
     this.aa = M({ t: v(null), px: px() }, `uniform sampler2D t;uniform vec2 px;float lu(vec3 c){return dot(c,vec3(.299,.587,.114));}
       void main(){ vec3 m=texture2D(t,vUv).rgb,a=texture2D(t,vUv+px*vec2(-.5,-.5)).rgb,b=texture2D(t,vUv+px*vec2(.5,-.5)).rgb,c=texture2D(t,vUv+px*vec2(-.5,.5)).rgb,d=texture2D(t,vUv+px*vec2(.5,.5)).rgb;
@@ -94,6 +99,7 @@ class Post {
     /* motion blur: the shutter stays open for 1/58 of a second whatever the frame rate */
     const Q = cam.userData, now = U.time.value, dt = now - (Q.t ?? now), pv = this.pv_ ||= new M4(); pv.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
     if (Q.pv && dt > .001 && dt < .12 && !this.still && G.state !== 'menu') { const V = this.vel.uniforms; V.tD.value = D; V.pv.value.copy(Q.pv); V.k.value = Math.min(3, 1 / 58 / dt); for (let i = 0; i < 4; i++) CARV.v[i].copy(CARV.s[i]).multiplyScalar(dt); this.pass(this.vel, this.velRT); this.mb.uniforms.t.value = this.ldr.texture; this.mb.uniforms.tV.value = this.velRT.texture; this.mb.uniforms.px.value.set(1 / this.w, 1 / this.h); this.pass(this.mb, this.ldr2); out = this.ldr2; }
+    if (G.state === 'menu' && G.focus) { const V = this.dof.uniforms; V.t.value = out.texture; V.tD.value = D; V.F.value = G.focus; V.asp.value = this.w / this.h; this.pass(this.dof, this.ldr2); out = this.ldr2; }
     if (dt !== 0) { (Q.pv ||= new M4()).copy(pv); Q.t = now; } else if (!Q.pv) { Q.pv = pv.clone(); Q.t = now; }
     this.aa.uniforms.t.value = out.texture; this.aa.uniforms.px.value.set(1 / this.w, 1 / this.h); this.pass(this.aa, null);
   }

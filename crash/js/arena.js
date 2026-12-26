@@ -11,12 +11,14 @@ function groundH(x, z) {
   return h;
 }
 const ARENA = { g: new THREE.Group(), torches: [] };
+/* Real photographed skies (Poly Haven, CC0), turned so the sun in the picture is where the light comes from */
 function buildSky() {
-  const m = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 24), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, uniforms: { uSun: { value: SUN }, uT: U.time, uStorm: U.storm, uFlash: U.flash }, vertexShader: 'varying vec3 vD;void main(){vD=position;vec4 p=projectionMatrix*mat4(mat3(viewMatrix))*vec4(position,1.);gl_Position=p.xyww;}', fragmentShader: SKY_GLSL + `varying vec3 vD;uniform float uT;
-    float h2(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5);} float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h2(i),h2(i+vec2(1,0)),f.x),mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),f.x),f.y);}
-    void main(){vec3 d=normalize(vD);vec3 c=skyCol(d);float s=dot(d,uSun);
-      if(d.y>.02){vec2 p=d.xz/(d.y+.12)*vec2(1.,2.2)+uT*.004;float n=vn(p*1.3)*.5+vn(p*2.9+3.)*.3+vn(p*6.3)*.2;float k=smoothstep(.52,.86,n)*smoothstep(.02,.25,d.y)*.6;c=mix(c,vec3(1.15,.78,.52)*(1.+pow(max(s,0.),6.)*1.6),k*.55*(1.-uStorm)); c*=mix(1.,mix(.62,1.2,n),uStorm*smoothstep(.02,.3,d.y));}
-      c+=vec3(26.,17.,9.)*smoothstep(.99945,.99975,s)*(1.-uStorm);gl_FragColor=vec4(c,1.);}` }));
+  const m = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 24), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, uniforms: { uSun: { value: SUN }, uT: U.time, uStorm: U.storm, uFlash: U.flash, day: { value: SCAN.day }, bad: { value: SCAN.storm }, az: { value: .5996 - Math.atan2(SUN.z, SUN.x) / 6.283185 } }, vertexShader: 'varying vec3 vD;void main(){vD=position;vec4 p=projectionMatrix*mat4(mat3(viewMatrix))*vec4(position,1.);gl_Position=p.xyww;}', fragmentShader: SKY_GLSL + `varying vec3 vD;uniform float uT,az;uniform sampler2D day,bad;
+    void main(){vec3 d=normalize(vD);float s=dot(d,uSun),e=clamp(asin(clamp(d.y,-1.,1.))/1.5708,.002,.998);vec2 u=vec2(atan(d.z,d.x)/6.283185+az,e);
+      vec3 c=texture2D(day,u).rgb; c=pow(c,vec3(1.12))*1.42; c+=vec3(1.3,1.1,.8)*pow(max(s,0.),40.)*.35+vec3(3.,2.6,2.)*pow(max(s,0.),700.); 
+      vec3 b=texture2D(bad,u+vec2(uT*.0006,0.)).rgb; b=pow(b*2.5,vec3(1.5))*vec3(.80,.84,.88)*(1.+uFlash*1.6);
+      c=mix(c,b,uStorm); c=mix(hazeCol(d),c,smoothstep(.01,mix(.20,.34,uStorm),d.y));
+      c+=vec3(30.,26.,20.)*smoothstep(.99945,.99975,s)*(1.-uStorm);gl_FragColor=vec4(c,1.);}` }));
   m.frustumCulled = false; m.renderOrder = -1; return m;
 }
 const mesaGeo = (w, h) => loft([[-10, w * 1.5, w * 1.3], [h * .35, w * 1.12, w], [h * .4, w * .95, w * .86], [h * .8, w * .88, w * .8], [h, w * .8, w * .74]], 11);

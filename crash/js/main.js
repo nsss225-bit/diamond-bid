@@ -1,16 +1,16 @@
 'use strict';
 /* Start-up, picture set-up and the frame loop. */
-SUN.set(-.58, .60, .52).normalize();
+SUN.set(-.58, .529, .52).normalize();
 const GFX = {
   init() {
     const r = this.r = new THREE.WebGLRenderer({ canvas: $('#c'), antialias: false, powerPreference: 'high-performance' }); r.toneMapping = THREE.NoToneMapping; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap; r.info.autoReset = false;
-    this.scene = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(60, 1, .3, 2600); const L = this.sun = new THREE.DirectionalLight(0xffc890, 6.4); L.castShadow = true; const s = L.shadow; s.camera.near = 1; s.camera.far = 260; s.bias = -.0006; s.normalBias = .06; s.radius = 2.2; this.hemi = new THREE.HemisphereLight(0xb4c6e0, 0xc48858, 1.9); this.scene.add(L, L.target, this.hemi); addEventListener('resize', () => this.size());
+    this.scene = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(60, 1, .3, 2600); const L = this.sun = new THREE.DirectionalLight(0xffc890, 6.4); L.castShadow = true; const s = L.shadow; s.mapSize.set(4096, 4096); s.camera.near = 1; s.camera.far = 260; s.bias = -.0006; s.normalBias = .06; s.radius = 2.2; this.hemi = new THREE.HemisphereLight(0xb4c6e0, 0xc48858, 1.9); this.scene.add(L, L.target, this.hemi); addEventListener('resize', () => this.size());
   },
   /* the light of each sky, kept for reflections */
   env() { const s = new THREE.Scene(); s.add(buildSky(), new THREE.Mesh(new THREE.CircleGeometry(40, 24).rotateX(-Math.PI / 2).translate(0, -3, 0), this.envG = new THREE.MeshBasicMaterial({ color: new THREE.Color(.42, .24, .13) }))); this.envS = s; this.envT = {}; this.scene.add(buildSky()); this.rain = new Rain(); this.scene.add(this.rain.mesh); this.weather(); },
   weather() {
-    const w = SET.sky === 'storm' ? 1 : 0; U.storm.value = U.wet.value = w; U.flash.value = 0; this.rain.mesh.visible = !!w; this.sun.color.set(w ? 0xc9d3de : 0xffc890); this.sun.intensity = this.sunI = w ? 1.5 : 6.2; this.hemi.color.set(w ? 0xaebac6 : 0xb4c6e0); this.hemi.groundColor.set(w ? 0x5a5048 : 0xc48858); this.hemi.intensity = w ? 2.5 : 1.9;
-    if (!this.envT[w]) { this.envG.color.setRGB(...(w ? [.12, .11, .10] : [.42, .24, .13])); const p = new THREE.PMREMGenerator(this.r); this.envT[w] = p.fromScene(this.envS, 0, .1, 100).texture; } this.scene.environment = this.envT[w]; for (const m of MATS) { m.envMapIntensity = w ? 1.15 : .75; if (m.userData.r0 === undefined) m.userData.r0 = m.roughness; m.roughness = m.userData.r0 * (w ? .55 : 1); }
+    const w = SET.sky === 'storm' ? 1 : 0; U.storm.value = U.wet.value = w; U.flash.value = 0; this.rain.mesh.visible = !!w; this.sun.color.set(w ? 0xc9d3de : 0xffe6c4); this.sun.intensity = this.sunI = w ? 1.5 : 6.6; this.hemi.color.set(w ? 0xaebac6 : 0xa9c4e6); this.hemi.groundColor.set(w ? 0x5a5048 : 0xb8936c); this.hemi.intensity = w ? 2.5 : 1.15;
+    if (!this.envT[w]) { this.envG.color.setRGB(...(w ? [.12, .11, .10] : [.40, .29, .19])); const p = new THREE.PMREMGenerator(this.r); this.envT[w] = p.fromScene(this.envS, 0, .1, 100).texture; } this.scene.environment = this.envT[w]; for (const m of MATS) { m.envMapIntensity = w ? 1.15 : .9; if (m.userData.r0 === undefined) m.userData.r0 = m.roughness; m.roughness = m.userData.r0 * (w ? .55 : 1); }
   },
   /* a portrait of every car for the garage row, taken from the real models */
   pictures() {
@@ -22,7 +22,7 @@ const GFX = {
   /* now and then the clouds light up; never more than one soft flash, and none for people who asked for less motion */
   storm(dt) { const lit = G.state === 'menu' && U.storm.value ? 2.6 : 1; /* the garage gets a brighter lamp */ if (!U.storm.value) { this.sun.intensity = this.sunI; return; } this.bolt = (this.bolt ?? 9) - dt; if (this.bolt < 0) { this.bolt = rand(14, 30); if (!this.post.still) this.fl = 1; setTimeout(() => SND.burst({ f: 180, f2: 40, d: 3.2, g: .55, type: 'lowpass' }), rand(500, 1800)); } this.fl = Math.max(0, (this.fl || 0) - dt * 1.6); U.flash.value = this.fl * this.fl * .7; this.sun.intensity = this.sunI * lit + U.flash.value * 4; },
   /* always full quality, on every device: nothing here lowers it */
-  quality() { this.q = 2; this.max = 2; this.sun.shadow.mapSize.set(2048, 2048); this.size(); },
+  quality() { this.q = 2; this.max = 2; this.size(); },
   size() { const w = innerWidth, h = innerHeight; this.r.setPixelRatio(Math.min(devicePixelRatio || 1, 2)); this.r.setSize(w, h, false); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); this.fit(w, h); },
   fit(w, h) { const pr = Math.min(devicePixelRatio || 1, this.max || 1); this.post?.size(w * pr, h * pr, this.q); if (G.fx) G.fx.m.uniforms.h.value = h * pr / 2; },
   /* where each player's picture goes: side by side, or one above the other on a tall screen */
@@ -43,7 +43,7 @@ async function boot() {
   const step = async (t, p) => { $('#lt').textContent = t; $('#lb i').style.width = p + '%'; await new Promise(r => setTimeout(r, 16)); };
   try {
     if (!window.THREE) throw new Error('three'); GFX.init(); let i = 0; for (const k of ['sand', 'rough', 'grit', 'rock']) { await step('Pouring sand', 5 + i++ * 11); SURF[k] = SURF_MAKERS[k](); }
-    await step('Welding scrap', 50); buildCars(); loadScout(); await Promise.all([loadRipper(), loadQuill(), loadFang(), loadHauler()]); await step('Raising the bowl', 65); await Promise.race([document.fonts.load('italic 800 40px "Barlow Condensed"').catch(() => 0), new Promise(r => setTimeout(r, 1500))]); GFX.scene.add(buildArena());
+    await step('Laying the ground', 46); await loadScans(Math.min(16, GFX.r.capabilities.getMaxAnisotropy())); await step('Welding scrap', 52); buildCars(); loadScout(); await Promise.all([loadRipper(), loadQuill(), loadFang(), loadHauler()]); await step('Raising the bowl', 65); await Promise.race([document.fonts.load('italic 800 40px "Barlow Condensed"').catch(() => 0), new Promise(r => setTimeout(r, 1500))]); GFX.scene.add(buildArena());
     await step('Letting the crowd in', 80); GFX.env(); GFX.post = new Post(GFX.r); G.init(GFX.scene); INPUT.init(); UI.init(); GFX.quality(); await step('Lighting the torches', 92); G.snap = true; frame(.03); G.snap = true; frame(.03); UI.state('menu');
   } catch (e) { console.error(e); const m = T[SET.lang] || T.en; $('#lt').textContent = e.message === 'three' ? m.nonet : m.nogl; $('#lb').hidden = true; return; }
   let last = performance.now(); const loop = now => { requestAnimationFrame(loop); if (document.hidden || window.HOLD) { last = now; return; } const ms = Math.min(now - last, 200); last = now; frame(Math.min(ms / 1000, .05)); }; requestAnimationFrame(loop);

@@ -10,6 +10,7 @@ const HULL = {
   scout: { b: [.98, .5, 1.25, -2.4, 2.2], k: [.75, 1.9, -.8, .9], com: .64 },
   quill: { b: [1.0, .48, 1.05, -2.35, 2.2], k: [.75, 1.7, -.5, 1.4], com: .64 },
 };
+const SENS = { low: .72, mid: 1, high: 1.4 };
 const PHY = {
   a: new CV(), b_: new CV(), c_: new CV(), d_: new CV(), e_: new CV(),
   init() {
@@ -58,7 +59,10 @@ const PHY = {
   drive(c, dt) {
     const d = c.def, b = c.body, I = c.in, q = b.quaternion, F = this.b_, R = this.c_, r = this.a, up = c.up, v = b.velocity, w = b.angularVelocity, n = c.m.wh.length, om = 12.5, m = b.mass; b.updateInertiaWorld();
     q.vmult(new CV(0, 0, -1), F); q.vmult(new CV(1, 0, 0), R); q.vmult(new CV(0, 1, 0), up); c.stun = Math.max(0, c.stun - dt); c.hit = Math.max(0, c.hit - dt); c.byT -= dt; c.pulled = Math.max(0, c.pulled - dt); c.ram = Math.max(0, c.ram - dt);
-    const th = c.alive ? clamp(I.th, -1, 1) : 0; c.th = th; c.steer = damp(c.steer, c.alive ? I.st : 0, 11, dt); c.boost = c.alive && I.nit && c.nit > .02 && th > 0; if (c.boost) c.nit = Math.max(0, c.nit - dt * .42); else if (G.state === 'fight') c.nit = Math.min(1, c.nit + dt * .045);
+    const th = c.alive ? clamp(I.th, -1, 1) : 0; c.th = th; const man = c.human >= 0 && c.alive, S_ = man ? SENS[SET.sens] || 1 : 1;
+    /* people get a real steering feel: the wheel takes time to turn, comes back to the middle by itself, and gives less lock the faster you go. The computer's drivers keep their own quick hands. */
+    if (man) { const a = Math.abs(c.sp || 0), full = d.turn * (1 - .32 * clamp((a - 15) / 25, 0, 1)), lim = clamp((I.th < 0 ? 40 : 30) * S_ / (Math.max(a, 6) * full), 0, 1), t = I.st * lim, back = t * c.steer <= 0 || Math.abs(t) < Math.abs(c.steer), rate = lim * (back ? 6.5 : lerp(4.6, 2.9, clamp(a / 30, 0, 1)) * S_); c.steer += clamp(t - c.steer, -rate * dt, rate * dt); }
+    else c.steer = damp(c.steer, c.alive ? I.st : 0, 11, dt); c.boost = c.alive && I.nit && c.nit > .02 && th > 0; if (c.boost) c.nit = Math.max(0, c.nit - dt * .42); else if (G.state === 'fight') c.nit = Math.min(1, c.nit + dt * .045);
     /* springs: one per wheel, straight down to the ground */
     let down = 0; const sag = GRAV / (om * om);
     for (const h of c.m.wh) { h.down = false; if (!h.on || up.y < .3) { h.off = -.16; continue; } r.set(h.s.home[0], -c.com, h.s.home[2]); q.vmult(r, r); const x = b.position.x + r.x, z = b.position.z + r.z, y = b.position.y + r.y, off = groundH(x, z) - y; h.off = off; if (off < -sag || off > .8) { h.off = -.16; continue; } down++; h.down = true; const vy = v.y + w.z * r.x - w.x * r.z, e = .25, slope = clamp(((groundH(x + v.x * .02, z + v.z * .02) - groundH(x, z)) / .02), -12, 12), f = Math.max(0, m / n * (om * om * (off + sag) + (off > .14 ? 420 * (off - .14) : 0) - 1.05 * om * (vy - slope))); this.kick(b, r, 0, f * dt, 0, .9); }
@@ -66,10 +70,10 @@ const PHY = {
     if (grip > 0) {
       const s0 = sp, l0 = la, top = (RACE.on ? lerp(31.5, d.top, .22) * c.r.tow : d.top) * (c.boost ? 1.32 : 1) * (c.ram > 0 ? 1.45 : 1), ac = (RACE.on ? lerp(26, d.acc, .35) : d.acc) * (c.boost ? 1.7 : 1) * (c.ram > 0 ? 2.4 : 1), ctl = c.stun > 0 ? .35 : 1;
       if (th > 0) sp += ac * th * Math.max(0, 1 - Math.max(0, sp) / top) * dt * 1.5 * ctl + (sp < 0 ? 26 * dt : 0); else if (th < 0) sp += (sp > .5 ? -38 : -16 * Math.max(0, 1 + sp / 13)) * -th * dt * ctl;
-      sp *= Math.exp(-(c.alive ? (th ? .12 : .7) + (RACE.on ? .8 * sstep(9, 13, Math.abs(c.r.l)) : 0) : 1.6) * dt); const slide = th < 0 && sp > 8 && Math.abs(c.steer) > .4; la *= Math.exp(-(c.stun > 0 ? 1.3 : slide ? 1.9 : c.boost ? 4.2 : 6.5) * dt); c.slide = Math.abs(la); c.lock = th < 0 && sp > 6;
+      sp *= Math.exp(-(c.alive ? (th ? .12 : .7) + (RACE.on ? .8 * sstep(9, 13, Math.abs(c.r.l)) : 0) : 1.6) * dt); const slide = th < 0 && sp > 8 && Math.abs(man ? I.st : c.steer) > .4; la *= Math.exp(-(c.stun > 0 ? 1.3 : slide ? 1.9 : c.boost ? 4.2 : 6.5) * dt); c.slide = Math.abs(la); c.lock = th < 0 && sp > 6;
       /* tyre force acts below the centre of mass: the nose lifts, dives and leans */
       const js = (sp - s0) * grip * m, jl = (la - l0) * grip * m; r.set(-up.x * .5, -up.y * .5, -up.z * .5); this.kick(b, r, F.x * js, F.y * js, F.z * js, .8); this.kick(b, r, R.x * jl, R.y * jl, R.z * jl, .42);
-      const yw = w.dot(up), tw = c.steer * d.turn * clamp(sp / 9, -1, 1) * (1 - .32 * clamp((Math.abs(sp) - 15) / 25, 0, 1)) * (slide ? 1.5 : 1), k = (damp(yw, c.alive ? tw : 0, c.stun > 0 ? 1.6 : 9, dt) - yw) * grip; w.x += up.x * k; w.y += up.y * k; w.z += up.z * k;
+      const yw = w.dot(up), tw = c.steer * d.turn * clamp(sp / 9, -1, 1) * (1 - .32 * clamp((Math.abs(sp) - 15) / 25, 0, 1)) * (slide ? 1.5 : 1), k = (damp(yw, c.alive ? tw : 0, c.stun > 0 ? 1.6 : man ? 6.5 : 9, dt) - yw) * grip; w.x += up.x * k; w.y += up.y * k; w.z += up.z * k;
     } else { c.slide = 0; c.lock = false; w.y += (c.steer * 1.2 - w.y) * dt * (c.alive && up.y > .5 ? 1 : 0); }
     /* anti-roll bar: keeps normal driving on its wheels and lets go after a hard hit */
     if (c.alive && up.y > .3 && !c.righting) { const hold = c.loose > 0 ? .12 : 1, k = (c.air ? 26 : 60) * hold * dt, dm = Math.exp(-(c.air ? 3 : 2) * hold * dt), yw = w.dot(up); w.x -= up.x * yw; w.y -= up.y * yw; w.z -= up.z * yw; w.scale(dm, w); w.x += up.x * yw - up.z * k; w.y += up.y * yw; w.z += up.z * yw + up.x * k; } c.loose = Math.max(0, (c.loose || 0) - dt);

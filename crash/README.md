@@ -39,3 +39,11 @@ The arena is "Roman amphitheatre, small (generic)" by Innerscene Corp (innerscen
 ## Weather
 
 The menu offers Dry and Storm (`SET.sky`). `GFX.weather()` switches the lights, reflections and the shared `U.storm` / `U.wet` values that the sky, ground and picture shaders read. Rain is the `Rain` class in `js/fx.js`. Motion blur, camera shake and lightning flashes are off for people who ask for reduced motion.
+
+## Scanned surfaces and skies
+
+`models/{sandstone,rock,dirt,gravel}-{a,b}.jpg` are photographed ground and rock, `models/sky-{day,storm}.jpg` are 360 degree photographs. All come from [Poly Haven](https://polyhaven.com/license) and are CC0. `a` holds colour, `b` holds the bumps (red, green) and roughness (blue). `tools/prepare_scans.py` makes them. `loadScans()` in `js/materials.js` loads them.
+
+## Steering
+
+`PHY.drive` in `js/physics.js` gives human drivers a wheel that takes time to turn and less lock at speed. `SENS` holds the Calm, Normal and Quick settings from the pause screen. Computer drivers steer without it.

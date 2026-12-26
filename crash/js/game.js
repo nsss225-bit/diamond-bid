@@ -1,7 +1,7 @@
 'use strict';
 /* Match rules, driving, collisions, weapons, pickups and the cameras. */
 const LEVEL = { easy: { aim: .45, react: .5, nitro: .25, dmg: .7 }, mid: { aim: .2, react: .25, nitro: .6, dmg: 1 }, hard: { aim: .06, react: .1, nitro: 1, dmg: 1.12 } };
-const SET = Object.assign({ n: 1, pick: [0, 1, 2, 3, 4], wins: 2, mode: 'arena', laps: 1, sky: 'storm', lvl: 'mid', snd: true, lang: 'en' }, (() => { try { return JSON.parse(localStorage.getItem('rustbowl') || '{}'); } catch (e) { return {}; } })());
+const SET = Object.assign({ n: 1, pick: [0, 1, 2, 3, 4], wins: 2, mode: 'arena', laps: 1, sky: 'storm', sens: 'mid', lvl: 'mid', snd: true, lang: 'en' }, (() => { try { return JSON.parse(localStorage.getItem('rustbowl') || '{}'); } catch (e) { return {}; } })());
 if (!Array.isArray(SET.pick) || DEFS.some((d, i) => !SET.pick.includes(i)) || SET.pick.length !== DEFS.length) SET.pick = DEFS.map((d, i) => i);
 const saveSet = () => { try { localStorage.setItem('rustbowl', JSON.stringify(SET)); } catch (e) { } };
 const RING_T = 40, RING_D = 50;
@@ -145,7 +145,7 @@ const G = {
   effects(c, dt) {
     const f = fwd(c), s = Math.hypot(c.vx, c.vz), q = c.hp / c.def.hp, h = c.def.id === 'hauler', skid = Math.max(clamp((c.slide - 2.5) / 7, 0, 1), c.lock ? .7 : 0, c.boost || c.ram > 0 ? .45 : 0), cs = Math.cos(c.yaw), sn = Math.sin(c.yaw);
     /* every wheel on the ground leaves a track; sliding wheels leave dark ones and throw smoke */
-    const wet = U.wet.value, S_ = wet ? [.50, .54, .57] : [.80, .55, .36];
+    const wet = U.wet.value, S_ = wet ? [.50, .54, .57] : [.74, .62, .48];
     for (const w of c.m.wh) { if (!w.on || !w.down || c.up.y < .7) { w.mark = null; continue; } const [hx, , hz] = w.s.home, x = c.x + hx * cs + hz * sn, z = c.z - hx * sn + hz * cs; if (!w.f || skid > .15) this.marks.roll(w, x, z, h ? .27 : .19, w.f ? skid * .8 : .20 + skid * .8); else w.mark = null; if (w.f) continue;
       if (s > 7 && Math.random() < dt * (wet ? 3 : 11)) this.fx.emit(x, groundH(x, z) + .25, z, c.vx * .2 + rand(-.8, .8), rand(.5, 1.6), c.vz * .2 + rand(-.8, .8), ...S_, .22, .5, 2.9, rand(.8, 1.7), 0, .1, 1);
       /* wet road: a thick curtain of spray hangs behind the wheels */
@@ -156,7 +156,7 @@ const G = {
   },
   /* chase camera for one car; V holds that camera's own state */
   follow(V, me, asp, dt) {
-    const P = V.cp ||= new V3(0, 20, 40), T = V.ct ||= new V3(), g = V.snap ? 99 : 1; if (V.snap) V.camYaw = me.yaw; if (me.up.y > .4) V.camYaw += angDiff(V.camYaw, me.yaw) * (1 - Math.exp(-(me.stun > 0 ? 2 : 5.5) * dt)); const v = Math.hypot(me.vx, me.vz), big = me.def.id === 'hauler' ? 1.6 : 0, r = (asp < 1 ? 10.5 : 8.4) + v * .06 + big; let x = me.x + Math.sin(V.camYaw) * r, z = me.z + Math.cos(V.camYaw) * r, y = me.y + (asp < 1 ? 4.8 : this.race ? 3.0 : 3.6) + big * .6; const R = Math.hypot(x, z), m = 41.6;
+    const P = V.cp ||= new V3(0, 20, 40), T = V.ct ||= new V3(), g = V.snap ? 99 : 1; if (V.snap) V.camYaw = me.yaw; if (me.up.y > .4) V.camYaw += angDiff(V.camYaw, me.yaw) * (1 - Math.exp(-(me.stun > 0 ? 2 : 4.2) * dt)); const v = Math.hypot(me.vx, me.vz), big = me.def.id === 'hauler' ? 1.6 : 0, r = (asp < 1 ? 10.5 : 8.4) + v * .06 + big; let x = me.x + Math.sin(V.camYaw) * r, z = me.z + Math.cos(V.camYaw) * r, y = me.y + (asp < 1 ? 4.8 : this.race ? 3.0 : 3.6) + big * .6; const R = Math.hypot(x, z), m = 41.6;
     if (this.race) y = Math.max(y, groundH(x, z) + 1.6); else if (R > m) { x *= m / R; z *= m / R; y += Math.min(4, (R - m) * .55); }
     P.x = damp(P.x, x, 14 * g, dt); P.z = damp(P.z, z, 14 * g, dt); P.y = damp(P.y, y, 7 * g, dt); const f = [-Math.sin(V.camYaw), -Math.cos(V.camYaw)]; T.x = damp(T.x, me.x + f[0] * 4, 18 * g, dt); T.z = damp(T.z, me.z + f[1] * 4, 18 * g, dt); T.y = damp(T.y, me.y + 1.3, 9 * g, dt); V.fov = damp(V.fov, (asp < 1 ? 70 : 62) + (me.boost || me.ram > 0 ? 12 : 0) + v * .15, 5, dt); V.snap = false; V.spd = v;
   },
@@ -164,7 +164,7 @@ const G = {
   camera(cam, dt) {
     if (this.race && this.views) { for (const V of this.views) { this.follow(V, V.c, V.cam.aspect, dt); this.aim(V.cam, V); } cam.position.copy(this.views[0].cam.position); cam.quaternion.copy(this.views[0].cam.quaternion); return; }
     const asp = cam.aspect, P = this.cp ||= new V3(0, 20, 40), T = this.ct ||= new V3();
-    if (this.state === 'menu') { const c = this.all[SET.pick[this.spot % SET.n]], tall = asp < 1, big = c.def.id === 'hauler', a = c.yaw + Math.PI - .78 + Math.sin(U.time.value * .2) * .16, r = (tall ? 13 : innerHeight < 520 ? 12.5 : 9.8) + (big ? 5 : 0); let r1 = r; while (r1 > 5 && Math.hypot(c.x + Math.sin(a) * r1, c.z + Math.cos(a) * r1) > 35) r1 -= .1; /* never inside the stands: come closer and use a wider lens. */ /* low and long-lensed, like a car advert */ const k = this.snap ? 99 : 4; P.x = damp(P.x, c.x + Math.sin(a) * r1, k, dt); P.y = damp(P.y, Math.max(tall ? 2.2 : 1.35, groundH(c.x + Math.sin(a) * r1, c.z + Math.cos(a) * r1) + 1.15), k, dt); P.z = damp(P.z, c.z + Math.cos(a) * r1, k, dt); T.x = damp(T.x, c.x, k, dt); T.y = damp(T.y, tall ? (big ? -1.2 : -1.9) : big ? 1.5 : .55, k, dt); T.z = damp(T.z, c.z, k, dt); this.fov = damp(this.fov, 2 * Math.atan(Math.tan((tall ? 50 : 40) * Math.PI / 360) * r / r1) * 180 / Math.PI, k, dt); this.snap = false; }
+    if (this.state === 'menu') { const c = this.all[SET.pick[this.spot % SET.n]], tall = asp < 1, big = c.def.id === 'hauler', a = c.yaw + Math.PI - .78 + Math.sin(U.time.value * .2) * .16, r = (tall ? 13 : innerHeight < 520 ? 12.5 : 9.8) + (big ? 5 : 0); let r1 = r; while (r1 > 5 && Math.hypot(c.x + Math.sin(a) * r1, c.z + Math.cos(a) * r1) > 35) r1 -= .1; /* never inside the stands: come closer and use a wider lens. */ /* low and long-lensed, like a car advert */ const k = this.snap ? 99 : 4; P.x = damp(P.x, c.x + Math.sin(a) * r1, k, dt); P.y = damp(P.y, Math.max(tall ? 2.2 : 1.35, groundH(c.x + Math.sin(a) * r1, c.z + Math.cos(a) * r1) + 1.15), k, dt); P.z = damp(P.z, c.z + Math.cos(a) * r1, k, dt); T.x = damp(T.x, c.x, k, dt); T.y = damp(T.y, tall ? (big ? -1.2 : -1.9) : big ? 1.5 : .55, k, dt); T.z = damp(T.z, c.z, k, dt); this.focus = r1 + (big ? 4 : 2.6); this.fov = damp(this.fov, 2 * Math.atan(Math.tan((tall ? 50 : 40) * Math.PI / 360) * r / r1) * 180 / Math.PI, k, dt); this.snap = false; }
     else {
       const me = this.humans[0], solo = !this.shared && (this.race || me.alive || this.t < 1.2 && this.state === 'fight' || SET.stay);
       if (solo && (this.race || !(this.state === 'over' && this.t > 1.2))) {

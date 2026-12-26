@@ -17,7 +17,7 @@ class Particles {
       fragmentShader: `varying vec2 P;varying vec4 c;varying vec2 g;varying float a;uniform sampler2D t;uniform vec3 sv;
         void main(){ vec2 p=vec2(P.x,-P.y); float d=dot(p,p); if(d>1.)discard; float an=g.y*6.283+g.x*(g.y-.5)*2.2, s=sin(an),k=cos(an); vec2 q=mat2(k,-s,s,k)*p;
           vec2 u=q*.13+g.y*vec2(3.7,7.1); vec3 n1=texture2D(t,u+g.x*.02).xyw, n2=texture2D(t,q*.34-g.y*5.3-g.x*.05).xyw; float n=n1.z*.6+n2.z*.4;
-          float body=1.-smoothstep(.25,1.,d+(.62-n)*1.5); body*=smoothstep(g.x*.75-.35,g.x*.75+.25,n+(1.-d)*.45); float al=body*c.a*(1.-smoothstep(.45,1.,d)); if(al<.004)discard;
+          d+=(.5-n2.z)*.55*(1.-d); float body=1.-smoothstep(.22,1.,d+(.62-n)*1.9); body*=smoothstep(g.x*.75-.35,g.x*.75+.25,n+(1.-d)*.45); float al=body*c.a*(1.-smoothstep(.45,1.,d)); if(al<.004)discard;
           vec2 b=(n1.xy*1.3+n2.xy*.9-1.1)*2.2; float cav=smoothstep(.2,.75,n); vec3 N=normalize(vec3(p.x+b.x,-p.y+b.y,sqrt(max(0.,1.-d))+.35)); float li=dot(N,sv)*.5+.5;
           vec3 smoke=c.rgb*mix(vec3(.38,.36,.42),vec3(1.45,1.3,1.1),li*li)*mix(.6,1.15,cav); vec3 fire=c.rgb*mix(vec3(1.),vec3(.55,.22,.10),smoothstep(.15,.9,g.x+(.6-n)*.8));
           gl_FragColor=vec4(mix(smoke,fire,a)*al,al*(1.-a)); }` });
@@ -34,7 +34,7 @@ class Particles {
   }
   dust(x, y, z, n = 3, s = 1, v = 1) { for (let i = 0; i < n; i++) this.emit(x + rand(-.2, .2), y + .1, z + rand(-.2, .2), rand(-1, 1) * v, rand(.3, 1.4) * v, rand(-1, 1) * v, .95, .58, .32, .42, .25 * s, 1.5 * s, rand(.6, 1.4), 0, .2); }
   hit(p, n, blood) { for (let i = 0; i < (blood ? 7 : 6); i++) blood ? this.emit(p.x, p.y, p.z, rand(-1.4, 1.4), rand(0, 1.8), rand(-1.4, 1.4), .42, .02, .01, .85, .07, .32, rand(.2, .45), 0, 5) : this.emit(p.x, p.y, p.z, n.x * rand(1, 3) + rand(-.8, .8), n.y * rand(1, 3) + rand(0, 1), n.z * rand(1, 3) + rand(-.8, .8), .85, .52, .30, .7, .08, .6, rand(.3, .8), 0, 1.5, 4); }
-  boom(x, y, z) { for (let i = 0; i < 26; i++) this.emit(x, y + .5, z, rand(-7, 7), rand(0, 8), rand(-7, 7), 9, 3.4, .7, 1, 1, 3.4, rand(.25, .55), 1, 0, 4); for (let i = 0; i < 26; i++) this.emit(x, y + .5, z, rand(-5, 5), rand(1, 6), rand(-5, 5), .16, .11, .08, .8, 1.2, 5, rand(1.2, 2.8), 0, -.6, 2); for (let i = 0; i < 22; i++) this.emit(x, y + .3, z, rand(-12, 12), rand(3, 13), rand(-12, 12), 12, 6, 1.6, 1, .16, .05, rand(.5, 1.1), 1, 14, .5); }
+  boom(x, y, z) { for (let i = 0; i < 26; i++) this.emit(x, y + .5, z, rand(-7, 7), rand(0, 8), rand(-7, 7), 4.6, 1.6, .28, .8, 1, 3.6, rand(.25, .55), 1, 0, 4); for (let i = 0; i < 26; i++) this.emit(x, y + .5, z, rand(-5, 5), rand(1, 6), rand(-5, 5), .16, .11, .08, .8, 1.2, 5, rand(1.2, 2.8), 0, -.6, 2); for (let i = 0; i < 22; i++) this.emit(x, y + .3, z, rand(-12, 12), rand(3, 13), rand(-12, 12), 12, 6, 1.6, 1, .16, .05, rand(.5, 1.1), 1, 14, .5); }
 }
 /* Rain: a box of drops that travels with each camera. Streaks lean with the wind and with the speed of the camera. */
 class Rain {
