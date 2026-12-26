@@ -3,9 +3,15 @@
 SUN.set(-.58, .529, .52).normalize();
 const GFX = {
   init() {
-    const r = this.r = new THREE.WebGLRenderer({ canvas: $('#c'), antialias: false, powerPreference: 'high-performance' }); r.toneMapping = THREE.NoToneMapping; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap; r.info.autoReset = false;
+    const r = this.r = new THREE.WebGLRenderer({ canvas: $('#c'), antialias: false, depth: false, stencil: false, powerPreference: 'high-performance' }); r.toneMapping = THREE.NoToneMapping; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap; r.info.autoReset = false;
+    $('#c').addEventListener('webglcontextlost', () => this.fail('lost'));
     this.scene = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(60, 1, .3, 2600); const L = this.sun = new THREE.DirectionalLight(0xffc890, 6.4); L.castShadow = true; const s = L.shadow; s.mapSize.set(4096, 4096); s.camera.near = 1; s.camera.far = 260; s.bias = -.0006; s.normalBias = .06; s.radius = 2.2; this.hemi = new THREE.HemisphereLight(0xb4c6e0, 0xc48858, 1.9); this.scene.add(L, L.target, this.hemi); addEventListener('resize', () => this.size());
   },
+  /* say plainly what went wrong, with the place, so it can be fixed */
+  fail(why) { const m = T[SET.lang] || T.en; document.body.dataset.s = 'load'; $('#lt').textContent = (m[why] || m.oops) + ' (' + (why in m ? '' : why + ', ') + this.at + ')'; $('#lb').hidden = true; },
+  at: 'start',
+  /* a phone closes a page that runs out of memory without a word; the note left here tells the next visit where it was */
+  mark(s) { this.at = s; try { s ? localStorage.setItem('rustbowl-at', s) : localStorage.removeItem('rustbowl-at'); } catch (e) {} },
   /* the light of each sky, kept for reflections */
   env() { const s = new THREE.Scene(); s.add(buildSky(), new THREE.Mesh(new THREE.CircleGeometry(40, 24).rotateX(-Math.PI / 2).translate(0, -3, 0), this.envG = new THREE.MeshBasicMaterial({ color: new THREE.Color(.42, .24, .13) }))); this.envS = s; this.envT = {}; this.scene.add(buildSky()); this.rain = new Rain(); this.scene.add(this.rain.mesh); this.weather(); },
   weather() {
@@ -40,14 +46,16 @@ const GFX = {
   },
 };
 async function boot() {
-  const step = async (t, p) => { $('#lt').textContent = t; $('#lb i').style.width = p + '%'; await new Promise(r => setTimeout(r, 16)); };
+  let was = ''; try { was = localStorage.getItem('rustbowl-at') || ''; } catch (e) {}
+  const step = async (t, p) => { GFX.mark(t); $('#lt').textContent = t; $('#lb i').style.width = p + '%'; await new Promise(r => setTimeout(r, 16)); };
   try {
     if (!window.THREE) throw new Error('three'); GFX.init(); let i = 0; for (const k of ['sand', 'rough', 'grit', 'rock']) { await step('Pouring sand', 5 + i++ * 11); SURF[k] = SURF_MAKERS[k](); }
     await step('Laying the ground', 46); await loadScans(Math.min(16, GFX.r.capabilities.getMaxAnisotropy())); await step('Welding scrap', 52); buildCars(); loadScout(); await Promise.all([loadRipper(), loadQuill(), loadFang(), loadHauler(), PPL.load()]); await step('Raising the bowl', 65); await Promise.race([document.fonts.load('italic 800 40px "Barlow Condensed"').catch(() => 0), new Promise(r => setTimeout(r, 1500))]); GFX.scene.add(buildArena());
-    await step('Letting the crowd in', 80); GFX.env(); GFX.post = new Post(GFX.r); G.init(GFX.scene); INPUT.init(); UI.init(); GFX.quality(); await step('Lighting the torches', 92); G.snap = true; frame(.03); G.snap = true; frame(.03); UI.state('menu');
-  } catch (e) { console.error(e); const m = T[SET.lang] || T.en; $('#lt').textContent = e.message === 'three' ? m.nonet : m.nogl; $('#lb').hidden = true; return; }
+    await step('Letting the crowd in', 80); GFX.env(); GFX.post = new Post(GFX.r); G.init(GFX.scene); INPUT.init(); UI.init(); GFX.quality(); await step('Lighting the torches', 92); G.snap = true; frame(.03); G.snap = true; frame(.03); UI.state('menu'); GFX.mark('menu'); if (was) UI.stopped(was);
+  } catch (e) { console.error(e); GFX.fail(e.message === 'three' ? 'nonet' : /WebGL/i.test(e.message) ? 'nogl' : String(e.message || e).slice(0, 160)); return; }
   let last = performance.now(); const loop = now => { requestAnimationFrame(loop); if (document.hidden || window.HOLD) { last = now; return; } const ms = Math.min(now - last, 200); last = now; frame(Math.min(ms / 1000, .05)); }; requestAnimationFrame(loop);
-  document.addEventListener('visibilitychange', () => { if (document.hidden) { UI.pause(true); SND.loops(0, 0, 0, [[0, 0, 40], [0, 0, 40], [0, 0, 40], [0, 0, 40]]); } });
+  addEventListener('pagehide', () => GFX.mark('')); /* a normal goodbye */
+  document.addEventListener('visibilitychange', () => { try { document.hidden ? localStorage.removeItem('rustbowl-at') : localStorage.setItem('rustbowl-at', GFX.at); } catch (e) {} if (document.hidden) { UI.pause(true); SND.loops(0, 0, 0, [[0, 0, 40], [0, 0, 40], [0, 0, 40], [0, 0, 40]]); } });
 }
 function frame(dt) {
   if (!UI.paused) { G.slow = Math.max(0, G.slow - dt); const h = dt * (G.slow > 0 ? .3 : 1); U.time.value += h; if (G.state !== 'end') G.step(h); G.camera(GFX.cam, dt); G.fx.update(h, GFX.cam); }

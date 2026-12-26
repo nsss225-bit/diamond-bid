@@ -52,7 +52,7 @@ function buildCars() {
 }
 /* Ripper is a detailed model, sorted into body, wheels and tear-off parts by tools/convert_ripper.py. */
 async function loadRipper() {
-  const by = s => Uint8Array.from(atob(s), c => c.charCodeAt(0)).buffer, steel = await new THREE.TextureLoader().loadAsync('models/ripper-steel.jpg'); steel.flipY = false; steel.wrapS = steel.wrapT = THREE.RepeatWrapping; steel.anisotropy = 8; steel.colorSpace = THREE.SRGBColorSpace;
+  const by = s => Uint8Array.from(atob(s), c => c.charCodeAt(0)).buffer, steel = await TEX.load('models/ripper-steel.jpg'); steel.flipY = false; steel.wrapS = steel.wrapT = THREE.RepeatWrapping; steel.anisotropy = 8; steel.colorSpace = THREE.SRGBColorSpace;
   /* one material for every piece: `mr` carries metalness, roughness and how much steel texture to show */
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 1, roughness: 1, side: THREE.DoubleSide }); MATS.push(mat);
   mat.onBeforeCompile = sh => {
@@ -75,7 +75,7 @@ async function loadRipper() {
 }
 /* Quill is a one-piece textured model cut up by tools/split_quill.py, plus the spikes and harpoon gun built here. */
 async function loadQuill() {
-  const by = s => Uint8Array.from(atob(s), c => c.charCodeAt(0)).buffer, L = new THREE.TextureLoader(), [map, orm, normalMap] = await Promise.all(['color', 'orm', 'normal'].map(n => L.loadAsync(`models/quill-${n}.jpg`).then(t => { t.flipY = false; t.anisotropy = 8; return t; }))); map.colorSpace = THREE.SRGBColorSpace;
+  const by = s => Uint8Array.from(atob(s), c => c.charCodeAt(0)).buffer, [map, orm, normalMap] = await Promise.all(['color', 'orm', 'normal'].map(n => TEX.load(`models/quill-${n}.jpg`).then(t => { t.flipY = false; t.anisotropy = 8; return t; }))); map.colorSpace = THREE.SRGBColorSpace;
   const mat = new THREE.MeshStandardMaterial({ map, normalMap, roughnessMap: orm, metalnessMap: orm, metalness: .6, roughness: 1, vertexColors: true, side: THREE.DoubleSide }); MATS.push(mat);
   const G = QUILL.map(r => { const n = new Int16Array(by(r.p)), g = new THREE.BufferGeometry(), A = (k, a, q) => g.setAttribute(k, new THREE.BufferAttribute(a, q)); A('position', Float32Array.from(n, v => v / 32767 * r.m), 3); A('normal', Float32Array.from(new Int8Array(by(r.n)), v => v / 127), 3); A('uv', new Float32Array(by(r.u)), 2); A('color', new Float32Array(n.length).fill(1.3), 3); g.setIndex(new THREE.BufferAttribute(new Uint32Array(by(r.i)), 1)); return g; });
   /* dark wheel wells and tyre cores hide the cut edges */
@@ -105,7 +105,7 @@ const b64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0)).buffer;
 function modelGeo(r, gain) { const n = new Int16Array(b64(r.p)), g = new THREE.BufferGeometry(), A = (k, a, q) => g.setAttribute(k, new THREE.BufferAttribute(a, q)); A('position', Float32Array.from(n, v => v / 32767 * r.m), 3); A('normal', Float32Array.from(new Int8Array(b64(r.n)), v => v / 127), 3); if (r.u) A('uv', new Float32Array(b64(r.u)), 2); A('color', new Float32Array(n.length).fill(gain), 3); g.setIndex(new THREE.BufferAttribute(new Uint32Array(b64(r.i)), 1)); return g; }
 const kitParts = K => K.parts.map(p => { const g = p.build(); g.computeBoundingBox(); return { g, c: g.boundingBox.getCenter(new V3()), mat: GEO.mat }; });
 async function modelCar(i, M, mat, gain, K, extra, tyre) { const G = M.map(r => modelGeo(r, gain)), at_ = (g, c) => ({ g: g.translate(...c), c: new V3(...c) }); GEO.cars[i] = { mat, core: G[0].toNonIndexed(), extra, tyre, wheels: G.slice(1, 5), parts: [...G.slice(5).map((g, k) => at_(g, M[k + 5].c)), ...kitParts(K)], wh: M.slice(1, 5).map((r, k) => [r.c[0], r.c[2], r.c[1] / .445, 1, k < 2 ? 1 : 0]) }; }
-const carTex = (id, names) => Promise.all(names.map(n => new THREE.TextureLoader().loadAsync(`models/${id}-${n}.jpg`).then(t => { t.flipY = false; t.anisotropy = 8; if (n === 'color') t.colorSpace = THREE.SRGBColorSpace; return t; })));
+const carTex = (id, names) => Promise.all(names.map(n => TEX.load(`models/${id}-${n}.jpg`).then(t => { t.flipY = false; t.anisotropy = 8; if (n === 'color') t.colorSpace = THREE.SRGBColorSpace; return t; })));
 const DARK = 0x0b0908, tyreCore = r => { const T = new Merger(); T.add(cyl(r * .8, r * .8, .1, 28), DARK, at(0, 0, 0, 0, 0, Math.PI / 2), { metal: .6 }); return T.build(); };
 /* Fang: the dune buggy, with tusks, a skull and mines on the back */
 async function loadFang() {

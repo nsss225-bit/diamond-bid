@@ -21,13 +21,28 @@ function makeSurface(size, heightFn, colorFn, bump, roughFn) {
     A[i * 4] = clamp(c[0], 0, 1) * 255; A[i * 4 + 1] = clamp(c[1], 0, 1) * 255; A[i * 4 + 2] = clamp(c[2], 0, 1) * 255; A[i * 4 + 3] = 255;
     B[i * 4] = nx * 127 + 128; B[i * 4 + 1] = ny * 127 + 128; B[i * 4 + 2] = clamp(roughFn(h), 0, 1) * 255; B[i * 4 + 3] = clamp(h, 0, 1) * 255;
   }
-  const T = (d, srgb) => { const t = new THREE.DataTexture(d, size, size); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t; };
+  const T = (d, srgb) => { const t = new THREE.DataTexture(d, size, size); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; t.onUpdate = () => { t.onUpdate = null; t.source.data = { data: null, width: size, height: size }; }; return t; };
   return { A: T(A, true), B: T(B) };
 }
+/* Pictures. Phones get the .bin copies (ASTC, made by tools/pack_astc.py): same size and detail, but they stay compressed on the graphics chip, so the page fits in a phone's memory.
+   Once a picture is on the graphics chip, the copy in normal memory is dropped. */
+const TEX = {
+  astc() { return this.ok ??= (matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 1) && !!GFX.r.getContext().getExtension('WEBGL_compressed_texture_astc'); },
+  async load(f) {
+    if (this.astc()) try { return await this.bin(f.replace(/\.\w+$/, '.bin')); } catch (e) { console.warn(f, e); }
+    const t = await new THREE.TextureLoader().loadAsync(f); t.onUpdate = () => { t.onUpdate = null; t.source.data = null; }; return t;
+  },
+  async bin(f) {
+    const r = await fetch(f); if (!r.ok) throw new Error(f + ' ' + r.status); const b = await r.arrayBuffer(), h = new DataView(b); if (h.getUint32(0) !== 0x41535443) throw new Error(f + ' is not ASTC');
+    let [w, y, k, n] = [4, 6, 8, 10].map(i => h.getUint16(i, true)), at = 12; const mips = [], W = w, H = y;
+    for (let i = 0; i < n; i++) { const l = Math.ceil(w / k) * Math.ceil(y / k) * 16; mips.push({ data: new Uint8Array(b, at, l), width: w, height: y }); at += l; w = Math.max(1, w >> 1); y = Math.max(1, y >> 1); }
+    const t = new THREE.CompressedTexture(mips, W, H, k === 4 ? THREE.RGBA_ASTC_4x4_Format : THREE.RGBA_ASTC_5x5_Format); t.magFilter = THREE.LinearFilter; t.minFilter = n > 1 ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter; t.needsUpdate = true; t.onUpdate = () => { t.onUpdate = null; t.mipmaps = []; }; return t;
+  },
+};
 /* Photographed ground and rock (Poly Haven, CC0): a = colour, b = normal x, normal y, roughness */
 const SCAN = {}, SCANS = { sandstone: 1, rock: 1, dirt: 1, gravel: 1, redsand: 1, wall: 1, cliff: 1 };
 async function loadScans(aniso) {
-  const L = new THREE.TextureLoader(), get = async (f, srgb) => { const t = await L.loadAsync('models/' + f + '.jpg'); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = aniso; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; };
+  const get = async (f, srgb) => { const t = await TEX.load('models/' + f + '.jpg'); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = aniso; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; };
   await Promise.all([...Object.keys(SCANS).map(async k => { const [a, b] = await Promise.all([get(k + '-a', true), get(k + '-b')]); SCAN[k] = { a, b }; }), ...['day', 'storm'].map(async k => { const t = await get('sky-' + k, true); t.wrapT = THREE.ClampToEdgeWrapping; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; SCAN[k] = t; })]);
 }
 const ramp = (a, b, t) => { t = clamp(t, 0, 1); return [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)]; };

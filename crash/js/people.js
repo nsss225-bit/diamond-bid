@@ -21,12 +21,12 @@ const PFR = 24, PSTR = PFR + 1; /* frames per loop, plus the first one again */
 const PPL = {
   mats: [], deps: [], geo: [],
   async load() {
-    const D = (s, T) => new T(Uint8Array.from(atob(s), c => c.charCodeAt(0)).buffer), H = CLIPS.length * PSTR, W = BONES.length * 3, tl = new THREE.TextureLoader(), any = Math.min(8, GFX.r.capabilities.getMaxAnisotropy());
+    const D = (s, T) => new T(Uint8Array.from(atob(s), c => c.charCodeAt(0)).buffer), H = CLIPS.length * PSTR, W = BONES.length * 3, any = Math.min(8, GFX.r.capabilities.getMaxAnisotropy());
     await Promise.all(PEOPLE.map(async (P, i) => {
       this.geo[i] = P.l.map(L => { const g = new THREE.BufferGeometry(), p = D(L.p, Int16Array), q = new Float32Array(p.length); for (let k = 0; k < p.length; k++) q[k] = p[k] / 32767 * 2.2; g.setAttribute('position', new THREE.BufferAttribute(q, 3)); g.setAttribute('normal', new THREE.BufferAttribute(D(L.n, Int8Array), 3, true)); g.setAttribute('uv', new THREE.BufferAttribute(D(L.u, Uint16Array), 2, true)); g.setAttribute('bI', new THREE.BufferAttribute(D(L.b, Uint8Array), 4)); g.setAttribute('bW', new THREE.BufferAttribute(D(L.w, Uint8Array), 4, true)); g.setIndex(new THREE.BufferAttribute(D(L.i, Uint16Array), 1)); return g; });
       const baked = this.bake(P.j); this.phone(this.geo[i][0]);
       const t = new THREE.DataTexture(baked, W, H, THREE.RGBAFormat, THREE.HalfFloatType); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true;
-      const map = await tl.loadAsync(`models/p${i}.webp`); map.flipY = false; map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = any;
+      const map = await TEX.load(`models/p${i}.webp`); map.flipY = false; map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = any;
       const m = new THREE.MeshStandardMaterial({ map, roughness: .86, side: THREE.DoubleSide }), d = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }); for (const q of [m, d]) { q.onBeforeCompile = s => this.skin(s, t, P.t, q === m); q.customProgramCacheKey = () => 'people' + (q === m); } MATS.push(m); this.mats[i] = m; this.deps[i] = d;
     }));
   },

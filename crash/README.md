@@ -64,3 +64,7 @@ The menu offers Dry and Storm (`SET.sky`). `GFX.weather()` switches the lights, 
 ## People
 
 `tools/make_people.py` builds `js/people-model.js` and `models/p0..5.webp` from the data folder of MakeHuman 1.1.1 (Ubuntu package `makehuman-data`). That package's files are marked AGPL 3, so check the licence before giving the game to others.
+
+## Phones
+
+Touch devices load `models/*.bin` instead of the `.jpg` and `.webp` pictures (`TEX` in `js/materials.js`). They are the same size in pixels, but stay compressed on the graphics chip: about 65 MB instead of 390 MB. Run `tools/pack_astc.py <name>` after changing a picture. If a phone closes the page by itself, the menu says where it happened on the next visit (`GFX.mark`).

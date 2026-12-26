@@ -162,7 +162,13 @@ const RACE = {
     for (const c of G.cars) if (c.alive && c.lit > t && Math.random() < dt * 40) G.fx.emit(c.x + rand(-.8, .8), c.y + 1, c.z + rand(-1.2, 1.2), c.vx * .5, 2.6, c.vz * .5, 9, 3, .55, .8, .5, 1.3, .45, 1);
     for (const [x, y, z] of this.smokes) if (seen(x, z, 120) && Math.random() < dt * 9) G.fx.emit(x + rand(-.5, .5), y, z + rand(-.5, .5), rand(.2, .9), rand(1.6, 2.6), rand(-.3, .3), .05, .045, .04, .55, .7, 3.4, rand(2, 3.2), 0, -.3, .4);
   },
-  build(scene) { if (this.g) return; this.g = new THREE.Group(); this.g.visible = false; this.shape(); this.ground(); this.rocks(); this.props(); scene.add(this.g); GFX.weather(); },
+  build(scene) { if (this.g) return; this.g = new THREE.Group(); this.g.visible = false; this.shape(); this.ground(); this.rocks(); this.props(); scene.add(this.g); GFX.weather();
+    /* the track never changes, so once the graphics chip has a piece the copy in normal memory can go */
+    const back = [], own = new Set(), dig = v => { if (!v || typeof v !== 'object') return; if (v.isBufferGeometry) { for (const a of [...Object.values(v.attributes), v.index]) own.add(a); } else if (Array.isArray(v) || v.constructor === Object) Object.values(v).forEach(dig); }; dig(GEO); /* the cars' own shapes are still needed: broken parts are rebuilt from them */ this.g.traverse(o => { back.push([o, o.visible, o.frustumCulled]); if (o.isLOD) o.autoUpdate = false; o.visible = true; o.frustumCulled = false; const g = o.geometry; if (!g || !o.isMesh) return; back.push([g, g.drawRange.count]); g.drawRange.count = 0; if (o.isInstancedMesh) return; if (!g.boundingSphere) g.computeBoundingSphere(); for (const a of [...Object.values(g.attributes), g.index]) if (a && !own.has(a) && !a.isInterleavedBufferAttribute && a.usage === THREE.StaticDrawUsage) a.onUpload(() => { a.array = null; }); });
+    /* hand everything over now, drawing nothing: no hitches later when a new piece comes into view */
+    const r = GFX.r, t = new THREE.WebGLRenderTarget(4, 4); r.shadowMap.autoUpdate = false; r.setRenderTarget(t); r.render(scene, GFX.cam); r.setRenderTarget(null); r.shadowMap.autoUpdate = true; t.dispose();
+    for (const [o, a, b] of back.reverse()) if (o.isObject3D) { o.visible = a; o.frustumCulled = b; if (o.isLOD) o.autoUpdate = true; } else o.drawRange.count = a;
+  },
   /* swap between the ring and the open desert */
   show(on) { this.on = on; if (this.g) this.g.visible = on; for (const m of ARENA.out) m.visible = !on; ARENA.crowd.visible = !on; ARENA.front.visible = on; },
   /* ---- the race itself ---- */
