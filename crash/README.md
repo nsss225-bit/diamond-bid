@@ -23,4 +23,6 @@ Run it: serve this folder (`npx serve crash`) and open it. No build step. three.
 | `js/fx.js`, `js/main.js` | Particles and sound; start-up and automatic quality |
 | `js/util.js`, `js/materials.js`, `js/post.js` | Copied from `shooter/` so this folder stands alone; the sand in `materials.js` is changed |
 
-Everything on screen and every sound is made in code; there are no image, model or audio files.
+`js/ripper-model.js` and `models/ripper-steel.jpg` are generated: run `python3 tools/convert_ripper.py <file.glb>` to rebuild them.
+
+Ripper is "Wasteland Interceptor - Rustfang", made with [WillItBlender](https://willitblender.dev/assets/20c67f79-9122-4380-a7ce-c78a9547ec5a), CC0 1.0. Everything else on screen and every sound is made in code.
