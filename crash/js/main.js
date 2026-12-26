@@ -2,15 +2,22 @@
 /* Start-up, automatic picture quality and the frame loop. */
 SUN.set(-.58, .60, .52).normalize();
 const GFX = {
-  scale: 1, acc: 0, n: 0, low: 0,
+  scale: 1, n: 0, low: 0, ok: 0,
   init() {
     const r = this.r = new THREE.WebGLRenderer({ canvas: $('#c'), antialias: false, powerPreference: 'high-performance' }); r.toneMapping = THREE.NoToneMapping; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap; r.info.autoReset = false;
     this.scene = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(60, 1, .3, 2600); const L = this.sun = new THREE.DirectionalLight(0xffc890, 6.4); L.castShadow = true; const s = L.shadow; s.camera.near = 1; s.camera.far = 260; s.bias = -.0006; s.normalBias = .06; s.radius = 2.2; this.scene.add(L, L.target, new THREE.HemisphereLight(0xb4c6e0, 0xc48858, 1.9)); addEventListener('resize', () => this.size());
   },
   env() { const p = new THREE.PMREMGenerator(this.r), s = new THREE.Scene(); s.add(buildSky(), new THREE.Mesh(new THREE.CircleGeometry(40, 24).rotateX(-Math.PI / 2).translate(0, -3, 0), new THREE.MeshBasicMaterial({ color: new THREE.Color(.42, .24, .13) }))); this.scene.environment = p.fromScene(s, 0, .1, 100).texture; for (const m of MATS) m.envMapIntensity = .75; this.scene.add(buildSky()); },
-  quality() { const q = this.q = SET.q === 'auto' ? (INPUT.touch ? 1 : 2) : { low: 0, mid: 1, high: 2 }[SET.q]; this.max = [1, 1.5, 2][q]; const z = [1024, 2048, 2048][q]; this.sun.shadow.mapSize.set(z, z); this.size(); },
-  size() { const w = innerWidth, h = innerHeight, pr = Math.min(devicePixelRatio || 1, this.max || 1) * this.scale; this.r.setPixelRatio(pr); this.r.setSize(w, h, false); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); this.post?.size(w * pr, h * pr, this.q); if (G.fx) G.fx.m.uniforms.h.value = h * pr / 2; },
-  adapt(ms) { this.acc += ms; this.n++; if (this.acc < 1500) return; const a = this.acc / this.n; this.acc = this.n = 0; if (a > 24 && this.scale > .5) { this.scale = Math.max(.5, this.scale * .85); this.size(); } else if (a > 27 && this.q > 0 && ++this.low > 2) { this.q--; this.low = 0; this.size(); } else if (a < 15 && this.scale < 1) { this.scale = Math.min(1, this.scale * 1.07); this.size(); } },
+  quality() { const q = this.q = this.top = SET.q === 'auto' ? (INPUT.touch ? 1 : 2) : { low: 0, mid: 1, high: 2 }[SET.q]; this.max = [1, 1.5, 2][q]; const z = [1024, 2048, 2048][q]; this.sun.shadow.mapSize.set(z, z); this.size(); },
+  /* the canvas always has the screen's own size; only the 3D picture inside it is scaled */
+  size() { const w = innerWidth, h = innerHeight, d = devicePixelRatio || 1, pr = Math.min(d, this.max || 1) * this.scale; this.r.setPixelRatio(Math.min(d, 2)); this.r.setSize(w, h, false); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); this.post?.size(w * pr, h * pr, this.q); if (G.fx) G.fx.m.uniforms.h.value = h * pr / 2; if (ARENA.crowd) ARENA.crowd.count = Math.min(ARENA.crowd.instanceMatrix.count, [900, 1600, 2600][this.q]); },
+  /* Uses the middle frame time, so one stutter changes nothing. Slow: smaller picture, then fewer effects, never below 70%.
+     Keeping up with the screen for a while: back up again, waiting longer each time that proves too much. */
+  adapt(ms) {
+    this.T ||= []; if (ms > 150) return; this.T.push(ms); if (this.T.length < 60) return; const a = this.T.sort((x, y) => x - y)[30]; this.T = []; if (++this.n < 4) return;
+    if (a > 23) { this.ok = 0; if (++this.low < 2) return; this.low = 0; if (this.rose) { this.wait = Math.min(60, (this.wait || 5) * 2); this.rose = false; } if (this.scale > .82) this.scale -= .1; else if (this.q > 0) this.q--; else if (this.scale > .7) this.scale = .7; else return; this.size(); }
+    else { this.low = 0; if (a > 18) { this.ok = 0; return; } if (++this.ok < (this.wait || 5)) return; this.ok = 0; if (this.scale < 1) this.scale = Math.min(1, this.scale + .1); else if (this.q < this.top) this.q++; else { this.rose = false; return; } this.rose = true; this.size(); }
+  },
   draw() {
     const r = this.r, C = this.cam, S = this.sun; r.info.reset(); C.updateMatrixWorld(); C.matrixWorldInverse.copy(C.matrixWorld).invert(); U.sunV.value.copy(SUN).transformDirection(C.matrixWorldInverse);
     /* shadows follow the view, snapped to whole texels so edges don't crawl */

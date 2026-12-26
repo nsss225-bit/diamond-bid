@@ -20,7 +20,8 @@ Run it: serve this folder (`npx serve crash`) and open it. No build step. three.
 | `js/physics.js` | Rigid bodies (cannon-es): suspension, tyres, rollovers and self-righting, loose parts, barrels, and the tyre marks |
 | `lib/cannon-es.js` | cannon-es 0.20.0 (MIT), wrapped as a plain script |
 | `js/game.js` | Match rules, driving, collisions, weapons, crates, closing fire, cameras, bot drivers (`BOT`, `LEVEL`) |
-| `js/arena.js` | Ground height, ramps, wall, spikes, tower, stands, crowd, fire ring |
+| `js/arena.js` | Ground height, ramps, amphitheatre, gate, spikes, tower, crowd, fire ring |
+| `js/amphi-model.js` | The amphitheatre, generated: `python3 -I tools/convert_arena.py <file.glb>` |
 | `js/ui.js` | Words in both languages, menus, plates, controls |
 | `js/fx.js`, `js/main.js` | Particles and sound; start-up and automatic quality |
 | `js/util.js`, `js/materials.js`, `js/post.js` | Copied from `shooter/` so this folder stands alone; the sand in `materials.js` is changed |
@@ -28,3 +29,5 @@ Run it: serve this folder (`npx serve crash`) and open it. No build step. three.
 `js/ripper-model.js` and `models/ripper-steel.jpg` are generated: run `python3 tools/convert_ripper.py <file.glb>` to rebuild them.
 
 Ripper is "Wasteland Interceptor - Rustfang", made with [WillItBlender](https://willitblender.dev/assets/20c67f79-9122-4380-a7ce-c78a9547ec5a), CC0 1.0. Quill's body (`js/quill-model.js`, `models/quill-*.jpg`) comes from a supplied `post-apocalyptic-armored-car.glb`, cut up by `tools/split_quill.py`; the file carries no licence, so confirm its terms before selling the game. Everything else on screen and every sound is made in code.
+
+The arena is "Roman amphitheatre, small (generic)" by Innerscene Corp (innerscene.com), CC0 1.0, reshaped to fit the ring.

@@ -35,14 +35,21 @@ class Post {
         float ed=smoothstep(.25,.85,length(e*vec2(1.15,1.1))*1.35); c=mix(c,vec3(.55,.02,.01),ed*hurt*.8); c=mix(c,c*vec3(.55,.8,1.35)+vec3(.0,.03,.08),zone*.7);
         c=mix(c*12.92,1.055*pow(max(c,vec3(.0031308)),vec3(.41666))-.055,step(.0031308,c));
         c+=(fract(sin(dot(gl_FragCoord.xy,vec2(12.98,78.2))+time)*43758.5)-.5)*.018; gl_FragColor=vec4(c,1.);}`);
+    /* edge smoothing (FXAA) and enlarging to the full screen size, with a little sharpening */
+    this.aa = M({ t: v(null), px: px() }, `uniform sampler2D t;uniform vec2 px;float lu(vec3 c){return dot(c,vec3(.299,.587,.114));}
+      void main(){ vec3 m=texture2D(t,vUv).rgb,a=texture2D(t,vUv+px*vec2(-.5,-.5)).rgb,b=texture2D(t,vUv+px*vec2(.5,-.5)).rgb,c=texture2D(t,vUv+px*vec2(-.5,.5)).rgb,d=texture2D(t,vUv+px*vec2(.5,.5)).rgb;
+        float A=lu(a),B=lu(b),C=lu(c),D=lu(d),L=lu(m),lo=min(L,min(min(A,B),min(C,D))),hi=max(L,max(max(A,B),max(C,D)));
+        vec2 g=vec2(-((A+B)-(C+D)),(A+C)-(B+D)); float k=1./(min(abs(g.x),abs(g.y))+max((A+B+C+D)*.03125,.0078)); g=clamp(g*k,-8.,8.)*px;
+        vec3 e=.5*(texture2D(t,vUv+g*-.1667).rgb+texture2D(t,vUv+g*.1667).rgb), f=e*.5+.25*(texture2D(t,vUv-g*.5).rgb+texture2D(t,vUv+g*.5).rgb); float F=lu(f); vec3 s=(F<lo||F>hi)?e:f;
+        vec3 o=hi-lo<max(.04,hi*.10)?m+clamp((m-(a+b+c+d)*.25)*.9,-.05,.05):s; gl_FragColor=vec4(o,1.); }`);
     this.q = 2;
   }
   size(w, h, q) {
     w = Math.max(16, w | 0); h = Math.max(16, h | 0); if (w === this.w && h === this.h && q === this.q) return; this.w = w; this.h = h; this.q = q;
-    for (const k of ['rt', 'aoRT', 'rayRT']) this[k]?.dispose(); this.b?.flat().forEach(x => x.dispose());
+    for (const k of ['rt', 'aoRT', 'rayRT', 'ldr']) this[k]?.dispose(); this.b?.flat().forEach(x => x.dispose());
     const T = (a, b, o = {}) => new THREE.WebGLRenderTarget(Math.max(4, a >> 0), Math.max(4, b >> 0), { type: THREE.HalfFloatType, depthBuffer: false, ...o });
     this.rt = T(w, h, { depthBuffer: true, samples: q > 1 ? 4 : 0 }); this.rt.depthTexture = new THREE.DepthTexture(w, h, THREE.UnsignedIntType);
-    this.aoRT = T(w / 2, h / 2, { type: THREE.UnsignedByteType }); this.rayRT = T(w / 4, h / 4, { type: THREE.HalfFloatType });
+    this.ldr = T(w, h, { type: THREE.UnsignedByteType }); this.aoRT = T(w / 2, h / 2, { type: THREE.UnsignedByteType }); this.rayRT = T(w / 4, h / 4, { type: THREE.HalfFloatType });
     this.b = [4, 8, 16, 32].map(k => [T(w / k, h / k), T(w / k, h / k)]);
   }
   pass(m, target) { this.quad.material = m; this.r.setRenderTarget(target); this.r.render(this.scene, this.cam); }
@@ -64,6 +71,6 @@ class Post {
     let prev = this.b[3][0];
     for (let i = 2; i >= 0; i--) { up.uniforms.a.value = this.b[i][0].texture; up.uniforms.b.value = prev.texture; up.uniforms.px.value.set(1 / prev.width, 1 / prev.height); this.pass(up, this.b[i][1]); prev = this.b[i][1]; }
     const F = final.uniforms; F.t.value = this.rt.texture; F.tD.value = D; F.tAO.value = this.aoRT.texture; F.tB.value = prev.texture; F.tR.value = this.rayRT.texture; F.px.value.set(1 / this.w, 1 / this.h); F.on.value.set(hi ? 1 : 0, 1, ray > 0 ? 1 : 0);
-    this.pass(final, null);
+    this.pass(final, this.ldr); this.aa.uniforms.t.value = this.ldr.texture; this.aa.uniforms.px.value.set(1 / this.w, 1 / this.h); this.pass(this.aa, null);
   }
 }

@@ -1,21 +1,27 @@
 'use strict';
 /* Particles (started from the shooter's) and synthesised sound: engines, metal, fire, crowd and war drums. */
+/* soft tiling cloud noise: xy slope, z and w height */
+function cloudTex(S = 256) {
+  const r = rng(11), H = new Float32Array(S * S); for (const [f, k] of [[4, .5], [8, .27], [16, .14], [32, .07], [64, .03]]) { const G = Array.from({ length: f * f }, () => r()), e = t => t * t * t * (t * (t * 6 - 15) + 10); for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const u = x / S * f, v = y / S * f, i = u | 0, j = v | 0, a = e(u - i), b = e(v - j), q = (m, n) => G[(n % f) * f + m % f]; H[y * S + x] += k * lerp(lerp(q(i, j), q(i + 1, j), a), lerp(q(i, j + 1), q(i + 1, j + 1), a), b); } }
+  const d = new Uint8Array(S * S * 4), h = (x, y) => clamp((H[((y + S) % S) * S + (x + S) % S] - .5) * 1.7 + .5, 0, 1); for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const o = (y * S + x) * 4; d[o] = clamp(.5 - (h(x + 2, y) - h(x - 2, y)) * 2.2, 0, 1) * 255; d[o + 1] = clamp(.5 - (h(x, y + 2) - h(x, y - 2)) * 2.2, 0, 1) * 255; d[o + 2] = d[o + 3] = h(x, y) * 255; }
+  const t = new THREE.DataTexture(d, S, S); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true; return t;
+}
 class Particles {
   constructor(n = 700) {
-    this.n = n; this.i = 0; this.L = []; const g = this.g = new THREE.BufferGeometry(); this.p = new Float32Array(n * 3); this.c = new Float32Array(n * 4); this.s = new Float32Array(n * 2);
-    g.setAttribute('position', new THREE.BufferAttribute(this.p, 3)); g.setAttribute('col', new THREE.BufferAttribute(this.c, 4)); g.setAttribute('sz', new THREE.BufferAttribute(this.s, 2)); for (let i = 0; i < n; i++) this.L.push({ t: 1, l: 0 });
-    g.setAttribute('ag', new THREE.BufferAttribute(this.ag = new Float32Array(n * 2), 2)); this.live = [];
+    this.n = n; this.i = 0; this.L = []; const g = this.g = new THREE.InstancedBufferGeometry(), A = (a, k) => new THREE.InstancedBufferAttribute(a, k); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); g.instanceCount = 0; this.p = new Float32Array(n * 3); this.c = new Float32Array(n * 4); this.s = new Float32Array(n * 2);
+    g.setAttribute('pos', A(this.p, 3)); g.setAttribute('col', A(this.c, 4)); g.setAttribute('sz', A(this.s, 2)); for (let i = 0; i < n; i++) this.L.push({ t: 1, l: 0 });
+    g.setAttribute('ag', A(this.ag = new Float32Array(n * 2), 2)); this.live = [];
     /* each puff is a ball of noise that turns, tears apart with age and is lit by the sun; fire cools from white to red */
-    this.m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor, uniforms: { h: { value: 700 }, t: { value: SURF.rock.B }, sv: U.sunV },
-      vertexShader: 'attribute vec4 col;attribute vec2 sz,ag;varying vec4 c;varying vec2 g;varying float a;uniform float h;void main(){c=col;a=sz.y;g=ag;vec4 v=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*v;gl_PointSize=min(sz.x*projectionMatrix[1][1]*h/max(-v.z,.2),min(h*1.1,600.));c.a*=smoothstep(.8,4.5,-v.z);}',
-      fragmentShader: `varying vec4 c;varying vec2 g;varying float a;uniform sampler2D t;uniform vec3 sv;
-        void main(){ vec2 p=gl_PointCoord*2.-1.; float d=dot(p,p); if(d>1.)discard; float an=g.y*6.283+g.x*(g.y-.5)*2.2, s=sin(an),k=cos(an); vec2 q=mat2(k,-s,s,k)*p;
-          vec2 u=q*.10+g.y*vec2(3.7,7.1); vec3 n1=texture2D(t,u+g.x*.02).xyw, n2=texture2D(t,q*.23-g.y*5.3-g.x*.05).xyw; float n=n1.z*.6+n2.z*.4;
-          float body=1.-smoothstep(.25,1.,d+(.62-n)*1.5); body*=smoothstep(g.x*.75-.35,g.x*.75+.25,n+(1.-d)*.45); float al=body*c.a*smoothstep(1.,.5,d); if(al<.004)discard;
+    this.m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor, uniforms: { h: { value: 700 }, t: { value: cloudTex() }, sv: U.sunV },
+      vertexShader: 'attribute vec4 col;attribute vec3 pos;attribute vec2 sz,ag;varying vec2 P;varying vec4 c;varying vec2 g;varying float a;uniform float h;void main(){c=col;a=sz.y;g=ag;P=position.xy;vec4 v=modelViewMatrix*vec4(pos,1.);float S=max(sz.x*.5,-v.z*.6/(h*projectionMatrix[1][1]));float n=clamp(S*.9/max(-v.z,.2),0.,.6);v.xyz*=1.-n;S*=1.-n;/* drawn a little nearer, so the ground does not slice it */gl_Position=projectionMatrix*(v+vec4(P*S,0.,0.));c.a*=smoothstep(.8,4.,-v.z);}',
+      fragmentShader: `varying vec2 P;varying vec4 c;varying vec2 g;varying float a;uniform sampler2D t;uniform vec3 sv;
+        void main(){ vec2 p=vec2(P.x,-P.y); float d=dot(p,p); if(d>1.)discard; float an=g.y*6.283+g.x*(g.y-.5)*2.2, s=sin(an),k=cos(an); vec2 q=mat2(k,-s,s,k)*p;
+          vec2 u=q*.13+g.y*vec2(3.7,7.1); vec3 n1=texture2D(t,u+g.x*.02).xyw, n2=texture2D(t,q*.34-g.y*5.3-g.x*.05).xyw; float n=n1.z*.6+n2.z*.4;
+          float body=1.-smoothstep(.25,1.,d+(.62-n)*1.5); body*=smoothstep(g.x*.75-.35,g.x*.75+.25,n+(1.-d)*.45); float al=body*c.a*(1.-smoothstep(.45,1.,d)); if(al<.004)discard;
           vec2 b=(n1.xy*1.3+n2.xy*.9-1.1)*2.2; float cav=smoothstep(.2,.75,n); vec3 N=normalize(vec3(p.x+b.x,-p.y+b.y,sqrt(max(0.,1.-d))+.35)); float li=dot(N,sv)*.5+.5;
           vec3 smoke=c.rgb*mix(vec3(.38,.36,.42),vec3(1.45,1.3,1.1),li*li)*mix(.6,1.15,cav); vec3 fire=c.rgb*mix(vec3(1.),vec3(.55,.22,.10),smoothstep(.15,.9,g.x+(.6-n)*.8));
           gl_FragColor=vec4(mix(smoke,fire,a)*al,al*(1.-a)); }` });
-    this.mesh = new THREE.Points(g, this.m); this.mesh.frustumCulled = false;
+    this.mesh = new THREE.Mesh(g, this.m); this.mesh.frustumCulled = false;
   }
   /* add: 1 = pure light (fire), 0 = dust */
   emit(x, y, z, vx, vy, vz, r, g, b, a, s0, s1, life, add = 0, grav = 0, drag = 2) { const q = this.L[this.i]; Object.assign(q, { x, y, z, vx, vy, vz, r, g, b, a, s0, s1, t: 0, l: life, add, grav, drag, r_: Math.random() }); this.i = (this.i + 1) % this.n; }
@@ -24,7 +30,7 @@ class Particles {
     for (const q of this.L) { if (q.t >= q.l) continue; q.t += dt; if (q.t >= q.l) continue; const f = Math.exp(-q.drag * dt); q.vx *= f; q.vy = q.vy * f - q.grav * dt; q.vz *= f; q.x += q.vx * dt; q.y += q.vy * dt; q.z += q.vz * dt; q.d = e ? e[2] * q.x + e[6] * q.y + e[10] * q.z : 0; L.push(q); }
     /* far ones first, so near smoke covers far smoke */
     L.sort((a, b) => a.d - b.d); L.forEach((q, i) => { const k = q.t / q.l; this.p[i * 3] = q.x; this.p[i * 3 + 1] = q.y; this.p[i * 3 + 2] = q.z; this.c[i * 4] = q.r; this.c[i * 4 + 1] = q.g; this.c[i * 4 + 2] = q.b; this.c[i * 4 + 3] = q.a * Math.pow(1 - k, .8) * Math.min(1, k * 9 + .25); this.s[i * 2] = lerp(q.s0, q.s1, Math.sqrt(k)) * (q.s1 > .3 ? 1.25 : 1); this.s[i * 2 + 1] = q.add; this.ag[i * 2] = k; this.ag[i * 2 + 1] = q.r_; });
-    this.g.setDrawRange(0, L.length); for (const a of ['position', 'col', 'sz', 'ag']) this.g.attributes[a].needsUpdate = true;
+    this.g.instanceCount = L.length; for (const a of ['pos', 'col', 'sz', 'ag']) this.g.attributes[a].needsUpdate = true;
   }
   dust(x, y, z, n = 3, s = 1, v = 1) { for (let i = 0; i < n; i++) this.emit(x + rand(-.2, .2), y + .1, z + rand(-.2, .2), rand(-1, 1) * v, rand(.3, 1.4) * v, rand(-1, 1) * v, .95, .58, .32, .42, .25 * s, 1.5 * s, rand(.6, 1.4), 0, .2); }
   hit(p, n, blood) { for (let i = 0; i < (blood ? 7 : 6); i++) blood ? this.emit(p.x, p.y, p.z, rand(-1.4, 1.4), rand(0, 1.8), rand(-1.4, 1.4), .42, .02, .01, .85, .07, .32, rand(.2, .45), 0, 5) : this.emit(p.x, p.y, p.z, n.x * rand(1, 3) + rand(-.8, .8), n.y * rand(1, 3) + rand(0, 1), n.z * rand(1, 3) + rand(-.8, .8), .85, .52, .30, .7, .08, .6, rand(.3, .8), 0, 1.5, 4); }

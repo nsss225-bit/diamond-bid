@@ -123,6 +123,17 @@ const BODY = {
     vec2 bu=vec2(w_.x>w_.z?p_.z:p_.x,p_.y); float msk=smoothstep(.51,.44,texture2D(rB,bu*.055+.17).w+(texture2D(tB,bu*.6).w-.6)*.35)*(1.-w_.y)*step(.5,1.-w_.y);
     vec2 bq=bu/vec2(.44,.17); bq.x+=floor(bq.y)*.5; vec2 bi=floor(bq),bf=fract(bq); float jn=smoothstep(0.,.06,min(bf.x,1.-bf.x)*2.2)*smoothstep(0.,.14,min(bf.y,1.-bf.y)); float br=fract(sin(dot(bi,vec2(12.9,78.2)))*437.5);
     vec3 bc=diffuseColor.rgb*a*mix(vec3(.50,.42,.36),vec3(.86,.74,.64),br)*mix(.45,1.,jn); float edge=msk*(1.-msk)*4.; diffuseColor.rgb=mix(pc,bc,msk)*(1.-edge*.28); vec2 bd=vec2(smoothstep(.88,1.,bf.x)-smoothstep(.12,0.,bf.x),smoothstep(.8,1.,bf.y)-smoothstep(.2,0.,bf.y))*.55*msk; gD+=w_.x>w_.z?vec3(0.,bd.y,bd.x):vec3(bd.x,bd.y,0.);`,
+  /* cut stone blocks laid round the ring: joints, chips, soot, rain streaks and blown sand */
+  stone: () => `
+    float R_=length(p_.xz), an=atan(p_.z,p_.x); vec3 T_=vec3(-p_.z,0.,p_.x)/R_; float flat_=w_.y, rl=abs(dot(N_,T_)); vec2 bu=flat_>.5?vec2(an*R_,R_):vec2(mix(an*56.,R_,step(.7,rl)),p_.y);
+    vec4 rn=triN(tB,p_*.23,w_), r2=triN(tB,p_*1.1,w_); vec3 a=tri(tA,p_*.23,w_).rgb*mix(.72,1.18,tri(tA,p_*1.1,w_).r); float big=tri(rA,p_*.05,w_).r, md=tri(rA,p_*.31+.3,w_).r;
+    vec2 bz=diffuseColor.r>diffuseColor.g*1.7?vec2(.62,.19):vec2(1.75,.64); vec2 bq=bu/bz; float row=floor(bq.y); bq.x+=row*.5+fract(sin(row*12.9)*43.7)*.3; vec2 bi=floor(bq), bf=fract(bq); float br=fract(sin(dot(bi,vec2(12.9,78.2)))*437.5);
+    float fw=max(fwidth(bu.x),fwidth(bu.y)), fade=smoothstep(.45,.05,fw); vec2 e=min(bf,1.-bf)*bz+(md-.6)*.045; float jn=smoothstep(.005,.045+fw,e.x)*smoothstep(.005,.04+fw,e.y); jn=mix(.8,jn,fade);
+    float chip=smoothstep(.50,.38,rn.w*.6+md*.4+min(e.x,e.y)*.5);
+    vec3 c=diffuseColor.rgb*a*1.25*mix(.72,1.12,br)*mix(.62,1.12,big); c*=mix(.34,1.,jn); c=mix(c,c*vec3(.62,.52,.46),chip*.8);
+    float side=1.-flat_, vs=texture2D(rA,vec2(an*7.,p_.y*.035)).r; c*=mix(1.,smoothstep(.40,.72,vs)*.62+.40,side*.8);
+    c=mix(c,vec3(.30,.19,.12)*a,smoothstep(4.2,1.8,p_.y)*side*.7); c=mix(c,vec3(.52,.34,.21)*a*1.2,smoothstep(.45,.8,flat_*(.55+md*.6))*step(0.,N_.y)*.6);
+    vec2 bd=vec2(smoothstep(.09,0.,(1.-bf.x)*bz.x)-smoothstep(.09,0.,bf.x*bz.x),smoothstep(.07,0.,(1.-bf.y)*bz.y)-smoothstep(.07,0.,bf.y*bz.y))*.7*fade; gD=rn.xyz*1.05+r2.xyz*.7*fade+(flat_>.5?T_*bd.x:T_*bd.x*(1.-step(.7,rl))+vec3(0.,bd.y,0.)); gR=mix(.82,1.,rn.w); diffuseColor.rgb=c*.8;`,
   cloth: () => `
     vec4 rn=triN(tB,p_*7.,w_); vec3 a=mix(vec3(.9),tri(tA,p_*7.,w_).rgb,.6); float blot=tri(rA,p_*1.7,w_).r;
     vec4 fo=triN(rB,p_*vec3(1.5,.8,1.5)+.2,w_); gD=rn.xyz*.45+fo.xyz*.9*(1.-vMetal); gM=vMetal; gR=mix(.92,.42,vMetal); diffuseColor.rgb*=a*mix(.76,1.08,smoothstep(.35,.8,blot));`,
