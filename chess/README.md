@@ -12,6 +12,9 @@ Run it: serve this folder (`npx serve chess`) and open it. No build step.
 | `js/review.js` | Move labels, accuracy (Lichess's published formula), rating estimate; `ANALYSIS` and `DEEP` set how long each position is searched |
 | `js/coach.js` | Arabic names and comments for the review, openings |
 | `js/train.js` | Puzzles from the player's mistakes and when each one returns |
+| `js/duel3d.js`, `models/` | The 3D duel shown when a piece is taken |
+| `blender/build_set.py` | Models the 12 fighters in Blender and exports them to `models/` |
+| `blender/strike.py` | Keyframes one piece striking another inside Blender |
 | `js/premove.js` | Moves queued while the bot thinks (up to 8) |
 | `js/pgn.js` | Reading imported PGN games |
 | `js/board.js`, `js/pieces.js`, `js/avatars.js`, `js/sound.js` | Board, drawings, sounds |
@@ -26,3 +29,13 @@ Tests: `npm test` in this folder (reviews known games with the real engine). `no
 - `lib/chess.js`: [chess.js](https://github.com/jhlywa/chess.js) 1.4.0, BSD-2-Clause.
 - `lib/openings.txt`: opening names from the npm package `chess-opening-info` 1.1.1, ISC.
 - `js/pieces.js`: chess pieces by Colin M.L. Burnett (Cburnett), BSD licence option.
+- `lib/three/`: three.js r169, MIT (`lib/three/LICENSE.txt`).
+
+## 3D fighters
+
+```
+pip install bpy
+python blender/build_set.py --glb out --blend chess_set.blend --sheet sheet.png
+npx @gltf-transform/cli quantize out/white_king.glb models/white_king.glb   # each file; about a quarter smaller
+python blender/strike.py chess_set.blend White_Knight Dark_Pawn --out clash.blend
+```

@@ -1,0 +1,9 @@
+# كش changelog
+
+## 1.1
+- Taking a piece plays a short 3D duel over the board. The 12 fighters are modelled in Blender, and each strikes in its own way: sword, spear, lance charge, magic beam, pillar of light, ground smash. The struck piece turns into toy bricks that scatter over the floor. Touch the board to skip it, or turn it off in settings.
+
+## 1.0 (commit f50504d)
+- 12 bots, clocks, hints, takebacks, up to 8 premoves, player rating and history.
+- Game review with move labels, accuracy, coach comments, deep analysis and PGN import.
+- Puzzles from your own mistakes, playing on from any position, deleting games.

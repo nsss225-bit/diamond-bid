@@ -9,6 +9,7 @@ import { evaluate, ANALYSIS, DEEP, reviewGame, ratingFrom, winOf, VALUE } from "
 import { KINDS, explain, evalText, opening, setOpenings, sanOf, ltr } from "./coach.js";
 import { due, mastered, fromReview, addPuzzles, grade, daysUntil } from "./train.js";
 import { play as ping, sound } from "./sound.js";
+import { battle, stopBattle, preload, duelReady } from "./duel3d.js";
 import { LIMIT, after, toFen, reach } from "./premove.js";
 import { splitPgn, readPgn } from "./pgn.js";
 import { me, save, saveSettings, live, connect, deepStore, removeGame } from "./store.js";
@@ -75,6 +76,7 @@ function hero(scroll) {
 }
 const chip = () => { $("meBtn").textContent = me.rating ? `${me.name || "أنت"} ${me.rating}` : "لاعب جديد"; };
 function home() {
+  stopBattle();
   stopClock(); R = P = null; stopDeep();
   $("home").hidden = false; $("play").hidden = true; $("opn").textContent = "";
   $("resume").hidden = !(G && !G.over);
@@ -111,6 +113,7 @@ seg($("colorSeg"), COLORS, "color", ([t, p]) => (p ? PIECES[p] : "") + t);
 seg($("timeSeg"), TIMES, "tc", ([t]) => t);
 
 // ---------- game ----------
+let duel = Promise.resolve(); // the capture scene now on the board
 let Q = []; // moves queued while the bot thinks: {from, to}
 let G = null, R = null, P = null, view = null, ticker = null, token = 0;
 const board = new Board($("board"), {
@@ -140,6 +143,8 @@ const board = new Board($("board"), {
     if (P) solvePuzzle(lan); else if (R) { if (R.retry) tryMove(lan); } else if (G && !G.over && G.ch.fen() === fen) userMove(lan);
   },
 });
+// Touching the board skips the scene, and the touch still counts.
+board.el.addEventListener("pointerdown", stopBattle, true);
 board.say = t => { $("live").textContent = t; };
 const kingSq = ch => ch.isCheck() ? ch.findPiece({ type: "k", color: ch.turn() })[0] : null;
 
@@ -174,7 +179,7 @@ async function newGame() {
   openGame();
 }
 function openGame() {
-  R = P = null; Q = []; stopDeep(); view = null; token++; $("play").classList.remove("intro"); $("nav").hidden = $("moves").hidden = $("report").hidden = false;
+  stopBattle(); if (me.set.duel) preload(); R = P = null; Q = []; stopDeep(); view = null; token++; $("play").classList.remove("intro"); $("nav").hidden = $("moves").hidden = $("report").hidden = false;
   $("home").hidden = true; $("play").hidden = false; $("side").className = "";
   $("report").innerHTML = ""; $("graphBox").hidden = true;
   board.el.classList.remove("graded"); board.arrows([]);
@@ -254,7 +259,10 @@ function moveSound(m, ch) { ping(ch.isCheck() ? "check" : m.captured ? "capture"
 function commit(lan) {
   const c = G.ch.turn(), m = G.ch.move(lan);
   if (G.clock) { tick(); G.clock[c] += G.tc[1] * 1000; }
-  G.hint = null; board.arrows([]); moveSound(m, G.ch);
+  G.hint = null; board.arrows([]);
+  if (m.captured && me.set.duel && duelReady(m)) {
+    ping("whoosh"); duel = battle(board.el, m, () => ping("clash"));
+  } else moveSound(m, G.ch);
   $("live").textContent = (c === G.color ? "أنت: " : botById(G.bot).name + ": ") + m.san;
   view = null; evalOf(G.ch.fen());
   const ch = G.ch;
@@ -278,6 +286,7 @@ async function botTurn() {
   if (my !== token) return;
   const left = G.clock ? G.clock[G.ch.turn()] : 1e9, want = Math.min(500 + Math.random() * 1100 * (G.ch.history().length > 10 ? 1 : .4), left / 25);
   await new Promise(r => setTimeout(r, Math.max(0, want - (performance.now() - t0))));
+  if (!G || !G.clock) await duel; // with no clock running, let the scene finish
   if (my !== token || !G || G.over || G.ch.fen() !== fen) return;
   if (!mv || mv === "(none)") mv = G.ch.moves({ verbose: true })[0].lan;
   const m = commit(mv); if (G.over) return;
@@ -306,12 +315,12 @@ function finish(result, reason, quiet) {
   drawGame(); ping(result === 1 ? "win" : result === 0 ? "lose" : "draw");
   // Let the last move be seen before the result covers the board.
   const id = G.id;
-  setTimeout(async () => {
+  duel.then(() => setTimeout(async () => {
     if (!G || G.id !== id || R || P || $("play").hidden) return;
     const d = after === null ? null : after - before;
     const v = await ask(`<div class="face" style="background:${b.look.bg}">${avatar(b.look)}</div><h2>${result === 1 ? "فزت على " + b.name + "!" : result === 0 ? b.name + (["noura", "reem", "huda", "dana", "layla"].includes(b.id) ? " فازت" : " فاز") : "تعادل"}</h2><p>${REASON[reason]}</p>${d === null ? `<p>${G.start ? "مباراة من موقف مختار، ما تنحسب في تقييمك." : "ما انحسبت في تقييمك لأنك استخدمت تلميح أو تراجع."}</p>` : `<p class="delta">${after} <bdi dir="ltr" style="font-size:22px;color:${d >= 0 ? "#3f7d22" : "#c2283a"}">${d >= 0 ? "+" : ""}${d}</bdi></p><p>تقييمك الجديد</p>`}${G.saved.moves ? `<button class="cta" data-v="review">راجع المباراة</button>` : ""}<button class="ghost" data-v="again">مباراة جديدة</button><button class="ghost" data-v="">شوف الرقعة</button>`, { close: "" });
     if (v === "review") review(G.saved); if (v === "again") newGame();
-  }, reason === "mate" ? 1100 : 350);
+  }, reason === "mate" ? 1100 : 350));
 }
 
 // ---------- clock ----------
@@ -416,7 +425,7 @@ addEventListener("keydown", e => {
 $("go").onclick = newGame; $("resume").onclick = openGame; $("logo").onclick = home; $("meBtn").onclick = async () => { home(); $("past").scrollIntoView({ behavior: "smooth" }); };
 $("setBtn").onclick = async () => {
   const s = me.set, box = (k, t) => `<label>${t}<input type="checkbox" id="s-${k}" ${s[k] ? "checked" : ""}></label>`;
-  const p = ask(`<h2>الإعدادات</h2><label>اسمك <input type="text" id="s-name" maxlength="16" value="${esc(me.name)}" autocomplete="off"></label>${box("sound", "الأصوات")}${box("dots", "أظهر النقلات الممكنة")}${box("pre", "نقلات مسبقة (premove)")}${box("coords", "أرقام وحروف الرقعة")}${box("bar", "شريط التقييم وقت اللعب")}<p class="credit">المحرك: <a href="https://github.com/nmrugg/stockfish.js">Stockfish.js 18</a> برخصة <a href="https://www.gnu.org/licenses/gpl-3.0.html">GPLv3</a>. رسم القطع: Colin M.L. Burnett.</p><button class="cta" data-v="">تم</button>`, { close: "" });
+  const p = ask(`<h2>الإعدادات</h2><label>اسمك <input type="text" id="s-name" maxlength="16" value="${esc(me.name)}" autocomplete="off"></label>${box("sound", "الأصوات")}${box("duel", "مشهد القتال عند الأخذ")}${box("dots", "أظهر النقلات الممكنة")}${box("pre", "نقلات مسبقة (premove)")}${box("coords", "أرقام وحروف الرقعة")}${box("bar", "شريط التقييم وقت اللعب")}<p class="credit">كش، الإصدار 1.1. المحرك: <a href="https://github.com/nmrugg/stockfish.js">Stockfish.js 18</a> برخصة <a href="https://www.gnu.org/licenses/gpl-3.0.html">GPLv3</a>. رسم القطع: Colin M.L. Burnett.</p><button class="cta" data-v="">تم</button>`, { close: "" });
   dlg.oninput = e => { const k = e.target.id.slice(2); if (k === "name") me.name = e.target.value.trim(); else { s[k] = e.target.checked; sound.on = s.sound; } applySet(); };
   await p; dlg.oninput = null; if (me.at) save(); else saveSettings();
   if ($("play").hidden) home(); else if (P) showPuzzle(); else if (R) { if (R.data) showRow(); } else drawGame();
@@ -427,6 +436,7 @@ function applySet() { board.el.classList.toggle("nodots", !me.set.dots); board.e
 const NOTABLE = ["brilliant", "great", "miss", "mistake", "blunder"];
 const fenAt = i => i ? R.data.rows[i - 1].after : R.start;
 async function review(game, how = null) {
+  stopBattle();
   stopClock(); token++; stopDeep(); P = null;
   // A game analysed deeply before opens straight from what was kept.
   const kept = how ? null : deepStore.get(game.id), deep = how === DEEP;

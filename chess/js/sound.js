@@ -7,6 +7,13 @@ function knock(t, f, v) {
   const l = ctx.createBiquadFilter(), g = ctx.createGain(); l.type = "bandpass"; l.frequency.value = f * 4; l.Q.value = 1.2; g.gain.value = v * 1.6;
   n.buffer = b; n.connect(l).connect(g).connect(ctx.destination); n.start(t); tone(f, t, .09, v, "triangle");
 }
+// A burst of noise whose pitch slides from f to g.
+function noise(t, d, f, g, v) {
+  const n = ctx.createBufferSource(), b = ctx.createBuffer(1, ctx.sampleRate * d, ctx.sampleRate), a = b.getChannelData(0);
+  for (let i = 0; i < a.length; i++) a[i] = (Math.random() * 2 - 1) * Math.sin(Math.PI * Math.sqrt(i / a.length));
+  const l = ctx.createBiquadFilter(), o = ctx.createGain(); l.type = "bandpass"; l.Q.value = .9; l.frequency.setValueAtTime(f, t); l.frequency.exponentialRampToValueAtTime(g, t + d); o.gain.value = v;
+  n.buffer = b; n.connect(l).connect(o).connect(ctx.destination); n.start(t);
+}
 export function play(k) {
   if (!sound.on) return;
   try {
@@ -21,6 +28,8 @@ export function play(k) {
     if (k === "draw") [440, 440].forEach((f, i) => tone(f, t + i * .18, .4, .1));
     if (k === "good") [784, 1175].forEach((f, i) => tone(f, t + i * .08, .3, .11));
     if (k === "bad") tone(180, t, .25, .16, "triangle");
+    if (k === "whoosh") { knock(t, 230, .3); noise(t + .25, .3, 500, 2600, .22); }
+    if (k === "clash") { noise(t, .3, 3200, 700, .5); tone(1320, t, .35, .07, "square"); tone(1980, t, .5, .06); tone(95, t, .3, .4, "triangle"); for (let i = 0; i < 16; i++) knock(t + .22 + i * .045 + Math.random() * .04, 900 + Math.random() * 1500, .22 * (1 - i / 20)); } // the ring of the blow, then bricks on the floor
     if (k === "pre") knock(t, 300, .18);
     if (k === "low") tone(880, t, .1, .1);
   } catch { /* no audio here */ }
