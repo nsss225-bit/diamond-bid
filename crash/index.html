@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Rust Bowl</title>
+<meta name="claude:search" content="3D car-crash arena game, a demolition derby in a desert wasteland. Pick one of four scrap-built war cars, ram the others, tear off their armour and be the last one running. One to four people on one device with keyboard, gamepads or touch, and computer drivers fill the empty seats. English and Arabic. Also: car combat, vehicle battle, لعبة تصادم سيارات.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik+Distressed&family=Rubik:wght@500;700;900&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-s="load">
+<canvas id="c"></canvas>
+<div id="hud">
+  <div id="tags"></div><div id="plates"></div>
+  <button id="pb" data-a="pause" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button>
+  <div id="big" role="status"></div><div id="toast"></div><div id="feed"></div>
+  <div id="me"><b id="spd">0</b><span data-t="kmh"></span><div class="g"><span data-t="nitro"></span><i id="mn"></i></div><div class="g"><span id="mw"></span><i id="mc"></i></div></div>
+  <div id="stick"><i></i></div>
+  <div id="btns"><button data-a="brake"><span data-t="brake"></span></button><button data-a="nit"><span data-t="nitro"></span></button><button data-a="fire"><span id="fw"></span></button></div>
+</div>
+<main id="menu">
+  <header><h1 id="title">Rust Bowl</h1><p data-t="lead"></p></header>
+  <div id="opts">
+    <div class="row"><span data-t="players"></span><div class="seg" id="pn"><button data-v="1">1</button><button data-v="2">2</button><button data-v="3">3</button><button data-v="4">4</button></div></div>
+    <div class="row"><span data-t="wins"></span><div class="seg" id="wn"><button data-v="1">1</button><button data-v="2">2</button><button data-v="3">3</button></div></div>
+    <div class="row"><span data-t="bots"></span><div class="seg" id="lv"><button data-v="easy" data-t="easy"></button><button data-v="mid" data-t="mid"></button><button data-v="hard" data-t="hard"></button></div></div>
+    <div class="row"><button id="lang" class="alt"></button><button class="alt snd"></button></div>
+  </div>
+  <section id="garage"><p id="hint"></p><div id="cards"></div><div id="keys"></div><button id="play" class="go" data-t="play"></button></section>
+</main>
+<section id="pause" class="panel"><h2 data-t="paused"></h2><button id="resume" class="go" data-t="resume"></button><button class="alt snd"></button><button class="alt quit" data-t="quit"></button></section>
+<section id="end" class="panel"><h2 id="et"></h2><table><thead><tr><th data-t="car"></th><th data-t="won"></th><th data-t="wrecks"></th><th data-t="damage"></th></tr></thead><tbody id="eb"></tbody></table><button id="again" class="go" data-t="again"></button><button class="alt quit" data-t="garage"></button></section>
+<div id="load"><h1>Rust Bowl</h1><p id="lt">Loading the 3D engine</p><div id="lb"><i></i></div></div>
+<script src="https://cdn.jsdelivr.net/npm/three@0.159.0/build/three.min.js"></script>
+<script src="js/util.js"></script><script src="js/materials.js"></script><script src="js/post.js"></script><script src="js/fx.js"></script><script src="js/cars.js"></script><script src="js/arena.js"></script><script src="js/game.js"></script><script src="js/ui.js"></script><script src="js/main.js"></script>
+</body>
+</html>

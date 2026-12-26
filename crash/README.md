@@ -1,0 +1,26 @@
+# Rust Bowl
+
+A 3D car-crash arena game: four scrap-built war cars in one ring, last one running wins the round. One to four people on one device; bots drive the empty seats. English and Arabic. It is separate from Diamond Bid.
+
+Run it: serve this folder (`npx serve crash`) and open it. No build step. three.js 0.159.0 loads from jsDelivr.
+
+| | Drive | Nitro | Weapon |
+| --- | --- | --- | --- |
+| One player | WASD or arrows | Shift or Q | Space or E |
+| Player 1 | WASD | Q | E |
+| Player 2 | Arrows | Right Shift | Enter |
+| Player 3 | IJKL | U | O |
+| Player 4 | Numpad 8 4 5 6 | Numpad 7 | Numpad 9 |
+| Gamepad | Stick, RT, LT | A | X or B |
+| Touch (one player) | Slide on the left, gas is automatic | Button | Button |
+
+| File | What it holds |
+| --- | --- |
+| `js/cars.js` | The four cars: numbers (`DEFS`), shapes (`BUILD`), denting and parts that tear off |
+| `js/game.js` | Match rules, driving, collisions, weapons, crates, closing fire, cameras, bot drivers (`BOT`, `LEVEL`) |
+| `js/arena.js` | Ground height, ramps, wall, spikes, tower, stands, crowd, fire ring |
+| `js/ui.js` | Words in both languages, menus, plates, controls |
+| `js/fx.js`, `js/main.js` | Particles and sound; start-up and automatic quality |
+| `js/util.js`, `js/materials.js`, `js/post.js` | Copied from `shooter/` so this folder stands alone; the sand in `materials.js` is changed |
+
+Everything on screen and every sound is made in code; there are no image, model or audio files.
