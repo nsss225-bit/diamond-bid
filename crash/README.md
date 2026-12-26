@@ -23,7 +23,7 @@ Run it: serve this folder (`npx serve crash`) and open it. No build step. three.
 | `js/arena.js` | Ground height, ramps, amphitheatre, gate, spikes, tower, crowd, fire ring |
 | `js/amphi-model.js` | The amphitheatre, generated: `python3 -I tools/convert_arena.py <file.glb>` |
 | `js/ui.js` | Words in both languages, menus, plates, controls |
-| `js/fx.js`, `js/main.js` | Particles and sound; start-up and automatic quality |
+| `js/fx.js`, `js/main.js` | Particles and sound; start-up and picture set-up (always full quality) |
 | `js/util.js`, `js/materials.js`, `js/post.js` | Copied from `shooter/` so this folder stands alone; the sand in `materials.js` is changed |
 
 `js/ripper-model.js` and `models/ripper-steel.jpg` are generated: run `python3 tools/convert_ripper.py <file.glb>` to rebuild them.

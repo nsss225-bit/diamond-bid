@@ -1,7 +1,7 @@
 'use strict';
 /* Match rules, driving, collisions, weapons, pickups and the cameras. */
 const LEVEL = { easy: { aim: .45, react: .5, nitro: .25, dmg: .7 }, mid: { aim: .2, react: .25, nitro: .6, dmg: 1 }, hard: { aim: .06, react: .1, nitro: 1, dmg: 1.12 } };
-const SET = Object.assign({ n: 1, pick: [0, 1, 2, 3], wins: 2, lvl: 'mid', snd: true, lang: 'en', q: 'auto' }, (() => { try { return JSON.parse(localStorage.getItem('rustbowl') || '{}'); } catch (e) { return {}; } })());
+const SET = Object.assign({ n: 1, pick: [0, 1, 2, 3], wins: 2, lvl: 'mid', snd: true, lang: 'en' }, (() => { try { return JSON.parse(localStorage.getItem('rustbowl') || '{}'); } catch (e) { return {}; } })());
 const saveSet = () => { try { localStorage.setItem('rustbowl', JSON.stringify(SET)); } catch (e) { } };
 const RING_T = 40, RING_D = 50;
 const fwd = c => [-Math.sin(c.yaw), -Math.cos(c.yaw)];
