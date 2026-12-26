@@ -8,7 +8,7 @@ import numpy as np, astc_encoder as A
 from PIL import Image
 D = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'models')
 LIN = lambda n: n.endswith(('-b', '-normal', '-orm'))
-FLIP = ('sandstone', 'rock', 'dirt', 'gravel', 'redsand', 'wall', 'cliff', 'sky')  # three.js turns these over, the cars' and people's not
+FLIP = ('sandstone', 'rock', 'dirt', 'gravel', 'redsand', 'wall', 'cliff', 'sky', 'leaf', 'bark', 'litter')  # three.js turns these over, the cars' and people's not
 SW = A.ASTCSwizzle.from_str('RGBA')
 
 def enc(im, b, srgb):

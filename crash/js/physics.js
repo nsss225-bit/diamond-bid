@@ -10,6 +10,7 @@ const HULL = {
   scout: { b: [.98, .5, 1.25, -2.4, 2.2], k: [.75, 1.9, -.8, .9], com: .64 },
   quill: { b: [1.0, .48, 1.05, -2.35, 2.2], k: [.75, 1.7, -.5, 1.4], com: .64 },
 };
+const PACE = .74; /* how fast every car is, in all modes: 1 was the old, too hectic speed */
 const SENS = { low: .72, mid: 1, high: 1.4 };
 const PHY = {
   a: new CV(), b_: new CV(), c_: new CV(), d_: new CV(), e_: new CV(),
@@ -80,16 +81,16 @@ const PHY = {
     for (const h of c.m.wh) { h.down = false; if (!h.on || up.y < .3) { h.off = -.16; continue; } r.set(h.s.home[0], -c.com, h.s.home[2]); q.vmult(r, r); const x = b.position.x + r.x, z = b.position.z + r.z, y = b.position.y + r.y, off = groundH(x, z) - y; h.off = off; if (off < -sag || off > .8) { h.off = -.16; continue; } down++; h.down = true; const vy = v.y + w.z * r.x - w.x * r.z, e = .25, slope = clamp(((groundH(x + v.x * .02, z + v.z * .02) - groundH(x, z)) / .02), -12, 12), f = Math.max(0, m / n * (om * om * (off + sag) + (off > .14 ? 420 * (off - .14) : 0) - 1.05 * om * (vy - slope))); this.kick(b, r, 0, f * dt, 0, .9); }
     const grip = Math.min(1, down / n * 1.35); c.air = down === 0; let sp = v.dot(F), la = v.dot(R);
     if (grip > 0) {
-      const s0 = sp, l0 = la, top = (RACE.on ? lerp(31.5, d.top, .22) * c.r.tow : d.top) * (c.boost ? 1.32 : 1) * (c.ram > 0 ? 1.45 : 1), ac = (RACE.on ? lerp(26, d.acc, .35) : d.acc) * (c.boost ? 1.7 : 1) * (c.ram > 0 ? 2.4 : 1), ctl = c.stun > 0 ? .35 : 1;
-      if (th > 0) sp += ac * th * Math.max(0, 1 - Math.max(0, sp) / top) * dt * 1.5 * ctl + (sp < 0 ? 26 * dt : 0); else if (th < 0) sp += (sp > .5 ? -38 : -16 * Math.max(0, 1 + sp / 13)) * -th * dt * ctl;
-      sp *= Math.exp(-(c.alive ? (th ? .12 : .7) + (RACE.on ? .8 * sstep(9, 13, Math.abs(c.r.l)) : 0) : 1.6) * dt); const slide = th < 0 && sp > 8 && Math.abs(man ? I.st : c.steer) > .4; la *= Math.exp(-(c.stun > 0 ? 1.3 : slide ? 1.9 : c.boost ? 4.2 : 6.5) * dt); c.slide = Math.abs(la); c.lock = th < 0 && sp > 6;
+      const s0 = sp, l0 = la, top = (RACE.on ? lerp(31.5, d.top, .22) * c.r.tow : d.top) * PACE * (c.boost ? 1.25 : 1) * (c.ram > 0 ? 1.45 : 1), ac = (RACE.on ? lerp(26, d.acc, .35) : d.acc) * PACE * (c.boost ? 1.5 : 1) * (c.ram > 0 ? 2.4 : 1), ctl = c.stun > 0 ? .35 : 1;
+      const hb = man && I.hb && sp > 3; if (hb) sp -= Math.min(sp, 5 * dt) * grip; if (th > 0) sp += ac * (hb ? .35 : 1) * th * Math.max(0, 1 - Math.max(0, sp) / top) * dt * 1.5 * ctl + (sp < 0 ? 26 * dt : 0); else if (th < 0) sp += (sp > .5 ? -38 : -16 * Math.max(0, 1 + sp / 13)) * -th * dt * ctl;
+      sp *= Math.exp(-(c.alive ? (th ? .12 : .7) + (RACE.on ? .8 * sstep(9, 13, Math.abs(c.r.l)) : 0) : 1.6) * dt); const la0 = Math.abs(la), slide = hb || th < 0 && sp > 8 && Math.abs(man ? I.st : c.steer) > .4; la *= Math.exp(-(c.stun > 0 ? 1.3 : hb ? .9 : slide ? 1.9 : c.boost ? 4.2 : 6.5) * dt); if (man && sp > 3 && la0 > 2) sp += (la0 - Math.abs(la)) * .55; /* the tyres turn part of a slide back into speed */ c.slide = Math.abs(la); c.lock = (th < 0 || hb) && sp > 6;
       /* tyre force acts below the centre of mass: the nose lifts, dives and leans */
       const js = (sp - s0) * grip * m, jl = (la - l0) * grip * m; r.set(-up.x * .5, -up.y * .5, -up.z * .5); this.kick(b, r, F.x * js, F.y * js, F.z * js, .8); this.kick(b, r, R.x * jl, R.y * jl, R.z * jl, .42);
-      const yw = w.dot(up), tw = c.steer * d.turn * clamp(sp / 9, -1, 1) * (1 - .32 * clamp((Math.abs(sp) - 15) / 25, 0, 1)) * (slide ? 1.5 : 1), k = (damp(yw, c.alive ? tw : 0, c.stun > 0 ? 1.6 : man ? 6.5 : 9, dt) - yw) * grip; w.x += up.x * k; w.y += up.y * k; w.z += up.z * k;
+      const yw = w.dot(up), tw = c.steer * d.turn * clamp(sp / 9, -1, 1) * (1 - .32 * clamp((Math.abs(sp) - 15) / 25, 0, 1)) * (hb ? 1.45 : slide ? 1.5 : 1), k = (damp(yw, c.alive ? tw : 0, c.stun > 0 ? 1.6 : man ? 6.5 : 9, dt) - yw) * grip; w.x += up.x * k; w.y += up.y * k; w.z += up.z * k;
     } else { c.slide = 0; c.lock = false; w.y += (c.steer * 1.2 - w.y) * dt * (c.alive && up.y > .5 ? 1 : 0); }
     /* anti-roll bar: keeps normal driving on its wheels and lets go after a hard hit */
     if (c.alive && up.y > .3 && !c.righting) { const hold = c.loose > 0 ? .12 : 1, k = (c.air ? 26 : 60) * hold * dt, dm = Math.exp(-(c.air ? 3 : 2) * hold * dt), yw = w.dot(up); w.x -= up.x * yw; w.y -= up.y * yw; w.z -= up.z * yw; w.scale(dm, w); w.x += up.x * yw - up.z * k; w.y += up.y * yw; w.z += up.z * yw + up.x * k; } c.loose = Math.max(0, (c.loose || 0) - dt);
-    c.sp = sp; c.rev = damp(c.rev, clamp(Math.abs(sp) / d.top + (c.boost ? .25 : 0) + (th > 0 ? .12 : 0), 0, 1.4), 6, dt);
+    c.sp = sp; c.rev = damp(c.rev, clamp(Math.abs(sp) / (d.top * PACE) + (c.boost ? .25 : 0) + (th > 0 ? .12 : 0), 0, 1.4), 6, dt);
     /* on its side or roof: wait a moment, then roll back onto the wheels */
     if (c.alive && up.y < .55 && Math.hypot(v.x, v.y, v.z) < 9) c.tip += dt; else if (up.y > .8) { c.tip = 0; c.righting = false; } if (c.tip > .8 && !c.righting) { c.righting = true; c.rt = .9; v.y = 7.5; c.flips = (c.flips || 0) + 1; }
     if (c.righting) { c.rt -= dt; let ax = -up.z, az = up.x; const l = Math.hypot(ax, az); if (l < .15) { ax = F.x; az = F.z; } else { ax /= l; az /= l; } const a = Math.acos(clamp(up.y, -1, 1)), k = Math.min(9, a * 7), g = Math.min(1, dt * 14); w.x += (ax * k - w.x) * g; w.z += (az * k - w.z) * g; if (c.rt <= 0) { c.righting = false; c.tip = up.y < .55 ? .4 : 0; } }
@@ -115,8 +116,8 @@ const PHY = {
   /* find the hardest contact of every touching pair, using speeds from just before the solver ran */
   hits() {
     const best = new Map(); for (const q of this.w.contacts) { const { bi, bj, ri, rj, ni } = q; if (!(bi.car || bj.car)) continue; const V = (b, r) => b.mass && b.pv ? [b.pv.x + b.pw.y * r.z - b.pw.z * r.y, b.pv.y + b.pw.z * r.x - b.pw.x * r.z, b.pv.z + b.pw.x * r.y - b.pw.y * r.x] : [0, 0, 0], A = V(bi, ri), B = V(bj, rj), s = (A[0] - B[0]) * ni.x + (A[1] - B[1]) * ni.y + (A[2] - B[2]) * ni.z, k = bi.id * 4096 + bj.id, o = best.get(k); if (s > 0 && (!o || s > o.s)) best.set(k, { s, bi, bj, x: bi.position.x + ri.x, z: bi.position.z + ri.z, n: [ni.x, ni.y, ni.z] }); }
-    for (const { s, bi, bj, x, z, n } of best.values()) {
-      if (bi.car && bj.car) G.clash(bi.car, bj.car, -n[0], -n[1], -n[2], x, z, s); else { const c = bi.car || bj.car, o = bi.car ? bj : bi; if (o.barrel) { c.body.wakeUp(); if (s > 8) G.popBarrel(o.barrel, c.byT > 0 ? c.by : c); } else if (!o.mass && s > 7 && c.hit <= 0 && Math.abs(n[1]) < .6) { c.hit = .3; c.stun = Math.max(c.stun, .25); G.impact(c, x, z, (s - 5) * .62 * (o === this.tower ? 1.5 : .8), c.byT > 0 ? c.by : null, o === this.tower); } }
+    for (const { s: s0, bi, bj, x, z, n } of best.values()) {
+      const s = s0 / PACE; /* crashes hurt as much as they did at the old speed */ if (bi.car && bj.car) G.clash(bi.car, bj.car, -n[0], -n[1], -n[2], x, z, s); else { const c = bi.car || bj.car, o = bi.car ? bj : bi; if (o.barrel) { c.body.wakeUp(); if (s > 8) G.popBarrel(o.barrel, c.byT > 0 ? c.by : c); } else if (!o.mass && s > 7 && c.hit <= 0 && Math.abs(n[1]) < .6) { c.hit = .3; c.stun = Math.max(c.stun, .25); G.impact(c, x, z, (s - 5) * .62 * (o === this.tower ? 1.5 : .8), c.byT > 0 ? c.by : null, o === this.tower); } }
     }
   },
 };

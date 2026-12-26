@@ -13,12 +13,14 @@ function groundH(x, z) {
 const ARENA = { g: new THREE.Group(), torches: [] };
 /* Real photographed skies (Poly Haven, CC0), turned so the sun in the picture is where the light comes from */
 function buildSky() {
-  const m = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 24), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, uniforms: { uSun: { value: SUN }, uT: U.time, uStorm: U.storm, uFlash: U.flash, day: { value: SCAN.day }, bad: { value: SCAN.storm }, az: { value: .6069 - Math.atan2(SUN.z, SUN.x) / 6.283185 } }, vertexShader: 'varying vec3 vD;void main(){vD=position;vec4 p=projectionMatrix*mat4(mat3(viewMatrix))*vec4(position,1.);gl_Position=p.xyww;}', fragmentShader: SKY_GLSL + `varying vec3 vD;uniform float uT,az;uniform sampler2D day,bad;
+  const m = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 24), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, uniforms: { uSun: { value: SUN }, uT: U.time, uStorm: U.storm, uFlash: U.flash, uWood: U.wood, day: { value: SCAN.day }, bad: { value: SCAN.storm }, az: { value: .6069 - Math.atan2(SUN.z, SUN.x) / 6.283185 } }, vertexShader: 'varying vec3 vD;void main(){vD=position;vec4 p=projectionMatrix*mat4(mat3(viewMatrix))*vec4(position,1.);gl_Position=p.xyww;}', fragmentShader: SKY_GLSL + `varying vec3 vD;uniform float uT,az,uWood;uniform sampler2D day,bad;
     void main(){vec3 d=normalize(vD);float s=dot(d,uSun),e=clamp(asin(clamp(d.y,-1.,1.))/1.5708,.002,.998);vec2 u=vec2(atan(d.z,d.x)/6.283185+az,e);
       vec3 c=texture2D(day,u).rgb; c=pow(c,vec3(1.12))*1.42; c+=vec3(1.3,1.1,.8)*pow(max(s,0.),40.)*.35+vec3(3.,2.6,2.)*pow(max(s,0.),700.); 
       vec3 b=texture2D(bad,u+vec2(uT*.0006,0.)).rgb; b=pow(b*2.5,vec3(1.5))*vec3(.80,.84,.88)*(1.+uFlash*1.6);
+      /* over the forest: heavy cloud with the low sun breaking through */
+      c=mix(c,b*mix(vec3(1.25,1.32,1.36),vec3(4.2,3.1,1.9),pow(max(s,0.),4.)*.8)+vec3(2.2,1.6,.95)*pow(max(s,0.),60.)*.5,uWood*.86);
       c=mix(c,b,uStorm); /* the far hills in the picture stay visible through the dust */ c=mix(hazeCol(d),c,mix(smoothstep(-.01,.05,d.y)*.42+.58*smoothstep(.05,.24,d.y),smoothstep(.01,.34,d.y),uStorm));
-      c+=vec3(30.,26.,20.)*smoothstep(.99945,.99975,s)*(1.-uStorm);gl_FragColor=vec4(c,1.);}` }));
+      c+=vec3(30.,26.,20.)*smoothstep(.99945,.99975,s)*(1.-uStorm)*(1.-uWood*.7);gl_FragColor=vec4(c,1.);}` }));
   m.frustumCulled = false; m.renderOrder = -1; return m;
 }
 const mesaGeo = (w, h) => loft([[-10, w * 1.5, w * 1.3], [h * .35, w * 1.12, w], [h * .4, w * .95, w * .86], [h * .8, w * .88, w * .8], [h, w * .8, w * .74]], 11);

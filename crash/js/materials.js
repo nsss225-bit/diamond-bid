@@ -2,7 +2,7 @@
 /* Copied from the shooter; the sand here is dry.
    Procedural surfaces (noise -> colour, normal and roughness maps) and the shaders that use them. */
 const SUN = new V3(-.62, .30, -.72).normalize();
-const U = { time: { value: 0 }, sun: { value: SUN }, sunV: { value: new V3() }, wet: { value: 0 }, storm: { value: 0 }, flash: { value: 0 } };
+const U = { time: { value: 0 }, sun: { value: SUN }, sunV: { value: new V3() }, wet: { value: 0 }, storm: { value: 0 }, flash: { value: 0 }, wood: { value: 0 } };
 
 const SKY_GLSL = `
 uniform vec3 uSun; uniform float uStorm,uFlash;

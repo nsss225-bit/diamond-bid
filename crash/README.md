@@ -1,6 +1,6 @@
 # Rust Bowl
 
-A 3D car-crash game with two modes: Arena (four scrap-built war cars in one ring, last one running wins the round) and Death race (4.4 km of canyons, tunnels, fire grates and swinging spiked balls round the outside of the amphitheatre; wrecked cars come back after a moment). There are five cars, four per match. One to four people on one device; bots drive the empty seats. In a race with several people the screen is split. English and Arabic. It is separate from Diamond Bid.
+A 3D car-crash game with three modes: Arena (four scrap-built war cars in one ring, last one running wins the round) and Death race (4.4 km of canyons, tunnels, fire grates and swinging spiked balls round the outside of the amphitheatre; wrecked cars come back after a moment) and Forest rally (2.9 km of wet trail through a misty forest). There are five cars, four per match. One to four people on one device; bots drive the empty seats. In a race with several people the screen is split. English and Arabic. It is separate from Diamond Bid.
 
 Run it: serve this folder (`npx serve crash`) and open it. No build step. three.js 0.159.0 loads from jsDelivr.
 
@@ -12,12 +12,13 @@ Run it: serve this folder (`npx serve crash`) and open it. No build step. three.
 | Player 3 | IJKL | U | O |
 | Player 4 | Numpad 8 4 5 6 | Numpad 7 | Numpad 9 |
 | Gamepad | Stick, RT, LT | A | X or B |
-| Touch (one player) | Slide on the left, gas is automatic | Button | Button |
+| Touch (one player) | Two arrows on the left, gas is automatic, Brake on the right | Button | Button |
 
 | File | What it holds |
 | --- | --- |
 | `js/cars.js` | The five cars: numbers (`DEFS`), loading, added armour, denting and parts that tear off |
 | `js/race.js` | The death race: track line, cliffs, tunnels, traps, props, laps and places (`RACE`), bot drivers (`RACER`) |
+| `js/forest.js` | The forest stage: trail, trees, ferns, mud (`FOREST`, laid over `RACE` by `RACE.use`) |
 | `js/physics.js` | Rigid bodies (cannon-es): suspension, tyres, rollovers and self-righting, loose parts, barrels, and the tyre marks |
 | `lib/cannon-es.js` | cannon-es 0.20.0 (MIT), wrapped as a plain script |
 | `js/game.js` | Match rules, driving, collisions, weapons, crates, closing fire, cameras, bot drivers (`BOT`, `LEVEL`) |
@@ -38,6 +39,10 @@ Everything else on screen and every sound is made in code.
 
 The arena is "Roman amphitheatre, small (generic)" by Innerscene Corp (innerscene.com), CC0 1.0, reshaped to fit the ring.
 
+## The forest
+
+`RACE.use('forest')` swaps the canyon for `FOREST` and frees the old track first. About 16,000 trees are instanced: full models near, simpler ones further off, pictures of themselves in the distance (`Wood`). The mist is a pass in `js/post.js` (`mist`) that walks through the air and checks the sun's shadow map, which gives the light shafts. The colour grade is in the `final` pass, on when `U.wood` is 1. Bark, leaves and leaf litter are made by `tools/prepare_forest.py` from the npm package `@dgreenheck/ez-tree` 1.1.0 (MIT).
+
 ## Weather
 
 The menu offers Dry and Storm (`SET.sky`). `GFX.weather()` switches the lights, reflections and the shared `U.storm` / `U.wet` values that the sky, ground and picture shaders read. Rain is the `Rain` class in `js/fx.js`. Motion blur, camera shake and lightning flashes are off for people who ask for reduced motion.
@@ -48,7 +53,7 @@ The menu offers Dry and Storm (`SET.sky`). `GFX.weather()` switches the lights, 
 
 ## Steering
 
-`PHY.drive` in `js/physics.js` gives human drivers a wheel that takes time to turn and less lock at speed. `SENS` holds the Calm, Normal and Quick settings from the pause screen. Computer drivers steer without it.
+`PHY.drive` in `js/physics.js` gives human drivers a wheel that takes time to turn and less lock at speed. `SENS` holds the Calm, Normal and Quick settings from the pause screen. Computer drivers steer without it. On a phone, braking in a bend is a drift, and with no thumb on the arrows the car gently follows the road (`INPUT.read` in `js/ui.js`). `PACE` in `js/physics.js` sets how fast every car is.
 
 ## The boulder cliffs
 
