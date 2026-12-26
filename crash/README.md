@@ -17,6 +17,8 @@ Run it: serve this folder (`npx serve crash`) and open it. No build step. three.
 | File | What it holds |
 | --- | --- |
 | `js/cars.js` | The four cars: numbers (`DEFS`), shapes (`BUILD`), denting and parts that tear off |
+| `js/physics.js` | Rigid bodies (cannon-es): suspension, tyres, rollovers and self-righting, loose parts, barrels, and the tyre marks |
+| `lib/cannon-es.js` | cannon-es 0.20.0 (MIT), wrapped as a plain script |
 | `js/game.js` | Match rules, driving, collisions, weapons, crates, closing fire, cameras, bot drivers (`BOT`, `LEVEL`) |
 | `js/arena.js` | Ground height, ramps, wall, spikes, tower, stands, crowd, fire ring |
 | `js/ui.js` | Words in both languages, menus, plates, controls |

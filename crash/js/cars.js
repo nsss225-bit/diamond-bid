@@ -2,10 +2,10 @@
 /* The four scrap cars. Ripper and Quill are converted models; the others are built from shapes in code. Front of a car is -z.
    Each car has a core that dents and several parts that tear off. */
 const DEFS = [
-  { id: 'ripper', name: 'Ripper', col: '#ff4b2b', mass: 1.25, top: 31, acc: 25, turn: 2.7, hp: 97, circ: [[-1.45, 1.05], [0, 1.0], [1.35, 1.05]], wp: 'charge', cd: 7, eng: 44, bars: [8, 6, 6] },
-  { id: 'fang', name: 'Fang', col: '#ffc400', mass: .85, top: 35, acc: 31, turn: 3.2, hp: 112, circ: [[-1.25, .95], [1.1, 1.05]], wp: 'mines', cd: 6.5, eng: 62, bars: [10, 3, 6] },
-  { id: 'hauler', name: 'Hauler', col: '#35c6e0', mass: 1.8, top: 26, acc: 19, turn: 2.2, hp: 114, circ: [[-2.0, 1.25], [0, 1.2], [1.9, 1.25]], wp: 'flame', cd: 8.5, eng: 30, bars: [5, 10, 7] },
-  { id: 'quill', name: 'Quill', col: '#a6e22e', mass: 1.1, top: 30, acc: 26, turn: 2.9, hp: 106, circ: [[-1.2, 1.05], [0, 1.1], [1.2, 1.05]], wp: 'harpoon', cd: 7, eng: 52, bars: [7, 5, 6] },
+  { id: 'ripper', name: 'Ripper', col: '#ff4b2b', mass: 1.25, top: 31, acc: 25, turn: 2.7, hp: 102, circ: [[-1.45, 1.05], [0, 1.0], [1.35, 1.05]], wp: 'charge', cd: 7, eng: 44, bars: [8, 6, 6] },
+  { id: 'fang', name: 'Fang', col: '#ffc400', mass: .85, top: 35, acc: 31, turn: 3.2, hp: 128, circ: [[-1.25, .95], [1.1, 1.05]], wp: 'mines', cd: 6.5, eng: 62, bars: [10, 3, 6] },
+  { id: 'hauler', name: 'Hauler', col: '#35c6e0', mass: 1.8, top: 26, acc: 19, turn: 2.2, hp: 92, circ: [[-2.0, 1.25], [0, 1.2], [1.9, 1.25]], wp: 'flame', cd: 8.5, eng: 30, bars: [5, 10, 7] },
+  { id: 'quill', name: 'Quill', col: '#a6e22e', mass: 1.1, top: 30, acc: 26, turn: 2.9, hp: 122, circ: [[-1.2, 1.05], [0, 1.1], [1.2, 1.05]], wp: 'harpoon', cd: 7, eng: 52, bars: [7, 5, 6] },
 ];
 const C_ = { chrome: 0xd5d7da, steel: 0x8d8f92, dark: 0x1b1613, rubber: 0x17130f, rust: 0x7a3a1c, bone: 0xd9c8a4, glass: 0x0c0f12 };
 /* Splits long edges so a dent bends the metal instead of one huge triangle. Midpoints are shared, so no cracks. */

@@ -8,8 +8,8 @@ const fwd = c => [-Math.sin(c.yaw), -Math.cos(c.yaw)];
 const G = {
   state: 'menu', t: 0, cars: [], mines: [], hooks: [], barrels: [], boxes: [], debris: [], shake: 0, slow: 0, round: 0, camYaw: 0, fov: 60, ringR: 60, spot: 0,
   init(scene) {
-    this.scene = scene; this.fx = new Particles(1500); scene.add(this.fx.mesh); this.ring = buildRing(); scene.add(this.ring);
-    this.cars = DEFS.map((d, i) => { const m = new CarMesh(i); scene.add(m.root); const disc = new THREE.Mesh(new THREE.RingGeometry(1.95, 2.2, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: d.col, transparent: true, opacity: .75, depthWrite: false })); disc.scale.set(1, 1, 1.45); disc.position.y = .12; m.root.add(disc); return { i, def: d, m, disc, wins: 0, wrecks: 0, dealt: 0, human: -1, in: { th: 0, st: 0, nit: false, fire: false }, ai: {} }; });
+    this.scene = scene; this.fx = new Particles(1800); scene.add(this.fx.mesh); PHY.init(); this.marks = new Marks(); scene.add(this.marks.mesh); this.ring = buildRing(); scene.add(this.ring);
+    this.cars = DEFS.map((d, i) => { const m = new CarMesh(i); scene.add(m.root); const disc = new THREE.Mesh(new THREE.RingGeometry(1.95, 2.2, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: d.col, transparent: true, opacity: .75, depthWrite: false })); disc.scale.set(1, 1, 1.45); disc.position.y = .12; m.root.add(disc); const c = { i, def: d, m, disc, wins: 0, wrecks: 0, dealt: 0, human: -1, in: { th: 0, st: 0, nit: false, fire: false }, ai: {} }; PHY.car(c); return c; });
     const bg = new Merger(); bg.add(cyl(.5, .5, 1.3, 14), 0xb02812, at(0, .65, 0)); for (const y of [.1, .65, 1.2]) bg.add(new THREE.TorusGeometry(.5, .05, 6, 16).rotateX(Math.PI / 2), C_.dark, at(0, y, 0), { metal: .6 }); this.barrelG = bg.build();
     const mg = new Merger(); mg.add(cyl(.42, .5, .2, 12), 0x2a211b, at(0, .12, 0), { metal: .6 }); for (let i = 0; i < 7; i++) { const a = i * 1.047, k = i ? 1 : 0; mg.add(new THREE.ConeGeometry(.07, .3, 6), C_.steel, at(Math.cos(a) * .34 * k, .32, Math.sin(a) * .34 * k), { metal: 1 }); } this.mineG = mg.build(); this.mineL = new THREE.MeshBasicMaterial({ color: new THREE.Color(8, .5, .1) });
     const crate = c => { const k = new Merger(); k.add(rbox(1.3, 1.3, 1.3, .08), c, at()); for (const s of [-1, 1]) for (const q of [-1, 1]) { k.add(rbox(1.42, .14, .14, .02), C_.dark, at(0, s * .62, q * .62), { metal: .6 }); k.add(rbox(.14, .14, 1.42, .02), C_.dark, at(q * .62, s * .62, 0), { metal: .6 }); k.add(rbox(.14, 1.42, .14, .02), C_.dark, at(q * .62, 0, s * .62), { metal: .6 }); } return k.build(); };
@@ -19,73 +19,43 @@ const G = {
     this.cable = new THREE.MeshStandardMaterial({ color: 0x3a332c, metalness: .8, roughness: .4 }); this.shardG = rbox(.4, .06, .25, .01); this.shardM = [0x6b3a22, 0x2b2622, 0x8d8f92].map(c => new THREE.MeshStandardMaterial({ color: c, metalness: .7, roughness: .5 }));
     this.menuPose();
   },
-  menuPose() { this.state = 'menu'; this.clear(); this.ringR = 60; this.cars.forEach((c, i) => { this.reset(c); c.x = (i - 1.5) * 6.4; c.z = 30.5 - Math.abs(i - 1.5) * 1.1; c.yaw = Math.PI + .5 - i * .16; this.pose(c, .02); c.disc.visible = false; }); },
-  clear() { for (const L of [this.mines, this.hooks, this.barrels, this.boxes, this.debris]) { for (const q of L) for (const m of [q.o, q.line]) if (m && !q.part) this.scene.remove(m); L.length = 0; } },
+  menuPose() { this.state = 'menu'; this.clear(); this.ringR = 60; this.cars.forEach((c, i) => { this.reset(c); c.x = (i - 1.5) * 6.4; c.z = 30.5 - Math.abs(i - 1.5) * 1.1; c.yaw = Math.PI + .5 - i * .16; PHY.place(c); c.disc.visible = false; }); },
+  clear() { this.marks.clear(); for (const L of [this.mines, this.hooks, this.barrels, this.boxes, this.debris]) { for (const q of L) PHY.drop(q.body); for (const q of L) for (const m of [q.o, q.line]) if (m && !q.part) this.scene.remove(m); L.length = 0; } },
   reset(c) { for (const w of c.m.wh) this.scene.remove(w.s); for (const p of c.m.parts) this.scene.remove(p); c.m.reset(); Object.assign(c, { x: 0, y: 0, z: 0, yaw: 0, vx: 0, vy: 0, vz: 0, w: 0, hp: c.def.hp, nit: .6, cd: 1.5, stun: 0, hit: 0, ram: 0, flame: 0, alive: true, air: false, steer: 0, roll: 0, by: null, byT: 0, spin: 0, th: 0, rev: 0, slide: 0, pulled: 0, seen: 0 }); c.in = { th: 0, st: 0, nit: false, fire: false }; c.ai = { t: 0, mode: 'hunt', stuck: 0, err: 0, foe: null }; },
   start() {
     this.cars.forEach(c => { c.wins = c.wrecks = c.dealt = 0; c.human = SET.pick.indexOf(c.i); if (c.human >= SET.n) c.human = -1; }); this.humans = this.cars.filter(c => c.human >= 0).sort((a, b) => a.human - b.human); this.shared = this.humans.length > 1; this.round = 0; this.nextRound();
   },
   nextRound() {
     this.clear(); this.round++; this.state = 'count'; this.t = 0; this.slow = 0; this.lastN = 4; this.ringR = 60;
-    this.cars.forEach((c, i) => { this.reset(c); const a = (i + this.round) * Math.PI / 2 ; c.x = Math.cos(a) * 31; c.z = Math.sin(a) * 31; c.yaw = Math.atan2(c.x, c.z); c.disc.visible = true; this.pose(c, .02); });
+    this.cars.forEach((c, i) => { this.reset(c); const a = (i + this.round) * Math.PI / 2 ; c.x = Math.cos(a) * 31; c.z = Math.sin(a) * 31; c.yaw = Math.atan2(c.x, c.z); c.disc.visible = true; PHY.place(c); });
     for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4 + Math.PI / 8 + rand(-.12, .12), r = i % 2 ? 12.5 : 36; this.addBarrel(Math.cos(a) * r, Math.sin(a) * r); }
     this.boxT = 6; const me = this.humans[0]; this.camYaw = me.yaw; UI.round(this.round);
   },
-  addBarrel(x, z) { const o = new THREE.Mesh(this.barrelG, GEO.mat); o.castShadow = true; o.position.set(x, groundH(x, z), z); this.scene.add(o); this.barrels.push({ o, x, z }); },
+  addBarrel(x, z) { const o = new THREE.Mesh(this.barrelG, GEO.mat); o.castShadow = true; o.position.set(x, groundH(x, z), z); this.scene.add(o); const b = { o, x, z }; this.barrels.push(b); PHY.barrel(b); },
   step(dt) {
     this.t += dt; this.shake = damp(this.shake, 0, 5, dt); ARENA.excite.value = damp(ARENA.excite.value, this.state === 'over' ? 1 : .15, .7, dt);
     if (this.state === 'count') { const n = 3 - Math.floor(this.t / .8); if (n !== this.lastN) { this.lastN = n; if (n > 0) { UI.big(String(n)); SND.tone(220, .25, .25, 'square'); } else { this.state = 'fight'; this.t = 0; UI.big('go', 1); SND.tone(440, .6, .3, 'square'); SND.burst({ f: 900, f2: 700, d: 1.4, g: .3, type: 'bandpass' }); } } }
     if (this.state === 'menu') { this.ambient(dt); return; }
     const live = this.state === 'fight';
     for (const c of this.cars) { if (c.human >= 0) INPUT.read(c); else if (live && c.alive) BOT.think(c, dt); if (!live) c.in = { th: this.state === 'count' ? 0 : c.in.th * .6, st: this.state === 'count' ? 0 : c.in.st, nit: false, fire: false }; }
-    for (let k = 0; k < 2; k++) { const h = dt / 2; for (const c of this.cars) this.drive(c, h); for (let i = 0; i < 4; i++) for (let j = i + 1; j < 4; j++) this.collide(this.cars[i], this.cars[j]); }
-    for (const c of this.cars) { this.weapon(c, dt); this.effects(c, dt); this.pose(c, dt); }
+    PHY.step(dt); for (const c of this.cars) { this.weapon(c, dt); this.effects(c, dt); PHY.draw(c, dt); } this.marks.flush();
     this.world(dt); this.ambient(dt);
     if (live) { const A = this.cars.filter(c => c.alive); if (A.length < 2) this.endRound(A[0]); }
     else if (this.state === 'over' && this.t > 4) { const w = this.cars.find(c => c.wins >= SET.wins); if (w) { this.state = 'end'; UI.end(w); } else this.nextRound(); }
   },
   endRound(w) { this.state = 'over'; this.t = 0; this.slow = 1.1; if (w) { w.wins++; UI.big('win', 3.4, w); } else UI.big('draw', 3); UI.plates(); },
-  drive(c, dt) {
-    const d = c.def, f = fwd(c), rx = -f[1], rz = f[0]; let sp = c.vx * f[0] + c.vz * f[1], la = c.vx * rx + c.vz * rz; const I = c.in; c.stun = Math.max(0, c.stun - dt); c.hit = Math.max(0, c.hit - dt); c.byT -= dt; c.pulled = Math.max(0, c.pulled - dt);
-    const th = c.alive ? clamp(I.th, -1, 1) : 0; c.steer = damp(c.steer, c.alive ? I.st : 0, 11, dt); c.boost = c.alive && I.nit && c.nit > .02 && th > 0; if (c.boost) c.nit = Math.max(0, c.nit - dt * .42); else if (this.state === 'fight') c.nit = Math.min(1, c.nit + dt * .045); c.ram = Math.max(0, c.ram - dt);
-    if (!c.air) {
-      const top = d.top * (c.boost ? 1.32 : 1) * (c.ram > 0 ? 1.45 : 1), ac = d.acc * (c.boost ? 1.7 : 1) * (c.ram > 0 ? 2.4 : 1), ctl = c.stun > 0 ? .35 : 1;
-      if (th > 0) sp += ac * th * Math.max(0, 1 - Math.max(0, sp) / top) * dt * 1.5 * ctl + (sp < 0 ? 26 * dt : 0); else if (th < 0) sp += (sp > .5 ? -38 : -16 * Math.max(0, 1 + sp / 13)) * -th * dt * ctl;
-      sp *= Math.exp(-(c.alive ? (th ? .12 : .7) : 1.6) * dt); const slide = th < 0 && sp > 8 && Math.abs(c.steer) > .4; la *= Math.exp(-(c.stun > 0 ? 1.3 : slide ? 1.9 : c.boost ? 4.2 : 6.5) * dt); c.slide = Math.abs(la);
-      const tw = c.steer * d.turn * clamp(sp / 9, -1, 1) * (1 - .32 * clamp((Math.abs(sp) - 15) / 25, 0, 1)) * (slide ? 1.5 : 1); c.w = damp(c.w, c.alive ? tw : 0, c.stun > 0 ? 1.6 : 9, dt); c.vx = f[0] * sp + rx * la; c.vz = f[1] * sp + rz * la;
-    } else c.w = damp(c.w, c.steer * 1.2, 1, dt);
-    c.yaw += c.w * dt; c.th = th; c.sp = sp; c.rev = damp(c.rev, clamp(Math.abs(sp) / d.top + (c.boost ? .25 : 0) + (th > 0 ? .12 : 0), 0, 1.4), 6, dt);
-    /* move; steep steps such as a ramp's side act as walls */
-    const nx = c.x + c.vx * dt, nz = c.z + c.vz * dt, g1 = groundH(nx, nz);
-    if (g1 - c.y > .5) { const e = .3, gx = groundH(nx + e, nz) - groundH(nx - e, nz), gz = groundH(nx, nz + e) - groundH(nx, nz - e), l = Math.hypot(gx, gz) || 1, vn = (c.vx * gx + c.vz * gz) / l; if (vn > 0) { c.vx -= gx / l * vn * 1.3; c.vz -= gz / l * vn * 1.3; if (vn > 9 && c.hit <= 0) { this.impact(c, nx + gx / l, nz + gz / l, (vn - 7) * .5, null); c.hit = .3; } } } else { c.x = nx; c.z = nz; }
-    const g = groundH(c.x, c.z), slope = (groundH(c.x + c.vx * .05, c.z + c.vz * .05) - g) / .05; c.vy -= 25 * dt; const y = c.y + c.vy * dt;
-    if (y <= g || (!c.air && y - g < .10 && slope > -5)) { if (c.air && c.vy < -7) { this.shake = Math.max(this.shake, this.mine(c) ? .25 : .05); for (let i = 0; i < 8; i++) this.fx.dust(c.x + rand(-1, 1), g, c.z + rand(-1.6, 1.6), 1, 1.6, 2); SND.crash(.25, c.x, c.z, GFX.cam); } c.y = g; c.vy = clamp(slope, -9, 9); c.air = false; } else { c.y = y; c.air = true; }
-    /* wall and tower */
-    for (const [o, r] of d.circ) {
-      const F = fwd(c), px = c.x - F[0] * o * 1, pz = c.z - F[1] * o * 1, R = Math.hypot(px, pz);
-      if (R + r > R_WALL) this.wall(c, px, pz, -px / R, -pz / R, R + r - R_WALL, isSpiked(Math.atan2(pz, px)) ? 2 : .55, r);
-      else if (R - r < TOWER) this.wall(c, px, pz, px / (R || 1), pz / (R || 1), TOWER - R + r, 1.5, r);
-    }
-  },
-  /* (nx,nz) points away from the obstacle */
-  wall(c, px, pz, nx, nz, dep, k, r) {
-    c.x += nx * dep; c.z += nz * dep; const ax = px - c.x - nx * r, az = pz - c.z - nz * r, vx = c.vx + c.w * az, vz = c.vz - c.w * ax, vn = vx * nx + vz * nz; if (vn >= 0) return; const m = c.def.mass, In = m * 2.2, rn = az * nx - ax * nz, j = -1.38 * vn / (1 / m + rn * rn / In); c.vx += nx * j / m; c.vz += nz * j / m; c.w = clamp(c.w + rn * j / In * .6, -6, 6);
-    const s = -vn; if (s > 7 && c.hit <= 0) { c.hit = .3; c.stun = Math.max(c.stun, .25); this.impact(c, px - nx * r, pz - nz * r, (s - 5) * .62 * k, c.byT > 0 ? c.by : null, k > 1); }
-  },
-  collide(a, b) {
-    if (Math.hypot(a.x - b.x, a.z - b.z) > 7) return; const fa = fwd(a), fb = fwd(b); let best = null;
-    for (const [oa, ra] of a.def.circ) for (const [ob, rb] of b.def.circ) { const ax = a.x - fa[0] * oa, az = a.z - fa[1] * oa, bx_ = b.x - fb[0] * ob, bz = b.z - fb[1] * ob, dx = ax - bx_, dz = az - bz, l = Math.hypot(dx, dz) || .01, dep = ra + rb - l; if (dep > 0 && (!best || dep > best.dep)) best = { dep, nx: dx / l, nz: dz / l, px: bx_ + dx / l * rb, pz: bz + dz / l * rb }; }
-    if (!best) return; const dy = a.y - b.y;
-    if (Math.abs(dy) > 1.15) { const up = dy > 0 ? a : b, lo = dy > 0 ? b : a; if (up.vy < 0) { const v = -up.vy; up.vy = 5.5; up.air = true; if (lo.alive && v > 2 && lo.hit <= 0) { lo.hit = .4; this.impact(lo, best.px, best.pz, 13 + up.def.mass * 5, up, true); this.credit(up); if (this.mine(up)) UI.toast('stomp'); } } return; }
-    const { nx, nz, px, pz, dep } = best, ma = a.def.mass * (a.alive ? 1 : 1.6), mb = b.def.mass * (b.alive ? 1 : 1.6), sm = ma + mb; a.x += nx * dep * mb / sm; a.z += nz * dep * mb / sm; b.x -= nx * dep * ma / sm; b.z -= nz * dep * ma / sm;
-    const ax = px - a.x, az = pz - a.z, qx = px - b.x, qz = pz - b.z, vx = a.vx + a.w * az - b.vx - b.w * qz, vz = a.vz - a.w * ax - b.vz + b.w * qx, vn = vx * nx + vz * nz; if (vn >= 0) return;
-    const va = -(a.vx * nx + a.vz * nz), vb = b.vx * nx + b.vz * nz, Ia = ma * 2.2, Ib = mb * 2.2, ra = az * nx - ax * nz, rb = qz * nx - qx * nz, j = -1.42 * vn / (1 / ma + 1 / mb + ra * ra / Ia + rb * rb / Ib);
-    a.vx += nx * j / ma; a.vz += nz * j / ma; b.vx -= nx * j / mb; b.vz -= nz * j / mb; a.w = clamp(a.w + ra * j / Ia, -7, 7); b.w = clamp(b.w - rb * j / Ib, -7, 7);
-    const s = -vn; if (s < 6 || (a.hit > 0 && b.hit > 0)) return; const P = Math.pow(s - 4, 1.12) * .92;
+  landed(c) { this.shake = Math.max(this.shake, this.mine(c) ? .25 : .05); const g = groundH(c.x, c.z); for (let i = 0; i < 10; i++) this.fx.dust(c.x + rand(-1, 1), g, c.z + rand(-1.6, 1.6), 1, 1.8, 2.4); SND.crash(.25, c.x, c.z, GFX.cam); },
+  /* two cars met at speed s; n points from b to a */
+  clash(a, b, nx, ny, nz, px, pz, s) {
+    if (Math.abs(ny) > .65) { const up = ny > 0 ? a : b, lo = ny > 0 ? b : a; if (s > 4 && lo.alive && lo.hit <= 0) { lo.hit = .4; up.vy = Math.max(up.vy, 5.5); this.impact(lo, px, pz, 13 + up.def.mass * 5, up, true); this.credit(up); if (this.mine(up)) UI.toast('stomp'); } return; }
+    const l = Math.hypot(nx, nz) || 1; nx /= l; nz /= l; const fa = fwd(a), fb = fwd(b), ma = a.def.mass * (a.alive ? 1 : 1.6), mb = b.def.mass * (b.alive ? 1 : 1.6), pa = a.body.pv, pb = b.body.pv, va = -(pa.x * nx + pa.z * nz), vb = pb.x * nx + pb.z * nz;
+    if (s < 6 || (a.hit > 0 && b.hit > 0)) return; const P = Math.pow(s - 4, 1.12) * .92;
     /* nose-first hits hurt the other car; your own nose is armoured */
     const na = -(fa[0] * nx + fa[1] * nz), nb = fb[0] * nx + fb[1] * nz, arm = n => n > .72 ? .32 : n < -.72 ? 1.0 : 1.25, pow = (c, n, v) => (n > .72 ? 1 : .5) * (.45 + .75 * clamp(v / Math.max(s, 1), 0, 1)) * (c.ram > 0 && n > .5 ? 1.9 : 1);
     let da = P * arm(na) * pow(b, nb, vb) * clamp(mb / ma, .6, 1.5), db = P * arm(nb) * pow(a, na, va) * clamp(ma / mb, .6, 1.5); if (a.def.id === 'quill') db += s * .12; if (b.def.id === 'quill') da += s * .12; if (a.ram > 0) da *= .25; if (b.ram > 0) db *= .25;
     a.hit = b.hit = .28; const st = clamp(s / 45, .1, .7); a.stun = Math.max(a.stun, na > .72 ? st * .35 : st); b.stun = Math.max(b.stun, nb > .72 ? st * .35 : st);
+    /* a hard hit in the side can put a car on its roof */
+    const tip = (c, n, x, z, m) => { if (s > 17 && Math.abs(n) < .6) { const k = clamp((s - 15) / 16, 0, 1) * m; c.loose = .5 + k * .5; c.vy += 5.5 * k; c.body.angularVelocity.x += z * 5.5 * k; c.body.angularVelocity.z -= x * 5.5 * k; } }; tip(a, na, nx, nz, clamp(mb / ma, .6, 1.5)); tip(b, nb, -nx, -nz, clamp(ma / mb, .6, 1.5));
     if (a.alive) this.impact(a, px, pz, da, b); if (b.alive) this.impact(b, px, pz, db, a); if (da > db * 1.6) this.credit(b); else if (db > da * 1.6) this.credit(a);
     const big = db > 17 && this.mine(a) && b.alive ? b : da > 17 && this.mine(b) && a.alive ? a : null; if (big) UI.toast('crunch');
   },
@@ -106,13 +76,13 @@ const G = {
   },
   /* the armour nearest the hit comes off and stays in the ring */
   tear(c, L = [0, 0]) { let b = null, bd = 1e9; for (const p of c.m.parts) if (p.on) { const d = Math.hypot(p.home.x - L[0], p.home.z - L[1]); if (d < bd) { bd = d; b = p; } } if (b) { b.on = false; this.fling(b, c, 7); SND.tone(320, .4, .12, 'square'); } },
-  fling(o, c, v) { this.scene.attach(o); const d = Math.atan2(o.position.x - c.x, o.position.z - c.z); this.debris.push({ o, part: true, vx: c.vx * .5 + Math.sin(d) * rand(.4, 1) * v, vy: rand(4, 9), vz: c.vz * .5 + Math.cos(d) * rand(.4, 1) * v, ax: rand(-7, 7), az: rand(-7, 7), r: .25, t: 0 }); },
+  fling(o, c, v, r) { this.scene.attach(o); o.updateMatrixWorld(); const d = Math.atan2(o.position.x - c.x, o.position.z - c.z), b = PHY.part(o, r, !!r); b.velocity.set(c.vx * .6 + Math.sin(d) * rand(.4, 1) * v, rand(4, 9), c.vz * .6 + Math.cos(d) * rand(.4, 1) * v); b.angularVelocity.set(rand(-9, 9), rand(-5, 5), rand(-9, 9)); this.debris.push({ o, part: true, body: b, t: 0 }); },
   shard(x, y, z) { if (this.debris.length > 90) return; const o = new THREE.Mesh(this.shardG, pick(this.shardM)); o.position.set(x, y, z); o.scale.set(rand(.5, 1.6), 1, rand(.5, 1.8)); this.scene.add(o); this.debris.push({ o, vx: rand(-9, 9), vy: rand(3, 10), vz: rand(-9, 9), ax: rand(-14, 14), az: rand(-14, 14), r: .06, t: 0 }); },
   wreck(c, by) {
-    c.alive = false; c.hp = 0; c.vy = 8; c.air = true; c.w += rand(-4, 4); c.disc.visible = false; if (by && by !== c) { by.wrecks++; by.nit = 1; by.hp = Math.min(by.def.hp, by.hp + 15); } c.m.burn(); for (const p of c.m.parts) if (p.on) { p.on = false; this.fling(p, c, 10); } c.m.wh.forEach((w, i) => { if (i % 2 === (c.i & 1)) { w.on = false; this.fling(w.s, c, 11); } });
+    c.alive = false; c.hp = 0; c.vy = 9; c.air = true; c.w += rand(-4, 4); c.body.angularVelocity.x += rand(-4, 4); c.body.angularVelocity.z += rand(-4, 4); c.disc.visible = false; if (by && by !== c) { by.wrecks++; by.nit = 1; by.hp = Math.min(by.def.hp, by.hp + 15); } c.m.burn(); for (const p of c.m.parts) if (p.on) { p.on = false; this.fling(p, c, 10); } c.m.wh.forEach((w, i) => { if (i % 2 === (c.i & 1)) { w.on = false; this.fling(w.s, c, 11, w.r); } });
     this.fx.boom(c.x, c.y + .5, c.z); this.fx.boom(c.x, c.y + 1.4, c.z); for (let i = 0; i < 10; i++) this.shard(c.x, c.y + 1, c.z); SND.boom(1); this.shake = 1; this.slow = Math.max(this.slow, .55); ARENA.excite.value = 1; UI.wrecked(c, by); UI.plates();
   },
-  blast(x, z, R, dmg, by, safe) { const y = groundH(x, z); this.fx.boom(x, y, z); SND.boom(.8); this.shake = Math.max(this.shake, .5); for (let i = 0; i < 5; i++) this.shard(x, y + .5, z); for (const c of this.cars) { const d = Math.hypot(c.x - x, c.z - z); if (d > R + 1 || c === safe) continue; const k = 1 - d / (R + 1), nx = (c.x - x) / (d || 1), nz = (c.z - z) / (d || 1); c.vx += nx * 13 * k / c.def.mass; c.vz += nz * 13 * k / c.def.mass; c.vy = 4 + 6 * k / c.def.mass; c.air = true; c.w += rand(-4, 4) * k; c.stun = Math.max(c.stun, .5 * k + .15); if (c.alive) this.impact(c, c.x - nx * 1.4, c.z - nz * 1.4, dmg * (.35 + .65 * k), by, true); } for (const b of [...this.barrels]) if (Math.hypot(b.x - x, b.z - z) < R) this.popBarrel(b, by, .12); },
+  blast(x, z, R, dmg, by, safe) { const y = groundH(x, z); this.fx.boom(x, y, z); SND.boom(.8); this.shake = Math.max(this.shake, .5); for (let i = 0; i < 5; i++) this.shard(x, y + .5, z); for (const c of this.cars) { const d = Math.hypot(c.x - x, c.z - z); if (d > R + 1 || c === safe) continue; const k = 1 - d / (R + 1), nx = (c.x - x) / (d || 1), nz = (c.z - z) / (d || 1); c.vx += nx * 13 * k / c.def.mass; c.vz += nz * 13 * k / c.def.mass; c.vy = 4 + 6 * k / c.def.mass; c.air = true; c.w += rand(-4, 4) * k; c.stun = Math.max(c.stun, .5 * k + .15); if (c.alive) this.impact(c, c.x - nx * 1.4, c.z - nz * 1.4, dmg * (.35 + .65 * k), by, true); } for (const q of this.debris) if (q.body) { const p = q.body.position, d = Math.hypot(p.x - x, p.z - z); if (d < R + 2) { q.body.wakeUp(); q.t = 1; const k = 1 - d / (R + 2); q.body.velocity.set((p.x - x) / (d || 1) * 14 * k, 9 * k, (p.z - z) / (d || 1) * 14 * k); q.body.angularVelocity.set(rand(-8, 8), rand(-8, 8), rand(-8, 8)); } } c_tumble(this.cars, x, z, R, safe); for (const b of [...this.barrels]) if (Math.hypot(b.x - x, b.z - z) < R) this.popBarrel(b, by, .12); },
   popBarrel(b, by, wait = 0) { if (b.dead) return; b.dead = true; b.wait = wait; b.by = by; },
   weapon(c, dt) {
     c.cd = Math.max(0, c.cd - dt); if (!c.alive || this.state !== 'fight') { c.flame = 0; return; }
@@ -131,7 +101,7 @@ const G = {
   burnCone(x, z, dx, dz, len, half, dmg, by) { for (const e of this.cars) { if (e === by || !e.alive || e.y > 2.6) continue; const ex = e.x - x, ez = e.z - z, d = Math.hypot(ex, ez); if (d < len && (ex * dx + ez * dz) / (d || 1) > Math.cos(half + 1.1 / Math.max(d, 1.5))) { this.damage(e, dmg, by, this.toLocal(e, x, z)); if (Math.random() < .3) this.fx.emit(e.x + rand(-1, 1), e.y + 1, e.z + rand(-1, 1), 0, 2.5, 0, 8, 2.6, .5, .8, .5, 1.3, .4, 1); } } for (const b of [...this.barrels]) { const d = Math.hypot(b.x - x, b.z - z); if (d < len && ((b.x - x) * dx + (b.z - z) * dz) / d > Math.cos(half)) this.popBarrel(b, by, .3); } },
   world(dt) {
     const live = this.state === 'fight';
-    for (const b of [...this.barrels]) { if (b.dead) { b.wait -= dt; if (b.wait <= 0) { this.barrels.splice(this.barrels.indexOf(b), 1); this.scene.remove(b.o); this.blast(b.x, b.z, 7, 21, b.by); } continue; } for (const c of this.cars) for (const [o, r] of c.def.circ) { const f = fwd(c), dx = b.x - c.x + f[0] * o, dz = b.z - c.z + f[1] * o, d = Math.hypot(dx, dz); if (d < r + .5 && c.y < 1.5 + b.o.position.y) { const s = Math.hypot(c.vx, c.vz); if (s > 9) this.popBarrel(b, c.byT > 0 ? c.by : c); else if (d > .01) { b.x += dx / d * (r + .5 - d); b.z += dz / d * (r + .5 - d); b.o.position.set(b.x, groundH(b.x, b.z), b.z); } } } }
+    for (const b of [...this.barrels]) { if (b.dead) { b.wait -= dt; if (b.wait <= 0) { this.barrels.splice(this.barrels.indexOf(b), 1); this.scene.remove(b.o); PHY.drop(b.body); this.blast(b.x, b.z, 7, 21, b.by); } continue; } b.x = b.body.position.x; b.z = b.body.position.z; b.v ||= new V3(); b.o.quaternion.copy(b.body.quaternion); b.o.position.copy(b.body.position).add(b.v.set(0, -.65, 0).applyQuaternion(b.o.quaternion)); }
     for (const m of [...this.mines]) { m.t += dt; m.l.visible = m.t > .6 && Math.sin(m.t * 14) > 0; if (m.t > 16) { this.mines.splice(this.mines.indexOf(m), 1); this.scene.remove(m.o); continue; } if (m.t < .6) continue; for (const c of this.cars) if ((c !== m.by || m.t > 2) && c.alive && c.y < 1.6 + m.o.position.y && Math.hypot(c.x - m.x, c.z - m.z) < 2.1) { this.mines.splice(this.mines.indexOf(m), 1); this.scene.remove(m.o); this.blast(m.x, m.z, 5, c === m.by ? 12 : 23, m.by); break; } }
     for (const h of [...this.hooks]) {
       h.t += dt; const c = h.by; let end = h.t > 1.7 || !c.alive;
@@ -143,7 +113,7 @@ const G = {
     /* supply crates */
     if (live) { this.boxT -= dt; if (this.boxT <= 0 && this.boxes.length < 3) { this.boxT = 7; for (let i = 0; i < 20; i++) { const a = rand(6.283), r = rand(8, Math.min(32, this.ringR - 3)), x = Math.cos(a) * r, z = Math.sin(a) * r; if (this.cars.some(c => Math.hypot(c.x - x, c.z - z) < 7) || groundH(x, z) > .05 && groundH(x, z) < 1.7) continue; const k = Math.random() < .55 ? 'fix' : 'nit', o = new THREE.Group(), b = new THREE.Mesh(this.boxG[k], GEO.mat); b.castShadow = true; o.add(b, new THREE.Mesh(this.boxS[k], this.boxM[k])); this.scene.add(o); this.boxes.push({ o, x, z, k, y: 26 }); break; } } }
     for (const b of [...this.boxes]) { b.y = damp(b.y, 1.5, 2.2, dt); b.o.position.set(b.x, groundH(b.x, b.z) + b.y + Math.sin(U.time.value * 3) * .15, b.z); b.o.rotation.y += dt * 1.4; for (const c of this.cars) if (c.alive && b.y < 4 && Math.hypot(c.x - b.x, c.z - b.z) < 2.6) { if (b.k === 'fix') c.hp = Math.min(c.def.hp, c.hp + c.def.hp * .32); else { c.nit = 1; c.cd = 0; } if (this.mine(c)) UI.toast(b.k); SND.tone(520, .12, .2); SND.tone(780, .25, .2); this.scene.remove(b.o); this.boxes.splice(this.boxes.indexOf(b), 1); break; } }
-    for (const q of this.debris) { q.t += dt; if (q.rest) continue; const o = q.o; q.vy -= 22 * dt; o.position.x += q.vx * dt; o.position.y += q.vy * dt; o.position.z += q.vz * dt; o.rotation.x += q.ax * dt; o.rotation.z += q.az * dt; const g = groundH(o.position.x, o.position.z) + q.r, R = Math.hypot(o.position.x, o.position.z); if (R > R_WALL - .5) { const n = (q.vx * o.position.x + q.vz * o.position.z) / R; if (n > 0) { q.vx -= 1.6 * n * o.position.x / R; q.vz -= 1.6 * n * o.position.z / R; } } if (o.position.y < g) { o.position.y = g; q.vy = Math.abs(q.vy) * .35; q.vx *= .6; q.vz *= .6; q.ax *= .5; q.az *= .5; if (q.vy < 1 && q.t > .8) q.rest = true; } }
+    for (const q of this.debris) { q.t += dt; const o = q.o; if (q.body) { if (q.body.sleepState !== 2) { o.position.copy(q.body.position); o.quaternion.copy(q.body.quaternion); if (q.t < 2.2 && Math.random() < dt * 14) this.fx.emit(o.position.x, o.position.y, o.position.z, 0, .6, 0, .13, .10, .09, .4, .3, 1.3, .9, 0, -.4, 1); } continue; } if (q.rest) continue; q.vy -= 22 * dt; o.position.x += q.vx * dt; o.position.y += q.vy * dt; o.position.z += q.vz * dt; o.rotation.x += q.ax * dt; o.rotation.z += q.az * dt; const g = groundH(o.position.x, o.position.z) + q.r, R = Math.hypot(o.position.x, o.position.z); if (R > R_WALL - .5) { const n = (q.vx * o.position.x + q.vz * o.position.z) / R; if (n > 0) { q.vx -= 1.6 * n * o.position.x / R; q.vz -= 1.6 * n * o.position.z / R; } } if (o.position.y < g) { o.position.y = g; q.vy = Math.abs(q.vy) * .35; q.vx *= .6; q.vz *= .6; q.ax *= .5; q.az *= .5; if (q.vy < 1 && q.t > .8) q.rest = true; } }
     /* tower jets: a second of sparks, then fire */
     const T = this.t % 9, on = live && this.t > 4 && T > 4, warn = live && T > 3 && T <= 4 && this.t > 4; ARENA.nozzle.rotation.y += dt * (on ? .85 : .35); this.jet = on; for (const s of [-1, 1]) { const a = ARENA.nozzle.rotation.y + (s < 0 ? Math.PI : 0), dx = Math.sin(a), dz = Math.cos(a); if (warn) this.fx.emit(dx * 3.4, 1.2, dz * 3.4, dx * 4 + rand(-2, 2), rand(1, 4), dz * 4 + rand(-2, 2), 12, 6, 1.4, 1, .12, .03, .5, 1, 9, 1); if (on) { for (let i = 0; i < 2; i++) { const b = a + rand(-.12, .12), v = rand(17, 23); this.fx.emit(dx * 3.4, 1.2, dz * 3.4, Math.sin(b) * v, rand(-.6, 1.4), Math.cos(b) * v, 9, 3, .5, .9, .5, 2.8, rand(.4, .7), .92, -1.5, 1.2); } this.burnCone(dx * 3, dz * 3, dx, dz, 14, .16, 17 * dt, null); } }
     /* closing ring */
@@ -152,14 +122,13 @@ const G = {
   },
   ambient(dt) { for (const [x, y, z, k = 1] of ARENA.torches) if (Math.random() < dt * 34) this.fx.emit(x + rand(-.25, .25) * k, y, z + rand(-.25, .25) * k, rand(-.3, .3), rand(2, 3.6), rand(-.3, .3), 8, 2.9, .55, .9, .9 * k, .3 * k, rand(.5, .9), .95, -2, .6); },
   effects(c, dt) {
-    const f = fwd(c), s = Math.hypot(c.vx, c.vz), q = c.hp / c.def.hp, h = c.def.id === 'hauler'; if (!c.air && s > 6 && Math.random() < dt * (10 + (c.slide || 0) * 5)) for (const k of [-1, 1]) this.fx.emit(c.x - f[0] * 1.8 - f[1] * k, c.y + .2, c.z - f[1] * 1.8 + f[0] * k, c.vx * .2 + rand(-.8, .8), rand(.4, 1.5), c.vz * .2 + rand(-.8, .8), .84, .56, .35, .20 + Math.min(.2, c.slide * .025), .5, 2.8, rand(.7, 1.5), 0, .1, 1);
-    if (c.boost || c.ram > 0) for (const k of [-1, 1]) this.fx.emit(c.x - f[0] * (h ? -.4 : 2.3) - f[1] * k * (h ? .9 : .6), c.y + (h ? 3.6 : .7), c.z - f[1] * (h ? -.4 : 2.3) + f[0] * k * (h ? .9 : .6), c.vx * .75 - f[0] * 6, h ? 7 : rand(0, 1), c.vz * .75 - f[1] * 6, c.ram > 0 ? 12 : 3, c.ram > 0 ? 3 : 5, c.ram > 0 ? .5 : 11, 1, .55, .12, .22, 1);
-    if (q < .5 && Math.random() < dt * (q < .25 || !c.alive ? 26 : 12)) { const y = c.y + 1.2, x = c.x + f[0] * 1.2, z = c.z + f[1] * 1.2; this.fx.emit(x, y, z, rand(-.5, .5), rand(1.5, 3), rand(-.5, .5), .10, .08, .07, .55, .6, c.alive ? 2.4 : 4, rand(.9, 2), 0, -.8, .8); if (q < .25) this.fx.emit(x + rand(-.4, .4), y, z + rand(-.4, .4), c.vx * .5, rand(1.5, 3), c.vz * .5, 8, 2.6, .5, .9, .7, .15, .4, 1); }
-  },
-  pose(c, dt) {
-    const m = c.m, e = 1.3, f = fwd(c), h0 = groundH(c.x + f[0] * e, c.z + f[1] * e), h1 = groundH(c.x - f[0] * e, c.z - f[1] * e), rx = -f[1], rz = f[0], s0 = groundH(c.x + rx, c.z + rz), s1 = groundH(c.x - rx, c.z - rz), pt = c.air ? clamp(c.vy * .025, -.3, .3) : clamp(Math.atan2(h0 - h1, e * 2), -.6, .6), rl = c.air ? 0 : clamp(Math.atan2(s0 - s1, 2), -.5, .5);
-    c.pt = damp(c.pt || 0, pt, c.air ? 2 : 14, dt); c.rl = damp(c.rl || 0, rl, 10, dt); m.root.position.set(c.x, c.y, c.z); m.root.rotation.set(c.pt, c.yaw, c.rl, 'YXZ'); const sp = c.sp || 0; c.roll = damp(c.roll, clamp(c.w * sp * -.0016, -.1, .1), 7, dt); m.body.rotation.z = c.roll; m.body.rotation.x = damp(m.body.rotation.x, clamp(c.th * .035 + (c.boost ? .03 : 0), -.06, .08), 6, dt); m.body.position.y = c.alive ? Math.sin(U.time.value * 40 + c.i) * .006 : -.12; c.spin -= sp * dt; for (const w of m.wh) if (w.on) { w.m.rotation.x = c.spin / w.r; if (w.f) w.s.rotation.y = c.steer * .45; }
-    if (c.seen) c.seen = Math.max(0, c.seen - dt);
+    const f = fwd(c), s = Math.hypot(c.vx, c.vz), q = c.hp / c.def.hp, h = c.def.id === 'hauler', skid = Math.max(clamp((c.slide - 2.5) / 7, 0, 1), c.lock ? .7 : 0, c.boost || c.ram > 0 ? .45 : 0), cs = Math.cos(c.yaw), sn = Math.sin(c.yaw);
+    /* every wheel on the ground leaves a track; sliding wheels leave dark ones and throw smoke */
+    for (const w of c.m.wh) { if (!w.on || !w.down || c.up.y < .7) { w.mark = null; continue; } const [hx, , hz] = w.s.home, x = c.x + hx * cs + hz * sn, z = c.z - hx * sn + hz * cs; if (!w.f || skid > .15) this.marks.roll(w, x, z, h ? .27 : .19, w.f ? skid * .8 : .20 + skid * .8); else w.mark = null; if (w.f) continue;
+      if (s > 7 && Math.random() < dt * 11) this.fx.emit(x, groundH(x, z) + .25, z, c.vx * .2 + rand(-.8, .8), rand(.5, 1.6), c.vz * .2 + rand(-.8, .8), .80, .55, .36, .22, .5, 2.9, rand(.8, 1.7), 0, .1, 1);
+      if (skid > .3 && s > 5 && Math.random() < dt * 34 * skid) this.fx.emit(x, groundH(x, z) + .2, z, c.vx * .28 + rand(-1, 1), rand(.5, 1.7), c.vz * .28 + rand(-1, 1), .74, .66, .58, .34, .5, 3.4, rand(1, 2.1), 0, -.15, 1.3); }
+    if (c.boost || c.ram > 0) for (const k of [-1, 1]) for (const j of [0, .5]) this.fx.emit(c.x + c.vx * dt * j - f[0] * (h ? -.4 : 2.3) - f[1] * k * (h ? .9 : .6), c.y + (h ? 3.6 : .7), c.z + c.vz * dt * j - f[1] * (h ? -.4 : 2.3) + f[0] * k * (h ? .9 : .6), c.vx * .75 - f[0] * 6, h ? 7 : rand(0, 1), c.vz * .75 - f[1] * 6, c.ram > 0 ? 12 : 3, c.ram > 0 ? 3 : 5, c.ram > 0 ? .5 : 11, .6, .6, .12, .2, 1);
+    if (q < .5 && Math.random() < dt * (!c.alive ? 20 : q < .25 ? 26 : 13)) { const y = c.y + 1.2, x = c.x + f[0] * 1.2, z = c.z + f[1] * 1.2, D = (c.alive ? (q < .25 ? .10 : .30) : .06) * (Math.random() < .3 ? 2.6 : rand(.5, 1.3)); this.fx.emit(x, y, z, c.vx * .25 + rand(-.5, .5), rand(2, 3.6), c.vz * .25 + rand(-.5, .5), D, D * .92, D * .86, c.alive ? .5 : .62, .7, c.alive ? 2.8 : 5, rand(1.2, 2.2) * (c.alive ? 1 : 2.1), 0, -1.1, .7); if (q < .25) this.fx.emit(x + rand(-.4, .4), y, z + rand(-.4, .4), c.vx * .5, rand(1.5, 3), c.vz * .5, 8, 2.6, .5, .9, .8, .2, .45, 1); }
   },
   camera(cam, dt) {
     const asp = cam.aspect, P = this.cp ||= new V3(0, 20, 40), T = this.ct ||= new V3(), sh = this.shake * this.shake;
@@ -167,7 +136,7 @@ const G = {
     else {
       const me = this.humans[0], solo = !this.shared && (me.alive || this.t < 1.2 && this.state === 'fight' || SET.stay);
       if (solo && !(this.state === 'over' && this.t > 1.2)) {
-        this.camYaw += angDiff(this.camYaw, me.yaw) * (1 - Math.exp(-(me.stun > 0 ? 2 : 5.5) * dt)); const v = Math.hypot(me.vx, me.vz), big = me.def.id === 'hauler' ? 1.6 : 0, r = (asp < 1 ? 10.5 : 8.4) + v * .06 + big; let x = me.x + Math.sin(this.camYaw) * r, z = me.z + Math.cos(this.camYaw) * r; const R = Math.hypot(x, z), m = 41.6; let y = me.y + (asp < 1 ? 5.2 : 3.9) + big * .6; if (R > m) { x *= m / R; z *= m / R; y += Math.min(4, (R - m) * .55); } P.x = damp(P.x, x, 14, dt); P.z = damp(P.z, z, 14, dt); P.y = damp(P.y, y, 7, dt); const f = [-Math.sin(this.camYaw), -Math.cos(this.camYaw)]; T.x = damp(T.x, me.x + f[0] * 4, 18, dt); T.z = damp(T.z, me.z + f[1] * 4, 18, dt); T.y = damp(T.y, me.y + 1.3, 9, dt); this.fov = damp(this.fov, (asp < 1 ? 70 : 62) + (me.boost || me.ram > 0 ? 12 : 0) + v * .15, 5, dt);
+        if (me.up.y > .4) this.camYaw += angDiff(this.camYaw, me.yaw) * (1 - Math.exp(-(me.stun > 0 ? 2 : 5.5) * dt)); const v = Math.hypot(me.vx, me.vz), big = me.def.id === 'hauler' ? 1.6 : 0, r = (asp < 1 ? 10.5 : 8.4) + v * .06 + big; let x = me.x + Math.sin(this.camYaw) * r, z = me.z + Math.cos(this.camYaw) * r; const R = Math.hypot(x, z), m = 41.6; let y = me.y + (asp < 1 ? 5.2 : 3.9) + big * .6; if (R > m) { x *= m / R; z *= m / R; y += Math.min(4, (R - m) * .55); } P.x = damp(P.x, x, 14, dt); P.z = damp(P.z, z, 14, dt); P.y = damp(P.y, y, 7, dt); const f = [-Math.sin(this.camYaw), -Math.cos(this.camYaw)]; T.x = damp(T.x, me.x + f[0] * 4, 18, dt); T.z = damp(T.z, me.z + f[1] * 4, 18, dt); T.y = damp(T.y, me.y + 1.3, 9, dt); this.fov = damp(this.fov, (asp < 1 ? 70 : 62) + (me.boost || me.ram > 0 ? 12 : 0) + v * .15, 5, dt);
       } else {
         const A = this.cars.filter(c => c.alive), L = A.length ? A : this.cars; let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const c of L) { x0 = Math.min(x0, c.x); x1 = Math.max(x1, c.x); z0 = Math.min(z0, c.z); z1 = Math.max(z1, c.z); } const s = Math.max((x1 - x0) / Math.min(asp, 1.9) * 1.05, (z1 - z0) * 1.1, 13) + 10, tx = (x0 + x1) / 2, tz = (z0 + z1) / 2; T.x = damp(T.x, tx, 3, dt); T.y = damp(T.y, .5, 3, dt); T.z = damp(T.z, tz - 1, 3, dt); P.x = damp(P.x, tx, 3, dt); P.y = damp(P.y, s * .98, 3, dt); P.z = damp(P.z, tz + s * .78, 3, dt); this.fov = damp(this.fov, 45, 4, dt);
       }
@@ -175,6 +144,8 @@ const G = {
     cam.position.copy(P); if (sh > .001) cam.position.add(new V3(rand(-1, 1), rand(-1, 1), rand(-1, 1)).multiplyScalar(sh * .55)); cam.lookAt(T); if (Math.abs(cam.fov - this.fov) > .02) { cam.fov = this.fov; cam.updateProjectionMatrix(); }
   },
 };
+/* the side of a car nearest a blast lifts first */
+const c_tumble = (cars, x, z, R, safe) => { for (const c of cars) { const d = Math.hypot(c.x - x, c.z - z); if (d > R + 1 || c === safe) continue; const k = (1 - d / (R + 1)) * 3.6 / c.def.mass; c.loose = Math.max(c.loose, k * .22); c.body.angularVelocity.x += (c.z - z) / (d || 1) * k; c.body.angularVelocity.z -= (c.x - x) / (d || 1) * k; } };
 /* Computer drivers */
 const BOT = {
   think(c, dt) {

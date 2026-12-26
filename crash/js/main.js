@@ -30,7 +30,7 @@ async function boot() {
   document.addEventListener('visibilitychange', () => { if (document.hidden) { UI.pause(true); SND.loops(0, 0, 0, [[0, 0, 40], [0, 0, 40], [0, 0, 40], [0, 0, 40]]); } });
 }
 function frame(dt) {
-  if (!UI.paused) { G.slow = Math.max(0, G.slow - dt); const h = dt * (G.slow > 0 ? .3 : 1); U.time.value += h; if (G.state !== 'end') G.step(h); G.camera(GFX.cam, dt); G.fx.update(h); }
+  if (!UI.paused) { G.slow = Math.max(0, G.slow - dt); const h = dt * (G.slow > 0 ? .3 : 1); U.time.value += h; if (G.state !== 'end') G.step(h); G.camera(GFX.cam, dt); G.fx.update(h, GFX.cam); }
   const on = !UI.paused && document.body.dataset.s === 'play', C = GFX.cam.position, me = G.humans?.[0]; SND.loops(UI.paused ? 0 : .02 + ARENA.excite.value * .11, on ? (G.jet ? .12 : 0) + (G.ring.visible ? .1 : 0) + (G.cars.some(c => c.flame > 0) ? .22 : 0) : 0, on && G.cars.some(c => c.human >= 0 && c.slide > 7 && !c.air) ? .05 : 0, G.cars.map(c => [on && c.alive ? (c === me && !G.shared ? .13 : .1 / (1 + Math.hypot(c.x - C.x, c.z - C.z) / 9)) : 0, c.rev, c.def.eng])); SND.drums(on && (G.state === 'fight' || G.state === 'count'), G.ringR < 44);
   GFX.draw(); UI.tick(GFX.cam);
 }

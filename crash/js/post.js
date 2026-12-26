@@ -23,12 +23,12 @@ class Post {
     this.final = M({ t: v(null), tD: v(null), tAO: v(null), tB: v(null), tR: v(null), ip, cw, uSun: v(SUN), px: px(), on: v(new V3(1, 1, 1)), hurt: v(0), zone: v(0), time: U.time, cam: v(new V3()), dust: v(1) }, SKY_GLSL + `
       uniform sampler2D t,tD,tAO,tB,tR;uniform mat4 ip,cw;uniform vec2 px;uniform vec3 on,cam;uniform float hurt,zone,time,dust;
       vec3 aces(vec3 v){v=mat3(.59719,.076,.0284,.35458,.90834,.13383,.04823,.01566,.83777)*v;vec3 a=v*(v+.0245786)-.000090537,b=v*(.983729*v+.432951)+.238081;return clamp(mat3(1.60475,-.10208,-.00327,-.53108,1.10813,-.07276,-.07367,-.00605,1.07602)*(a/b),0.,1.);}
-      void main(){ vec3 c=texture2D(t,vUv).rgb; float d=texture2D(tD,vUv).x;
+      void main(){ vec4 c4=texture2D(t,vUv); vec3 c=c4.rgb; float see=clamp(c4.a,0.,1.); /* how much of the background shows through smoke */ float d=texture2D(tD,vUv).x;
         vec4 q=ip*vec4(vec3(vUv,d)*2.-1.,1.); vec3 vp=q.xyz/q.w; float L=length(vp); vec3 rd=normalize((cw*vec4(vp,0.)).xyz);
         if(d<.9999999){
-          if(on.x>.5){float a=0.;for(int i=0;i<4;i++){vec2 o=vec2(i==0||i==3?-1.:1.,i<2?-1.:1.);a+=texture2D(tAO,vUv+o*px).r;}a*=.25;c*=mix(vec3(a),vec3(1.),vec3(.10,.03,0.)*(1.-a));}
+          if(on.x>.5){float a=0.;for(int i=0;i<4;i++){vec2 o=vec2(i==0||i==3?-1.:1.,i<2?-1.:1.);a+=texture2D(tAO,vUv+o*px).r;}a=mix(1.,a*.25,see);c*=mix(vec3(a),vec3(1.),vec3(.10,.03,0.)*(1.-a));}
           float b=.028, y=rd.y; float ty=abs(y)<1e-4?1e-4:y; float I=exp(-b*max(cam.y,0.))*(1.-exp(-b*L*ty))/(b*ty);
-          float f=1.-exp(-(.0017*I+.00016*L+pow(L/1500.,2.))*dust); c=mix(c,hazeCol(rd)*1.02,clamp(f,0.,.985)); }
+          float f=1.-exp(-(.0017*I+.00016*L+pow(L/1500.,2.))*dust); c=mix(c,hazeCol(rd)*1.02,clamp(f,0.,.985)*mix(.3,1.,see)); }
         c+=texture2D(tB,vUv).rgb*.22*on.y; c+=vec3(1.5,.82,.38)*texture2D(tR,vUv).r*.42*on.z;
         c*=1.02; vec2 e=vUv-.5; c*=1.-dot(e,e)*.62;
         c=aces(c*1.12); c=mix(vec3(dot(c,vec3(.3,.59,.11))),c,1.1);
