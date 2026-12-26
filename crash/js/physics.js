@@ -27,9 +27,21 @@ const PHY = {
   },
   /* put a car on the ground at c.x, c.z, c.yaw */
   place(c) { const b = c.body; c.y = groundH(c.x, c.z); b.position.set(c.x, c.y + c.com, c.z); b.quaternion.setFromEuler(0, c.yaw, 0); b.velocity.setZero(); b.angularVelocity.setZero(); c.up.set(0, 1, 0); c.wp = 0; c.tip = 0; c.loose = 0; c.jam = 0; c.righting = false; for (const w of c.m.wh) { w.off = 0; w.down = true; w.mark = null; } this.draw(c, 0); },
+  /* the body hangs on springs: it leans out of bends, dives under braking, squats on the gas and works over every bump. For the eye only; the driving does not change */
+  lean(c, dt) {
+    const L = c.m.lean ||= { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, ax: 0, az: 0, ay: 0, d: rand(99) }, B = c.m.body, cs = Math.cos(c.yaw), sn = Math.sin(c.yaw), v = Math.hypot(c.vx, c.vz);
+    if (!(dt > 0)) { Object.assign(L, { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, ax: 0, az: 0, ay: 0, px: c.vx, py: c.vy || 0, pz: c.vz }); B.position.set(0, 0, 0); B.rotation.set(0, 0, 0); for (const w of c.m.wh) w.bump = 0; return; }
+    const gx = (c.vx - L.px) / dt, gz = (c.vz - L.pz) / dt, gy = ((c.vy || 0) - L.py) / dt, k = 1 - Math.exp(-11 * dt), heavy = c.def.mass; L.px = c.vx; L.pz = c.vz; L.py = c.vy || 0;
+    L.ax += (clamp(gx * cs - gz * sn, -34, 34) - L.ax) * k; L.az += (clamp(-gx * sn - gz * cs, -34, 34) - L.az) * k; L.ay += (clamp(gy, -90, 90) - L.ay) * (1 - Math.exp(-20 * dt)); L.d += v * dt;
+    /* loose stones and washboard under each wheel */
+    let hv = 0, rl = 0, pt = 0; const rough = c.air ? 0 : clamp(v / 16, 0, 1) * (RACE.on ? .062 + .03 * sstep(5, 9, Math.abs(c.r?.l || 0)) : .034); c.m.wh.forEach((w, i) => { if (!w.on) return; const [x, , z] = w.s.home; w.bump = c.alive && w.down ? (noise(L.d * .52 - z * .52, x * 3 + 7, 3) + .6 * noise(L.d * 1.9 - z * 1.9, x * 3, 9)) * rough : 0; hv += w.bump * .25; rl += w.bump * Math.sign(x) * .25; pt -= w.bump * Math.sign(z) * .25; });
+    const K = 130 / Math.sqrt(heavy), D = 9.5 / Math.sqrt(heavy), sp = (p, vel, to) => { for (let n = 0; n < 2; n++) { L[vel] += ((to - L[p]) * K - L[vel] * D) * dt * .5; L[p] += L[vel] * dt * .5; } }, tall = c.def.id === 'hauler' ? 1.25 : 1;
+    sp('x', 'vx', clamp(L.az * .0034, -.075, .06) + pt * .55); sp('z', 'vz', clamp(L.ax * .0046 * tall, -.13, .13) + rl * .55); sp('y', 'vy', clamp(-L.ay * .0022, -.13, .09) + (c.air ? .07 : 0) + hv * .6);
+    L.x = clamp(L.x, -.13, .13); L.z = clamp(L.z, -.17, .17); L.y = clamp(L.y, -.15, .12); B.rotation.set(L.x, 0, L.z); B.position.set(-L.z * .35, L.y + (c.alive ? Math.sin(U.time.value * 40 + c.i) * .005 * (1 + (c.rev || 0)) : 0), 0);
+  },
   draw(c, dt) {
-    const m = c.m, b = c.body; m.root.position.set(c.x, c.y, c.z); m.root.quaternion.copy(b.quaternion); m.body.position.y = c.alive ? Math.sin(U.time.value * 40 + c.i) * .006 : 0; c.spin -= (c.sp || 0) * dt * (c.boost ? 1.15 : 1);
-    for (const w of m.wh) if (w.on) { w.m.rotation.x = c.spin / w.r; if (w.f) w.s.rotation.y = c.steer * .45; w.vis = damp(w.vis || 0, clamp(w.off, -.16, .17), 24, dt); w.s.position.y = w.s.home[1] + w.vis; }
+    const m = c.m, b = c.body; m.root.position.set(c.x, c.y, c.z); m.root.quaternion.copy(b.quaternion); { const D = m.dirt, a = D.dA_.value; D.dC.value.copy(m.root.position); D.dQ.value.copy(m.root.quaternion); if (G.state === 'menu') a.x = 0; else if (!c.air) a.x = Math.min(1, a.x + Math.abs(c.sp || 0) * dt * (RACE.on ? .0003 : .0011)); a.y = U.wet.value; } this.lean(c, dt); c.spin -= (c.sp || 0) * dt * (c.lock ? .12 : c.boost ? 1.15 : c.in.th > 0 && c.sp < 9 && !c.air ? 2.2 : 1);
+    for (const w of m.wh) if (w.on) { w.m.rotation.x = c.spin / w.r; if (w.f) w.s.rotation.y = c.steer * .45; w.vis = damp(w.vis || 0, clamp(w.off + (w.bump || 0), -.2, .19), w.down ? 30 : 9, dt); w.s.position.y = w.s.home[1] + w.vis; }
     c.disc.visible = c.alive && c.up.y > .5 && G.shared && !G.race && G.state !== 'menu'; /* coloured rings only where everyone shares one far camera */
   },
   part(o, r, wheel) {

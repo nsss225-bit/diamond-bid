@@ -48,7 +48,7 @@ class Post {
         c=aces(c*mix(1.12,1.55,uStorm)); float gy=dot(c,vec3(.3,.59,.11)); c=mix(vec3(gy),c,mix(.96,.80,uStorm)); c=mix(c,c*mix(vec3(.90,.99,1.08),vec3(1.05,1.01,.95),smoothstep(.05,.6,gy)),mix(.5,1.,uStorm)); c=mix(c,c*c*(3.-2.*c),.22);
         float ed=smoothstep(.25,.85,length(e*vec2(1.15,1.1))*1.35); c=mix(c,vec3(.55,.02,.01),ed*hurt*.34); c=mix(c,c*vec3(.55,.8,1.35)+vec3(.0,.03,.08),zone*.7);
         c=mix(c*12.92,1.055*pow(max(c,vec3(.0031308)),vec3(.41666))-.055,step(.0031308,c));
-        c+=(fract(sin(dot(gl_FragCoord.xy,vec2(12.98,78.2))+time)*43758.5)-.5)*.020*(1.1-gy); gl_FragColor=vec4(c,1.);}`);
+        c+=(fract(sin(dot(gl_FragCoord.xy,vec2(12.98,78.2))+time)*43758.5)-.5)*.013*(1.1-gy); gl_FragColor=vec4(c,1.);}`);
     /* how far each point moved on the screen since the last picture; points on a car move with that car */
     this.vel = M({ tD: v(null), ip, cw, cam: final_cam, pv: v(new M4()), k: v(0), cars: v(CARV.p), carf: v(CARV.f), carv: v(CARV.v) }, `uniform sampler2D tD;uniform mat4 ip,cw,pv;uniform float k;uniform vec3 cam;uniform vec3 carv[4];` + CARV.glsl + `
       void main(){ vec4 q=ip*vec4(vec3(vUv,texture2D(tD,vUv).x)*2.-1.,1.); vec3 w=(cw*vec4(q.xyz/q.w,1.)).xyz; float car=0.; vec3 o=w; for(int i=0;i<4;i++) if(boxC(w,cars[i],carf[i])>.5){ o=w-carv[i]; car=1.; } vec4 p=pv*vec4(o,1.); vec2 m=(vUv-(p.xy/p.w*.5+.5))*k; float l=length(m); m*=min(1.,.045/max(l,1e-5)); gl_FragColor=vec4(p.w>0.?m:vec2(0.),car,1.); }`);
@@ -96,9 +96,9 @@ class Post {
     const F = final.uniforms; F.t.value = this.rt.texture; F.tD.value = D; F.tAO.value = this.aoRT.texture; F.tB.value = prev.texture; F.tR.value = this.rayRT.texture; F.px.value.set(1 / this.w, 1 / this.h); F.on.value.set(hi ? 1 : 0, 1, ray > 0 ? 1 : 0);
     F.tN.value = SURF.sand.B; F.pm.value.copy(cam.projectionMatrix); F.dust.value = 1 + U.storm.value * 1.5;
     this.pass(final, this.ldr); let out = this.ldr;
-    /* motion blur: the shutter stays open for 1/58 of a second whatever the frame rate */
+    /* motion blur: the shutter stays open for 1/110 of a second whatever the frame rate */
     const Q = cam.userData, now = U.time.value, dt = now - (Q.t ?? now), pv = this.pv_ ||= new M4(); pv.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
-    if (Q.pv && dt > .001 && dt < .12 && !this.still && G.state !== 'menu') { const V = this.vel.uniforms; V.tD.value = D; V.pv.value.copy(Q.pv); V.k.value = Math.min(3, 1 / 58 / dt); for (let i = 0; i < 4; i++) CARV.v[i].copy(CARV.s[i]).multiplyScalar(dt); this.pass(this.vel, this.velRT); this.mb.uniforms.t.value = this.ldr.texture; this.mb.uniforms.tV.value = this.velRT.texture; this.mb.uniforms.px.value.set(1 / this.w, 1 / this.h); this.pass(this.mb, this.ldr2); out = this.ldr2; }
+    if (Q.pv && dt > .001 && dt < .12 && !this.still && G.state !== 'menu') { const V = this.vel.uniforms; V.tD.value = D; V.pv.value.copy(Q.pv); V.k.value = Math.min(3, 1 / 110 / dt); for (let i = 0; i < 4; i++) CARV.v[i].copy(CARV.s[i]).multiplyScalar(dt); this.pass(this.vel, this.velRT); this.mb.uniforms.t.value = this.ldr.texture; this.mb.uniforms.tV.value = this.velRT.texture; this.mb.uniforms.px.value.set(1 / this.w, 1 / this.h); this.pass(this.mb, this.ldr2); out = this.ldr2; }
     if (G.state === 'menu' && G.focus) { const V = this.dof.uniforms; V.t.value = out.texture; V.tD.value = D; V.F.value = G.focus; V.asp.value = this.w / this.h; this.pass(this.dof, this.ldr2); out = this.ldr2; }
     if (dt !== 0) { (Q.pv ||= new M4()).copy(pv); Q.t = now; } else if (!Q.pv) { Q.pv = pv.clone(); Q.t = now; }
     this.aa.uniforms.t.value = out.texture; this.aa.uniforms.px.value.set(1 / this.w, 1 / this.h); this.pass(this.aa, null);

@@ -23,6 +23,8 @@ Run it: serve this folder (`npx serve crash`) and open it. No build step. three.
 | `js/game.js` | Match rules, driving, collisions, weapons, crates, closing fire, cameras, bot drivers (`BOT`, `LEVEL`) |
 | `js/arena.js` | Ground height, ramps, amphitheatre, gate, spikes, tower, crowd, fire ring |
 | `js/amphi-model.js` | The amphitheatre, generated: `python3 -I tools/convert_arena.py <file.glb>` |
+| `js/rally.js` | The roadside of the race (crowd spots, tape, banners, camps, power lines, trees, stones) and the co-driver (`CODRIVER`) |
+| `js/people.js` | People: baked skeleton poses, the instanced `Crowd` that watches the cars |
 | `js/ui.js` | Words in both languages, menus, plates, controls |
 | `js/fx.js`, `js/main.js` | Particles and sound; start-up and picture set-up (always full quality) |
 | `js/util.js`, `js/materials.js`, `js/post.js` | Started from `shooter/`; `materials.js` adds wet ground and storm light, `post.js` adds motion blur, puddle reflections and the film grade |
@@ -51,3 +53,14 @@ The menu offers Dry and Storm (`SET.sky`). `GFX.weather()` switches the lights, 
 ## The boulder cliffs
 
 `js/cliff-model.js` holds the scanned [Namaqualand Cliff 01](https://polyhaven.com/a/namaqualand_cliff_01) at three levels of detail. `RACE.cliffs()` in `js/race.js` bends it along every canyon wall and sets out rock piles. `cliffMat()` in `js/materials.js` colours it. `tools/pack_cliff.py` makes the model file. `tools/prepare_scans2.py` makes `cliff`, `redsand`, `wall` and `sky-day` from the Poly Haven downloads, so run it after `prepare_scans.py`, which writes an older `sky-day.jpg`.
+
+## Rally driving
+
+- Cameras: close, far and bonnet. Change with C, Y on a gamepad, the camera button, or in the pause menu.
+- `PHY.lean()` in `js/physics.js` moves the car body on springs. It is only for the eye: grip, speed and the computer drivers do not use it.
+- `dirty()` in `js/cars.js` puts road dirt over each car's own paint. It builds up as the car drives.
+- The co-driver reads bends from the track's curvature. 6 is gentle, 1 is very tight. It speaks with the browser's own voice, if the device has one.
+
+## People
+
+`tools/make_people.py` builds `js/people-model.js` and `models/p0..5.webp` from the data folder of MakeHuman 1.1.1 (Ubuntu package `makehuman-data`). That package's files are marked AGPL 3, so check the licence before giving the game to others.

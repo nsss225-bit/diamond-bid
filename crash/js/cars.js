@@ -135,13 +135,26 @@ function loadScout() {
   const D = new Merger(); D.add(rbox(1.2, .2, 3.6, .05), DARK, at(0, .62, 0), { metal: .6 });
   GEO.cars[4] = { core: tessellate(core.core, .5).build(), extra: D.build(), wheels: P.slice(1, 5).map(r => put(new Merger(), r).build()), parts: [...P.slice(5).map(r => ({ g: put(new Merger(), r).build().translate(...r.c), c: new V3(...r.c) })), ...kitParts(K)], wh: P.slice(1, 5).map((r, i) => [r.c[0], r.c[2], r.c[1] / .445, 1, i < 2 ? 1 : 0]) };
 }
+/* The same paint with road dirt over it that builds up while this car drives: dust when dry, dark mud when wet */
+function dirty(base, u) {
+  const m = base.clone(); MATS.push(m); m.customProgramCacheKey = () => base.customProgramCacheKey() + 'dirt' + (base.map ? 'm' : '') + (base.normalMap ? 'n' : '');
+  m.onBeforeCompile = (sh, r) => {
+    base.onBeforeCompile(sh, r); Object.assign(sh.uniforms, u, { dN: { value: SURF.rough.A } });
+    sh.vertexShader = 'varying vec3 dP,dO;uniform vec3 dC;uniform vec4 dQ;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\ndO=position; {vec3 v_=(modelMatrix*vec4(position,1.)).xyz-dC; vec4 q_i=vec4(-dQ.xyz,dQ.w); dP=v_+2.*cross(q_i.xyz,cross(q_i.xyz,v_)+q_i.w*v_);}');
+    sh.fragmentShader = 'varying vec3 dP,dO;uniform vec2 dA_;uniform sampler2D dN;\n' + sh.fragmentShader.replace('#include <lights_physical_fragment>', `{ vec2 e_=vec2(dO.x+dO.z,dO.y+dO.x*.37); float n1=texture2D(dN,e_*.55+.13).r, n2=texture2D(dN,e_*2.6).r, low=smoothstep(1.55,.25,dP.y), aft=smoothstep(.6,2.3,dP.z);
+        float k_=dA_.x*(low*1.25+aft*.55+.26); k_=clamp(smoothstep(.95-k_,1.5-k_,n1*.75+n2*.45)*(.35+k_*.6),0.,.92);
+        diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.40,.275,.175),vec3(.085,.058,.038),dA_.y)*(.72+n2*.5),k_); roughnessFactor=mix(roughnessFactor,mix(1.,.62,dA_.y),k_); metalnessFactor*=1.-k_; }
+      #include <lights_physical_fragment>`);
+  };
+  return m;
+}
 const bx = (w, h, d) => new THREE.BoxGeometry(w, h, d);
 class CarMesh {
   constructor(i) {
-    const S = this.src = GEO.cars[i]; this.root = new THREE.Group(); this.body = new THREE.Group(); this.root.add(this.body);
-    this.geo = S.core.clone(); this.core = new THREE.Mesh(this.geo, S.mat || GEO.mat); if (S.extra) this.body.add(new THREE.Mesh(S.extra, GEO.mat)); this.core.castShadow = this.core.receiveShadow = true; this.core.frustumCulled = false; this.body.add(this.core);
-    this.parts = S.parts.map(p => { const g = p.g.clone(); g.translate(-p.c.x, -p.c.y, -p.c.z); const m = new THREE.Mesh(g, p.mat || S.mat || GEO.mat); m.castShadow = true; m.home = p.c; return m; });
-    this.wh = S.wh.map(([x, z, r, w, f], k) => { const s = new THREE.Group(), m = new THREE.Mesh(S.wheels[k], S.mat || GEO.mat); if (S.tyre) m.add(new THREE.Mesh(S.tyre, GEO.mat)); m.castShadow = true; s.add(m); s.home = [x, r * .445, z]; return { s, m, f, r: r * .445 }; });
+    const S = this.src = GEO.cars[i], u = this.dirt = { dC: { value: new V3() }, dQ: { value: new Q4() }, dA_: { value: new THREE.Vector2() } }, own = new Map(), D = m => { if (!own.has(m)) own.set(m, dirty(m, u)); return own.get(m); }; this.root = new THREE.Group(); this.body = new THREE.Group(); this.root.add(this.body);
+    this.geo = S.core.clone(); this.core = new THREE.Mesh(this.geo, D(S.mat || GEO.mat)); if (S.extra) this.body.add(new THREE.Mesh(S.extra, D(GEO.mat))); this.core.castShadow = this.core.receiveShadow = true; this.core.frustumCulled = false; this.body.add(this.core);
+    this.parts = S.parts.map(p => { const g = p.g.clone(); g.translate(-p.c.x, -p.c.y, -p.c.z); const m = new THREE.Mesh(g, D(p.mat || S.mat || GEO.mat)); m.castShadow = true; m.home = p.c; return m; });
+    this.wh = S.wh.map(([x, z, r, w, f], k) => { const s = new THREE.Group(), m = new THREE.Mesh(S.wheels[k], D(S.mat || GEO.mat)); if (S.tyre) m.add(new THREE.Mesh(S.tyre, D(GEO.mat))); m.castShadow = true; s.add(m); s.home = [x, r * .445, z]; return { s, m, f, r: r * .445 }; });
     this.reset();
   }
   reset() { this.geo.attributes.position.copy(this.src.core.attributes.position).needsUpdate = true; this.geo.attributes.color.copy(this.src.core.attributes.color).needsUpdate = true; this.geo.attributes.normal.copy(this.src.core.attributes.normal).needsUpdate = true; for (const p of this.parts) { this.body.add(p); p.position.copy(p.home); p.quaternion.identity(); p.on = true; p.scale.setScalar(1); } for (const w of this.wh) { this.root.add(w.s); w.s.position.set(...w.s.home); w.s.rotation.set(0, 0, 0); w.on = true; } }

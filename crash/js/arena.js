@@ -74,18 +74,10 @@ function buildAmphi(mesh) {
   const B = new Merger(); for (let i = 0; i < 12; i++) { const a = (i + .5) / 12 * 6.28319 + .13, w = 2.1, f = new THREE.PlaneGeometry(w, 3.5, 14, 10), q = f.attributes.position; for (let k = 0; k < q.count; k++) { const x = q.getX(k), y = q.getY(k), d = (1.75 - y) / 3.5; q.setZ(k, Math.sin(x * 6.5 + i) * .10 * d + .06 + d * .1); if (d > .99) q.setY(k, y + Math.abs(Math.sin(x * 9 + i * 2)) * .45); } f.computeVertexNormals(); if (!isSpiked(a)) B.add(f, i % 2 ? 0x5e1a14 : 0x7a6030, new M4().makeRotationY(-a - Math.PI / 2).setPosition(Math.cos(a) * 43.98, 4.75, Math.sin(a) * 43.98)); }
   mesh(B.build(), surfaceMat('cloth', { surf: 'rough', vc: 1, side: THREE.DoubleSide }));
 }
-/* The crowd: people with legs, coats, heads and arms that wave. White parts take each person's coat colour, the rest is skin, hair or trousers. */
+/* The crowd on the terraces */
 function buildCrowd(g, r) {
-  const B = new Merger(), W = 0xffffff, SK = 0xc08a62, HR = 0x2a1a10, TR = 0x3a2e26, tube = (a, b, h, n = 5) => new THREE.CylinderGeometry(a, b, h, n, 1, true); for (const s of [-1, 1]) { B.add(tube(.07, .09, .8), TR, at(s * .1, .4, 0)); B.add(tube(.055, .07, .34), W, at(s * .31, 1.27, 0)); B.add(tube(.05, .045, .34), SK, at(s * .31, .95, 0)); }
-  B.add(loft([[.68, .2, .14], [.95, .185, .125], [1.22, .235, .145], [1.40, .225, .13], [1.48, .08, .075]], 8), W); B.add(tube(.055, .06, .14), SK, at(0, 1.5, 0)); B.add(new THREE.SphereGeometry(.115, 8, 6).scale(.9, 1.15, 1), SK, at(0, 1.65, 0)); B.add(new THREE.SphereGeometry(.125, 8, 3, 0, 6.2832, 0, 1.5).scale(.95, 1.1, 1.05), HR, at(0, 1.675, .015, .25, 0, 0));
-  const bm = new THREE.MeshLambertMaterial({ vertexColors: true }); bm.onBeforeCompile = s => { s.uniforms.uT = U.time; s.uniforms.uX = ARENA.excite;
-    const arm = 'float ph=fract(instanceMatrix[3].x*3.13+instanceMatrix[3].z*1.71), sd=sign(position.x), up=smoothstep(.62,.40,ph+uX*-.55)*(2.5+sin(uT*(5.+ph*5.)+ph*40.)*.4)*step(ph*.999,.999)+.12; mat2 ar=abs(position.x)>.245?mat2(cos(up),sin(up)*sd,-sin(up)*sd,cos(up)):mat2(1.);';
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uT,uX;').replace('#include <beginnormal_vertex>', 'vec3 objectNormal=normal; objectNormal.xy=ar*objectNormal.xy;')
-      .replace('#include <begin_vertex>', 'vec3 transformed=position; if(abs(position.x)>.245){vec2 q=position.xy-vec2(.29*sd,1.40); transformed.xy=ar*q+vec2(.25*sd,1.40);} transformed.y+=max(0.,sin(uT*(4.+ph*4.)+ph*40.))*(.02+uX*.32); transformed.x+=sin(uT*1.6+ph*30.)*.05*position.y;')
-      .replace('#include <color_vertex>', arm + 'vColor=color.r>.95?instanceColor:color*mix(.45,1.15,fract(ph*7.7));'); };
   const at0 = []; for (let k = 0; k < 13; k++) { const q = 44.1 + (1.2 * k + 1.2) * 1.35, N = Math.floor(q * 6.283 / .82); for (let i = 0; i < N; i++) { const a = i / N * 6.283 + (r() - .5) * .006, ais = Math.abs(((a * 24 / 6.283) % 1) - .5); if (ais > .455 || r() > .5 + .42 * Math.sin(a * 5 + k * .5) * Math.cos(a * 3) + .2) continue; at0.push([a, q, (5.0 + .457 * k) * 1.25 + .92, r()]); } }
-  at0.sort((a, b) => a[3] - b[3]); const n = Math.min(at0.length, 2600), I = new THREE.InstancedMesh(B.build(), bm, n), c = new THREE.Color(), D = new THREE.Object3D(), CL = [0x7a5a3a, 0x9c8258, 0x5a4634, 0x6d2a1c, 0x3f4844, 0xb39a70, 0x4a3a30, 0x85512a, 0x394050];
-  for (let i = 0; i < n; i++) { const [a, q, y] = at0[i]; D.position.set(Math.cos(a) * q, y, Math.sin(a) * q); D.rotation.y = -a - Math.PI / 2 + (r() - .5) * .7; D.scale.set(1.05 + r() * .15, .98 + r() * .22, 1.1); D.updateMatrix(); I.setMatrixAt(i, D.matrix); I.setColorAt(i, c.set(pick(CL, r)).multiplyScalar(.6 + r() * .6)); } I.frustumCulled = false; g.add(I); ARENA.crowd = I;
+  at0.sort((a, b) => a[3] - b[3]); ARENA.mob = new Crowd(at0.slice(0, 2600).map(([a, q, y]) => ({ x: Math.cos(a) * q, y, z_: Math.sin(a) * q, yaw: Math.atan2(-Math.cos(a), -Math.sin(a)) + (r() - .5) * .5 })), 400, 90); ARENA.crowd = ARENA.mob.g; g.add(ARENA.crowd);
 }
 ARENA.excite = { value: 0 };
 /* The closing ring of fire */
