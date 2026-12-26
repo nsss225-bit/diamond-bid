@@ -1,5 +1,5 @@
 // The 3D fighters: loading them, and making one strike another. Used by the duel scene (duel3d.js) and the 3D board (board3d.js).
-// The figures come from blender/build_set.py; models/lite/ holds the lighter ones for the board.
+// The figures come from blender/build_set.py.
 // The beats are those of blender/strike.py, in frames at 24 a second: wind-up 10, clash 18, hit-stop to 22, settle 42.
 // On the clash the struck piece turns into toy bricks in its own shape and colours, which then scatter over the floor.
 export const FPS = 24, HIT = 18;
@@ -7,7 +7,7 @@ const CELL = .165, FLOOR = -.17, G = 11;
 const NAME = { k: "king", q: "queen", b: "bishop", n: "knight", r: "rook", p: "pawn" };
 export const calm = matchMedia("(prefers-reduced-motion: reduce)");
 const rad = Math.PI / 180;
-const file = (k, lite) => new URL(`../models/${lite ? "lite/" : ""}${k[0] === "w" ? "white" : "dark"}_${NAME[k[1]]}.glb`, import.meta.url).href;
+const file = k => new URL(`../models/${k[0] === "w" ? "white" : "dark"}_${NAME[k[1]]}.json`, import.meta.url).href;
 export let T; // three.js, once it is loaded
 let kitP = null, K = null;
 
@@ -41,7 +41,6 @@ export function track(f, keys) {
 // three.js, the materials and the shapes, made once.
 export const kit = () => kitP ||= (async () => {
   T = await import("../lib/three/three.module.min.js");
-  const { GLTFLoader } = await import("../lib/three/GLTFLoader.js");
   const ramp = new T.DataTexture(new Uint8Array([70, 150, 255, 255]), 4, 1, T.RedFormat); ramp.needsUpdate = true;
   // The ink: every mesh again, inside out, a little fatter and set back so it stays behind thin plates.
   const ink = w => new T.ShaderMaterial({ side: T.BackSide, uniforms: { w: { value: w } },
@@ -52,7 +51,7 @@ q = instanceMatrix * q; n = mat3(instanceMatrix) * n;
 vec4 p = modelViewMatrix * q; p.xyz += normalize(normalMatrix * n) * w; p.z -= .05; gl_Position = projectionMatrix * p; }`,
     fragmentShader: "void main(){ gl_FragColor = vec4(.075, .055, .11, 1.); }" });
   const glow = c => new T.MeshBasicMaterial({ color: c, transparent: true, side: T.DoubleSide, depthWrite: false });
-  return K = { ramp, ink, thin: ink(.016), bold: ink(.026), loader: new GLTFLoader(), toon: new Map(),
+  return K = { ramp, ink, thin: ink(.016), bold: ink(.026), toon: new Map(),
     FX: { w: [glow(0xffe08a), glow(0xffffff)], b: [glow(0x9a4dff), glow(0xf0dcff)] },
     shade: new T.MeshBasicMaterial({ color: 0x1b1430, transparent: true, opacity: .28, depthWrite: false }) };
 })();
@@ -61,22 +60,30 @@ export function lights(scene, dim = 1) {
   scene.add(sun, rim, new T.HemisphereLight(0xffffff, 0x8a86a8, 1.15 * dim));
 }
 // On the board the white side is seen from behind, where white robes on white armour would blur together: they turn blue.
-const convert = (m, lite) => {
-  const key = m.name + lite; if (lite && m.name === "White_Cloth") m.color.setRGB(.36, .45, .72);
+const convert = (m, field) => {
+  const key = m.name + field, side = m.double ? T.DoubleSide : T.FrontSide, c = field && m.name === "White_Cloth" ? [.36, .45, .72] : m.color;
   if (!K.toon.has(key)) K.toon.set(key, m.name.endsWith("_FX") || m.name === "Dark_Violet" ? new T.MeshBasicMaterial({ color: m.name === "White_FX" ? 0xfff0b8 : 0xb067ff, side: T.DoubleSide })
-    : new T.MeshToonMaterial({ color: m.color, gradientMap: K.ramp, emissive: m.emissive, emissiveIntensity: .8, side: m.side }));
+    : new T.MeshToonMaterial({ color: new T.Color(...c), gradientMap: K.ramp, emissive: new T.Color(...m.glow), emissiveIntensity: .8, side }));
   return K.toon.get(key);
 };
-// Loads every fighter into parent, two at a time so the page stays smooth. each(key, figure) is called as they arrive.
-export async function loadFigures(parent, lite, each) {
-  const queue = ["wp", "bp", "wn", "bn", "wb", "bb", "wq", "bq", "wr", "br", "wk", "bk"], ink = lite ? K.bold : K.thin;
+// A figure from its file: joints as groups, each with its meshes. solid is all of it but the strike arc.
+function build(d, field) {
+  const joints = {}, solid = [], root = new T.Group(), all = d.joints.map(j => { const g = joints[j.name] = new T.Group(); g.position.set(...j.at); return g; });
+  d.joints.forEach((j, i) => (j.parent < 0 ? root : all[j.parent]).add(all[i]));
+  for (const m of d.meshes) {
+    const g = new T.BufferGeometry(), at = (a, k) => new T.BufferAttribute(Float32Array.from(a, v => v / k), 3); g.setAttribute("position", at(m.pos, 1000)); g.setAttribute("normal", at(m.nor, 99)); g.setIndex(m.idx);
+    const o = new T.Mesh(g, convert(d.materials[m.material], field)); all[m.joint].add(o); if (d.joints[m.joint].name !== "StrikeArc") solid.push(o);
+  }
+  return { root, joints, solid };
+}
+// Loads every fighter into parent, two at a time so the page stays smooth. field: they are for the 3D board. each(key, figure) is called as they arrive.
+export async function loadFigures(parent, field, each) {
+  const queue = ["wp", "bp", "wn", "bn", "wb", "bb", "wq", "bq", "wr", "br", "wk", "bk"], ink = field ? K.bold : K.thin;
   await Promise.all([0, 1].map(async () => {
     for (let k; (k = queue.shift());) {
-      const g = (await K.loader.loadAsync(file(k, lite))).scene, joints = {}, meshes = [];
-      g.traverse(o => { if (o.isMesh) meshes.push(o); const n = /^(?:White|Dark)_[A-Z][a-z]+_([A-Za-z]+)$/.exec(o.name); if (n && !o.isMesh) joints[n[1]] = o; });
-      const solid = meshes.filter(o => { for (let p = o; p; p = p.parent) if (p === joints.StrikeArc) return false; return true; });
-      for (const o of meshes) o.material = convert(o.material, lite);
-      const lean = new T.Group(), top = new T.Group(); lean.add(g); top.add(lean); top.visible = false;
+      const res = await fetch(file(k)); if (!res.ok) throw new Error("no figure " + k);
+      const { root, joints, solid } = build(await res.json(), field);
+      const lean = new T.Group(), top = new T.Group(); lean.add(root); top.add(lean); top.visible = false;
       const fig = { top, lean, joints, solid }; fig.bricks = split(fig, solid);
       for (const o of solid) o.add(new T.Mesh(o.geometry, ink));
       parent.add(top); each(k, fig);

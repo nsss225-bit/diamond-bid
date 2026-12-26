@@ -1,13 +1,13 @@
-"""Builds the 12 fighters of the chess set in Blender and exports one GLB per piece for the game.
+"""Builds the 12 fighters of the chess set in Blender and exports each piece for the game.
 
-    python build_set.py [--blend set.blend] [--sheet sheet.png] [--glb ../models] [--only White_King,...] [--detail 0.5]
+    python build_set.py [--blend set.blend] [--sheet sheet.png] [--json ../models] [--glb folder] [--only White_King,...] [--detail 0.5]
 
 Needs `pip install bpy`; it also runs in Blender's Scripting tab. It grew out of the Chess_Anime_Set blockout:
 same collections, roots, materials, roster and heights, with the proxies replaced by modelled parts.
 Every figure faces -Y. Joints are empties (Hips, Torso, Head, ArmR, ForeR, …) that the game rotates;
 their names are what js/duel3d.js looks for.
 """
-import bpy, bmesh, math, sys, os
+import bpy, bmesh, math, sys, os, json
 from mathutils import Vector, Matrix
 from math import sin, cos, pi, radians
 
@@ -460,6 +460,37 @@ for i, (role, h, r) in enumerate(PIECES):
         f = Figure(side, role, h, r, (i - 2.5) * 1.9); pedestal(f); ROLES[role](f); strike_arc(f); f.finish(); figs.append(f)
 
 # ---------------------------------------------------------------- output
+def as_json(f):
+    """Plain numbers the game reads itself: joints, and per joint and material a mesh in thousandths, y up, normals in 99ths."""
+    yup = lambda v: (v[0], v[2], -v[1]); joints, index, mats, meshes = [], {}, [], []
+    for p in f.parts.values():
+        up = p.empty.parent; index[p.empty] = len(joints)
+        joints.append(dict(name=p.name, parent=index.get(up, -1), at=[round(c, 4) for c in yup(p.empty.location)]))
+    for p in f.parts.values():
+        for o in p.empty.children:
+            if o.type != "MESH": continue
+            me = o.data; me.calc_loop_triangles(); normals = me.corner_normals; by = {}
+            for t in me.loop_triangles: by.setdefault(t.material_index, []).append(t)
+            for mi, tris in by.items():
+                m = me.materials[mi]
+                if m not in mats: mats.append(m)
+                seen, pos, nor, idx = {}, [], [], []
+                for t in tris:
+                    for l, v in zip(t.loops, t.vertices):
+                        k = tuple(round(c * 1000) for c in yup(me.vertices[v].co)) + tuple(round(c * 99) for c in yup(normals[l].vector))
+                        if k not in seen: seen[k] = len(seen); pos.extend(k[:3]); nor.extend(k[3:])
+                        idx.append(seen[k])
+                meshes.append(dict(joint=index[p.empty], material=mats.index(m), pos=pos, nor=nor, idx=idx))
+    def look(m):
+        b = m.node_tree.nodes["Principled BSDF"].inputs; e = b["Emission Strength"].default_value
+        return dict(name=m.name, color=[round(c, 4) for c in b["Base Color"].default_value[:3]], glow=[round(min(1, c * e), 4) for c in b["Emission Color"].default_value[:3]], double=not m.use_backface_culling)
+    return dict(joints=joints, materials=[look(m) for m in mats], meshes=meshes)
+if opt("--json"):
+    out = os.path.abspath(opt("--json")); os.makedirs(out, exist_ok=True)
+    for f in figs:
+        path = os.path.join(out, f.id.lower() + ".json")
+        with open(path, "w") as h: json.dump(as_json(f), h, separators=(",", ":"))
+        print("JSON", f.id, os.path.getsize(path) // 1024, "KB")
 if opt("--glb"):
     out = os.path.abspath(opt("--glb")); os.makedirs(out, exist_ok=True)
     for f in figs:
