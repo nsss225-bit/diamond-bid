@@ -47,3 +47,7 @@ The menu offers Dry and Storm (`SET.sky`). `GFX.weather()` switches the lights, 
 ## Steering
 
 `PHY.drive` in `js/physics.js` gives human drivers a wheel that takes time to turn and less lock at speed. `SENS` holds the Calm, Normal and Quick settings from the pause screen. Computer drivers steer without it.
+
+## The boulder cliffs
+
+`js/cliff-model.js` holds the scanned [Namaqualand Cliff 01](https://polyhaven.com/a/namaqualand_cliff_01) at three levels of detail. `RACE.cliffs()` in `js/race.js` bends it along every canyon wall and sets out rock piles. `cliffMat()` in `js/materials.js` colours it. `tools/pack_cliff.py` makes the model file. `tools/prepare_scans2.py` makes `cliff`, `redsand`, `wall` and `sky-day` from the Poly Haven downloads, so run it after `prepare_scans.py`, which writes an older `sky-day.jpg`.

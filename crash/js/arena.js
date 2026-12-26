@@ -13,11 +13,11 @@ function groundH(x, z) {
 const ARENA = { g: new THREE.Group(), torches: [] };
 /* Real photographed skies (Poly Haven, CC0), turned so the sun in the picture is where the light comes from */
 function buildSky() {
-  const m = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 24), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, uniforms: { uSun: { value: SUN }, uT: U.time, uStorm: U.storm, uFlash: U.flash, day: { value: SCAN.day }, bad: { value: SCAN.storm }, az: { value: .5996 - Math.atan2(SUN.z, SUN.x) / 6.283185 } }, vertexShader: 'varying vec3 vD;void main(){vD=position;vec4 p=projectionMatrix*mat4(mat3(viewMatrix))*vec4(position,1.);gl_Position=p.xyww;}', fragmentShader: SKY_GLSL + `varying vec3 vD;uniform float uT,az;uniform sampler2D day,bad;
+  const m = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 24), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, uniforms: { uSun: { value: SUN }, uT: U.time, uStorm: U.storm, uFlash: U.flash, day: { value: SCAN.day }, bad: { value: SCAN.storm }, az: { value: .6069 - Math.atan2(SUN.z, SUN.x) / 6.283185 } }, vertexShader: 'varying vec3 vD;void main(){vD=position;vec4 p=projectionMatrix*mat4(mat3(viewMatrix))*vec4(position,1.);gl_Position=p.xyww;}', fragmentShader: SKY_GLSL + `varying vec3 vD;uniform float uT,az;uniform sampler2D day,bad;
     void main(){vec3 d=normalize(vD);float s=dot(d,uSun),e=clamp(asin(clamp(d.y,-1.,1.))/1.5708,.002,.998);vec2 u=vec2(atan(d.z,d.x)/6.283185+az,e);
       vec3 c=texture2D(day,u).rgb; c=pow(c,vec3(1.12))*1.42; c+=vec3(1.3,1.1,.8)*pow(max(s,0.),40.)*.35+vec3(3.,2.6,2.)*pow(max(s,0.),700.); 
       vec3 b=texture2D(bad,u+vec2(uT*.0006,0.)).rgb; b=pow(b*2.5,vec3(1.5))*vec3(.80,.84,.88)*(1.+uFlash*1.6);
-      c=mix(c,b,uStorm); c=mix(hazeCol(d),c,smoothstep(.01,mix(.20,.34,uStorm),d.y));
+      c=mix(c,b,uStorm); /* the far hills in the picture stay visible through the dust */ c=mix(hazeCol(d),c,mix(smoothstep(-.01,.05,d.y)*.42+.58*smoothstep(.05,.24,d.y),smoothstep(.01,.34,d.y),uStorm));
       c+=vec3(30.,26.,20.)*smoothstep(.99945,.99975,s)*(1.-uStorm);gl_FragColor=vec4(c,1.);}` }));
   m.frustumCulled = false; m.renderOrder = -1; return m;
 }

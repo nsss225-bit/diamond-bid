@@ -25,7 +25,7 @@ function makeSurface(size, heightFn, colorFn, bump, roughFn) {
   return { A: T(A, true), B: T(B) };
 }
 /* Photographed ground and rock (Poly Haven, CC0): a = colour, b = normal x, normal y, roughness */
-const SCAN = {}, SCANS = { sandstone: 1, rock: 1, dirt: 1, gravel: 1 };
+const SCAN = {}, SCANS = { sandstone: 1, rock: 1, dirt: 1, gravel: 1, redsand: 1, wall: 1, cliff: 1 };
 async function loadScans(aniso) {
   const L = new THREE.TextureLoader(), get = async (f, srgb) => { const t = await L.loadAsync('models/' + f + '.jpg'); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = aniso; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; };
   await Promise.all([...Object.keys(SCANS).map(async k => { const [a, b] = await Promise.all([get(k + '-a', true), get(k + '-b')]); SCAN[k] = { a, b }; }), ...['day', 'storm'].map(async k => { const t = await get('sky-' + k, true); t.wrapT = THREE.ClampToEdgeWrapping; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; SCAN[k] = t; })]);
@@ -65,7 +65,7 @@ function surfaceMat(kind, o = {}) {
   const s = SURF[o.surf || 'rock'], m = new THREE.MeshStandardMaterial({ vertexColors: !!o.vc, metalness: o.metal || 0, roughness: 1, color: o.color ?? 0xffffff, side: o.side || THREE.FrontSide });
   const world = !o.object;
   m.onBeforeCompile = sh => {
-    Object.assign(sh.uniforms, { tA: { value: s.A }, tB: { value: s.B }, rA: { value: SURF.rough.A }, rB: { value: SURF.rough.B }, cA: { value: SURF.rock.A }, cB: { value: SURF.rock.B }, gA: { value: SURF.grit.A }, gB: { value: SURF.grit.B }, sA: { value: SCAN.sandstone.a }, sB: { value: SCAN.sandstone.b }, kA: { value: SCAN.rock.a }, kB: { value: SCAN.rock.b }, dA: { value: SCAN.dirt.a }, dB: { value: SCAN.dirt.b }, vA: { value: SCAN.gravel.a }, vB: { value: SCAN.gravel.b }, uT: U.time, uSunV: U.sunV, uWet: U.wet });
+    Object.assign(sh.uniforms, { tA: { value: s.A }, tB: { value: s.B }, rA: { value: SURF.rough.A }, rB: { value: SURF.rough.B }, cA: { value: SURF.rock.A }, cB: { value: SURF.rock.B }, gA: { value: SURF.grit.A }, gB: { value: SURF.grit.B }, sA: { value: SCAN.sandstone.a }, sB: { value: SCAN.sandstone.b }, kA: { value: SCAN.rock.a }, kB: { value: SCAN.rock.b }, dA: { value: SCAN.dirt.a }, dB: { value: SCAN.dirt.b }, vA: { value: SCAN.gravel.a }, vB: { value: SCAN.gravel.b }, eA: { value: SCAN.redsand.a }, eB: { value: SCAN.redsand.b }, wA: { value: SCAN.wall.a }, wB: { value: SCAN.wall.b }, uT: U.time, uSunV: U.sunV, uWet: U.wet });
     sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>
       varying vec3 vTP; varying vec3 vTN; attribute float metal; varying float vMetal; ${kind === 'terrain' ? 'attribute vec3 road; varying vec3 vRoad;' : ''}`)
       .replace('#include <fog_vertex>', `vMetal=metal; ${kind === 'terrain' ? 'vRoad=road;' : ''}
@@ -75,7 +75,7 @@ function surfaceMat(kind, o = {}) {
       #endif
       vTP=(modelMatrix*q_).xyz; vTN=normalize(mat3(modelMatrix)*qn_);` : 'vTP=position; vTN=normal;'}`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-      uniform sampler2D tA,tB,rA,rB,cA,cB,gA,gB,sA,sB,kA,kB,dA,dB,vA,vB; uniform float uT,uWet; uniform vec3 uSunV; varying vec3 vTP; varying vec3 vTN; varying float vMetal; varying vec3 vRoad;
+      uniform sampler2D tA,tB,rA,rB,cA,cB,gA,gB,sA,sB,kA,kB,dA,dB,vA,vB,eA,eB,wA,wB; uniform float uT,uWet; uniform vec3 uSunV; varying vec3 vTP; varying vec3 vTN; varying float vMetal; varying vec3 vRoad;
       vec3 gD; float gR; float gE; float gM;
       vec3 triW(vec3 n){vec3 w=pow(abs(n),vec3(4.));return w/(w.x+w.y+w.z);}
       vec4 tri(sampler2D t,vec3 p,vec3 w){return texture2D(t,p.zy)*w.x+texture2D(t,p.xz)*w.y+texture2D(t,p.xy)*w.z;}
@@ -83,7 +83,7 @@ function surfaceMat(kind, o = {}) {
         a.xy=a.xy*2.-1.;b.xy=b.xy*2.-1.;c.xy=c.xy*2.-1.;
         return vec4(vec3(0.,a.y,a.x)*w.x+vec3(b.x,0.,b.y)*w.y+vec3(c.x,c.y,0.)*w.z,a.z*w.x+b.z*w.y+c.z*w.z);}
       /* scans hold plain colour: divide by their average to get detail that can tint any rock */
-      const vec3 mS=vec3(0.404,0.234,0.118),mK=vec3(0.169,0.113,0.071),mD=vec3(0.378,0.303,0.160),mV=vec3(0.178,0.142,0.078);
+      const vec3 mS=vec3(0.404,0.234,0.118),mK=vec3(0.169,0.113,0.071),mD=vec3(0.378,0.303,0.160),mV=vec3(0.178,0.142,0.078),mE=vec3(0.215,0.104,0.057),mW=vec3(0.271,0.212,0.154);
       vec3 soft(vec3 c,float k){return mix(vec3(dot(c,vec3(.3,.59,.11))),c,k);}
       vec3 strata(vec3 p,float n){float y=p.y+n*1.1; float a=sin(y*.55)*.5+.5,b=sin(y*1.7+1.3)*.5+.5,c=sin(y*.19+2.)*.5+.5;
         vec3 k=mix(vec3(.40,.185,.105),vec3(.55,.310,.185),a); k=mix(k,vec3(.27,.120,.075),b*.45); return mix(k,vec3(.63,.42,.27),c*c*.5);}
@@ -113,6 +113,8 @@ const BODY = {
     vec3 sand=mix(vec3(.520,.375,.240)*fine,vec3(.550,.355,.210)*hard,m1); sand*=mix(.80,1.14,b2.w);
     vec2 n2=mix((dn.xy*2.-1.)*.9+(dn2*2.-1.)*.45,(hn.xy*2.-1.)*vec2(1.,1.)*1.25+(hn2*2.-1.)*.6,m1)*mix(1.,.55,far)+(b1.xy*2.-1.)*.30; gD=vec3(n2.x,0.,-n2.y); gR=mix(dn.z,hn.z,m1);
     float wn=b2.w*9.; float rp=dot(u,vec2(.93,.36))*9.5+wn*2.2, rk1=smoothstep(.46,.68,texture2D(tB,u*.009).w)*smoothstep(34.,9.,dst)*smoothstep(.86,.97,N_.y)*(1.-m1); float rs=sin(rp); gD.xz+=vec2(.93,.36)*cos(rp+rs*.6)*.16*rk1; sand*=1.+rs*.035*rk1;
+    /* red sand blown into drifts, mostly off the road */
+    float dr=smoothstep(.50,.66,texture2D(tB,u*.0073+.11).w+(b2.w-.5)*.30)*smoothstep(3.,8.,abs(vRoad.x))*smoothstep(.80,.93,N_.y); vec3 e1=texture2D(eA,u*.31).rgb/mE; vec2 en=texture2D(eB,u*.31).xy*2.-1., e2=texture2D(eB,rt*u*.045).xy*2.-1.; sand=mix(sand,vec3(.500,.262,.142)*e1*mix(.86,1.12,b1.w),dr*.88); gD.xz=mix(gD.xz,en*vec2(1.5,-1.5)+e2*1.6,dr*.85);
     /* gravel lies in patches and along the edges of the road */
     float gv=smoothstep(.60,.42,texture2D(tB,u*.013+.6).w+(b1.w-.5)*.3); gv=max(gv,smoothstep(1.6,.2,abs(abs(vRoad.x)-5.2)+(b1.w-.5)*2.)*vRoad.z*.8); vec3 g1=texture2D(vA,u*.52).rgb/mV; vec4 gb=texture2D(vB,u*.52); sand=mix(sand,vec3(.400,.325,.245)*soft(g1,.6)*mix(vec3(1.),soft(d2,.4),.5),gv*.85); gD.xz=mix(gD.xz,(gb.xy*2.-1.)*vec2(1.5,-1.5),gv*.7);
     vec3 rk=tri(kA,p_*.21,w_).rgb/mK; vec4 rn=triN(kB,p_*.21,w_), rc=triN(cB,p_*.09,w_); rk=soft(rk,.7)*mix(.7,1.2,tri(sA,p_*.05,w_).r/mS.r)*strata(p_,rk.r*.5)*.95;
@@ -143,13 +145,18 @@ const BODY = {
   stone: () => `
     float R_=length(p_.xz), an=atan(p_.z,p_.x); vec3 T_=vec3(-p_.z,0.,p_.x)/R_; float flat_=w_.y, rl=abs(dot(N_,T_)); vec2 bu=flat_>.5?vec2(an*R_,R_):vec2(mix(an*56.,R_,step(.7,rl)),p_.y);
     vec4 rn=triN(tB,p_*.23,w_), r2=triN(tB,p_*1.1,w_); vec3 a=tri(tA,p_*.23,w_).rgb*mix(.72,1.18,tri(tA,p_*1.1,w_).r); a*=mix(vec3(1.),soft(tri(kA,p_*.37,w_).rgb/mK,.7),.9); rn.xyz=rn.xyz*.5+triN(kB,p_*.37,w_).xyz*1.2; float big=tri(rA,p_*.05,w_).r, md=tri(rA,p_*.31+.3,w_).r;
+    float brick=step(diffuseColor.g*1.7,diffuseColor.r); vec3 base_=diffuseColor.rgb;
     vec2 bz=diffuseColor.r>diffuseColor.g*1.7?vec2(.62,.19):vec2(1.75,.64); vec2 bq=bu/bz; float row=floor(bq.y); bq.x+=row*.5+fract(sin(row*12.9)*43.7)*.3; vec2 bi=floor(bq), bf=fract(bq); float br=fract(sin(dot(bi,vec2(12.9,78.2)))*437.5);
     float fw=max(fwidth(bu.x),fwidth(bu.y)), fade=smoothstep(.45,.05,fw); vec2 e=min(bf,1.-bf)*bz+(md-.6)*.045; float jn=smoothstep(.005,.045+fw,e.x)*smoothstep(.005,.04+fw,e.y); jn=mix(.8,jn,fade);
     float chip=smoothstep(.50,.38,rn.w*.6+md*.4+min(e.x,e.y)*.5);
     vec3 c=diffuseColor.rgb*a*1.25*mix(.72,1.12,br)*mix(.62,1.12,big); c*=mix(.34,1.,jn); c=mix(c,c*vec3(.62,.52,.46),chip*.8);
     float side=1.-flat_, vs=texture2D(rA,vec2(an*7.,p_.y*.035)).r; c*=mix(1.,smoothstep(.40,.72,vs)*.62+.40,side*.8);
     c=mix(c,vec3(.30,.19,.12)*a,smoothstep(4.2,1.8,p_.y)*side*.7); c=mix(c,vec3(.52,.34,.21)*a*1.2,smoothstep(.45,.8,flat_*(.55+md*.6))*step(0.,N_.y)*.6);
-    vec2 bd=vec2(smoothstep(.09,0.,(1.-bf.x)*bz.x)-smoothstep(.09,0.,bf.x*bz.x),smoothstep(.07,0.,(1.-bf.y)*bz.y)-smoothstep(.07,0.,bf.y*bz.y))*.7*fade; gD=rn.xyz*1.05+r2.xyz*.7*fade+(flat_>.5?T_*bd.x:T_*bd.x*(1.-step(.7,rl))+vec3(0.,bd.y,0.)); gR=mix(.82,1.,rn.w); diffuseColor.rgb=c*.8;`,
+    vec2 bd=vec2(smoothstep(.09,0.,(1.-bf.x)*bz.x)-smoothstep(.09,0.,bf.x*bz.x),smoothstep(.07,0.,(1.-bf.y)*bz.y)-smoothstep(.07,0.,bf.y*bz.y))*.7*fade; gD=rn.xyz*1.05+r2.xyz*.7*fade+(flat_>.5?T_*bd.x:T_*bd.x*(1.-step(.7,rl))+vec3(0.,bd.y,0.)); gR=mix(.82,1.,rn.w); diffuseColor.rgb=c*.8;
+    /* photographed block wall, wrapped round the ring (68 repeats) */
+    if(brick<.5&&flat_<.5){ vec3 px=dFdx(p_),py=dFdy(p_); float rad_=step(.7,rl); vec2 wu=bu/5.1744, gx=vec2(mix(dot(px,T_)*56./R_,dot(px,N_.xzy*0.+vec3(p_.x,0.,p_.z)/R_),rad_),px.y)/5.1744, gy=vec2(mix(dot(py,T_)*56./R_,dot(py,vec3(p_.x,0.,p_.z)/R_),rad_),py.y)/5.1744;
+      vec3 w1=textureGrad(wA,wu,gx,gy).rgb/mW; vec3 w2=textureGrad(wB,wu,gx,gy).rgb; vec2 wn=w2.xy*2.-1.; vec3 wc=base_*w1*mix(.70,1.12,big)*mix(.86,1.08,md); wc*=mix(1.,smoothstep(.40,.72,vs)*.55+.48,.7); wc=mix(wc,vec3(.34,.20,.12)*w1,smoothstep(4.6,1.6,p_.y)*.6);
+      diffuseColor.rgb=wc*.86; gD=mix(T_,vec3(p_.x,0.,p_.z)/R_,rad_)*wn.x*1.5+vec3(0.,wn.y*1.5,0.)+rn.xyz*.35; gR=mix(.75,1.,w2.z); }`,
   cloth: () => `
     vec4 rn=triN(tB,p_*7.,w_); vec3 a=mix(vec3(.9),tri(tA,p_*7.,w_).rgb,.6); float blot=tri(rA,p_*1.7,w_).r;
     vec4 fo=triN(rB,p_*vec3(1.5,.8,1.5)+.2,w_); gD=rn.xyz*.45+fo.xyz*.9*(1.-vMetal); gM=vMetal; gR=mix(.92,.42,vMetal); diffuseColor.rgb*=a*mix(.76,1.08,smoothstep(.35,.8,blot));`,
@@ -162,6 +169,26 @@ const BODY = {
     float dust=smoothstep(.75,.15,p_.y)*.5; diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.50,.30,.17),dust*(1.-vMetal*.5));
     gD=rn.xyz*mix(.06,.7,rust); float chrome=step(.9,vMetal); gM=mix(mix(.35,0.,rust),1.,chrome); gR=mix(mix(.34,.95,max(rust,dust)),.16+dust*.6,chrome); if(vMetal>.4&&vMetal<.9){gM=0.;gR=.85;}`,
 };
+/* The scanned cliff: its own photograph and bumps, plus finer rock close up, dust at the foot and on ledges, and rain. aC = height above the road / 16 m, tint */
+function cliffMat() {
+  const m = new THREE.MeshStandardMaterial({ map: SCAN.cliff.a, normalMap: SCAN.cliff.b, normalScale: new THREE.Vector2(1.25, 1.25), shadowSide: THREE.DoubleSide, roughness: 1, metalness: 0 });
+  m.onBeforeCompile = sh => {
+    Object.assign(sh.uniforms, { kA: { value: SCAN.rock.a }, kB: { value: SCAN.rock.b }, rA: { value: SURF.rough.A }, uWet: U.wet });
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aC;varying vec4 vC_;varying vec3 vTP,vTN;').replace('#include <fog_vertex>', 'vC_=aC;vTP=(modelMatrix*vec4(transformed,1.)).xyz;vTN=normalize(mat3(modelMatrix)*normal);');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+      uniform sampler2D kA,kB,rA;uniform float uWet;varying vec4 vC_;varying vec3 vTP,vTN;vec3 gD;`)
+      .replace('#include <map_fragment>', `vec3 t_=texture2D(map,vMapUv).rgb; float g_=dot(t_,vec3(.3,.59,.11)); t_=mix(t_,vec3(g_)*vec3(1.22,.98,.76),smoothstep(.0,.05,t_.g-t_.r)*.9+.25); /* moss becomes dry rock */
+      vec3 N_=normalize(vTN),w_=pow(abs(N_),vec3(4.)); w_/=w_.x+w_.y+w_.z; vec3 p_=vTP*.42; vec3 k1=(texture2D(kA,p_.zy)*w_.x+texture2D(kA,p_.xz)*w_.y+texture2D(kA,p_.xy)*w_.z).rgb/vec3(.169,.113,.071);
+      vec3 a=texture2D(kB,p_.zy).xyz*2.-1.,b=texture2D(kB,p_.xz).xyz*2.-1.,c=texture2D(kB,p_.xy).xyz*2.-1.; gD=vec3(0.,a.y,a.x)*w_.x+vec3(b.x,0.,b.y)*w_.y+vec3(c.x,c.y,0.)*w_.z;
+      float mac=texture2D(rA,vec2(vTP.x+vTP.z,vTP.y*1.6)*.013).r, vs=texture2D(rA,vec2((vTP.x+vTP.z)*.035,vTP.y*.009)).r;
+      t_*=vec3(2.75,1.90,1.42)*mix(vec3(1.),mix(vec3(dot(k1,vec3(.33))),k1,.4),.62)*mix(.74,1.16,mac)*mix(.88,1.12,vC_.y); t_*=mix(1.,smoothstep(.36,.84,vs)*.42+.66,1.-w_.y);
+      float du=smoothstep(.62,.92,N_.y+(k1.r-1.)*.12)*.75; du=max(du,smoothstep(.13,.0,vC_.x+(k1.r-1.)*.03)*.7); t_=mix(t_,vec3(.40,.285,.185)*mix(1.,k1.r,.3),du); gD*=1.-du*.6;
+      diffuseColor.rgb*=t_*mix(1.,.60,uWet);`)
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=mix(.97,.62,uWet);')
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal=normalize(normal+(viewMatrix*vec4(gD,0.)).xyz*.8);');
+  };
+  m.customProgramCacheKey = () => 'cliff'; MATS.push(m); return m;
+}
 /* Thin cloth and leaves: light passes through from behind (subsurface scattering look). */
 function thinMat(color, trans, o = {}) {
   const m = new THREE.MeshStandardMaterial({ color, side: THREE.DoubleSide, roughness: .9, ...o.mat });
