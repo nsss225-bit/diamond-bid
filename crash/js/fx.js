@@ -36,7 +36,20 @@ class Particles {
   hit(p, n, blood) { for (let i = 0; i < (blood ? 7 : 6); i++) blood ? this.emit(p.x, p.y, p.z, rand(-1.4, 1.4), rand(0, 1.8), rand(-1.4, 1.4), .42, .02, .01, .85, .07, .32, rand(.2, .45), 0, 5) : this.emit(p.x, p.y, p.z, n.x * rand(1, 3) + rand(-.8, .8), n.y * rand(1, 3) + rand(0, 1), n.z * rand(1, 3) + rand(-.8, .8), .85, .52, .30, .7, .08, .6, rand(.3, .8), 0, 1.5, 4); }
   boom(x, y, z) { for (let i = 0; i < 26; i++) this.emit(x, y + .5, z, rand(-7, 7), rand(0, 8), rand(-7, 7), 9, 3.4, .7, 1, 1, 3.4, rand(.25, .55), 1, 0, 4); for (let i = 0; i < 26; i++) this.emit(x, y + .5, z, rand(-5, 5), rand(1, 6), rand(-5, 5), .16, .11, .08, .8, 1.2, 5, rand(1.2, 2.8), 0, -.6, 2); for (let i = 0; i < 22; i++) this.emit(x, y + .3, z, rand(-12, 12), rand(3, 13), rand(-12, 12), 12, 6, 1.6, 1, .16, .05, rand(.5, 1.1), 1, 14, .5); }
 }
+/* Rain: a box of drops that travels with each camera. Streaks lean with the wind and with the speed of the camera. */
+class Rain {
+  constructor(n = 5200) {
+    const g = new THREE.InstancedBufferGeometry(), a = new Float32Array(n * 4); for (let i = 0; i < a.length; i++) a[i] = Math.random(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); g.setAttribute('sd', new THREE.InstancedBufferAttribute(a, 4)); g.instanceCount = n; this.v = new V3(); this.dry = 0;
+    this.m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor, uniforms: { t: U.time, c: { value: new V3() }, rv: { value: new V3() }, h: { value: 700 }, k: { value: 1 }, fl: U.flash },
+      vertexShader: 'attribute vec4 sd;uniform float t,h;uniform vec3 c,rv;varying vec2 q;varying float a;void main(){vec3 B=vec3(34.,20.,34.),w=vec3(3.2,-17.-sd.w*6.,2.); vec3 p=c+mod(sd.xyz*B+w*t-c,B)-B*.5; vec3 s=(w+rv)*.026; vec4 A=viewMatrix*vec4(p,1.),D=viewMatrix*vec4(p-s,1.); vec2 e=normalize(D.xy/max(-D.z,.1)-A.xy/max(-A.z,.1)+1e-5); vec4 v=mix(A,D,position.y); float wd=max(.0045+sd.w*.004,-v.z*.55/(h*projectionMatrix[1][1])); v.xy+=vec2(-e.y,e.x)*position.x*wd; q=vec2(position.x,position.y); float L=length(A.xyz); a=smoothstep(.7,2.5,L)*smoothstep(17.,9.,L)*min(1.,.0052/wd)*(.35+.65*sd.w)*step(.3,-A.z)*step(.3,-D.z); gl_Position=projectionMatrix*v;}',
+      fragmentShader: 'varying vec2 q;varying float a;uniform float k,fl;void main(){float e=a*k*(1.-q.x*q.x)*smoothstep(0.,.25,q.y)*smoothstep(1.,.6,q.y)*.42;gl_FragColor=vec4(vec3(.62,.68,.74)*(1.+fl*2.)*e,e*.55);}' });
+    this.mesh = new THREE.Mesh(g, this.m); this.mesh.frustumCulled = false; this.mesh.renderOrder = 3;
+  }
+  /* called before each view is drawn; under a long rock roof it stays dry */
+  aim(cam) { const u = this.m.uniforms, p = u.c.value, Q = cam.userData, t = U.time.value, dt = t - (Q.rt ?? t); p.setFromMatrixPosition(cam.matrixWorld); if (dt > .001 && dt < .12) { const v = Q.rv ||= new V3(); v.lerp(this.v.copy(Q.rp).sub(p).divideScalar(dt).clampLength(0, 60), .35); u.rv.value.copy(v); } if (dt || !Q.rp) { (Q.rp ||= new V3()).copy(p); Q.rt = t; } const c = G.race && (G.views?.find(v => v.cam === cam)?.c || G.humans[0]); let d = 0; if (c && c.r) for (const [m, l] of RACE.ROOFS) if (l > 40) d = Math.max(d, 1 - sstep(l / 2 - 5, l / 2 + 7, Math.abs(((c.r.prog - 6) % RACE.len + RACE.len) % RACE.len - m))); this.dry = d; u.k.value = 1 - d; u.h.value = G.fx.m.uniforms.h.value; }
+}
 const SND = {
+  rainy(v) { if (!this.c) return; if (!this.rn) { const c = this.c, s = c.createBufferSource(), f = c.createBiquadFilter(); this.rn = c.createGain(); this.rn.gain.value = 0; s.buffer = this.nb; s.loop = true; f.type = 'highpass'; f.frequency.value = 2600; s.connect(f); f.connect(this.rn); this.rn.connect(this.out); s.start(); } this.rn.gain.setTargetAtTime(v * (1 - (GFX.rain?.dry || 0) * .8), this.c.currentTime, .3); },
   on: true, v: 0, beat: 0, nextBeat: 0,
   init() {
     if (this.c) { this.c.resume?.(); return; }

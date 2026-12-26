@@ -2,15 +2,15 @@
 /* Copied from the shooter; the sand here is dry.
    Procedural surfaces (noise -> colour, normal and roughness maps) and the shaders that use them. */
 const SUN = new V3(-.62, .30, -.72).normalize();
-const U = { time: { value: 0 }, sun: { value: SUN }, sunV: { value: new V3() } };
+const U = { time: { value: 0 }, sun: { value: SUN }, sunV: { value: new V3() }, wet: { value: 0 }, storm: { value: 0 }, flash: { value: 0 } };
 
 const SKY_GLSL = `
-uniform vec3 uSun;
-vec3 hazeCol(vec3 d){ float s=max(dot(d,uSun),0.); return mix(vec3(.62,.40,.25),vec3(1.5,.86,.40),pow(s,5.)*.8+.2*s); }
+uniform vec3 uSun; uniform float uStorm,uFlash;
+vec3 hazeCol(vec3 d){ float s=max(dot(d,uSun),0.); return mix(mix(vec3(.60,.42,.29),vec3(1.4,.86,.45),pow(s,5.)*.8+.2*s),vec3(.33,.37,.40)+vec3(.13,.13,.12)*pow(s,2.)+vec3(.5,.55,.65)*uFlash,uStorm); }
 vec3 skyCol(vec3 d){
   float s=max(dot(d,uSun),0.), h=clamp(d.y,0.,1.);
   vec3 c=mix(hazeCol(d),vec3(.30,.36,.42),pow(h,.42)*.92);
-  c+=vec3(1.4,.74,.30)*pow(s,14.)*.55+vec3(2.6,1.7,.9)*pow(s,120.);
+  c+=(vec3(1.4,.74,.30)*pow(s,14.)*.55+vec3(2.6,1.7,.9)*pow(s,120.))*(1.-uStorm); c=mix(c,hazeCol(d)*mix(1.,.62,pow(h,.5)),uStorm);
   return c;
 }`;
 
@@ -63,7 +63,7 @@ function surfaceMat(kind, o = {}) {
   const s = SURF[o.surf || 'rock'], m = new THREE.MeshStandardMaterial({ vertexColors: !!o.vc, metalness: o.metal || 0, roughness: 1, color: o.color ?? 0xffffff, side: o.side || THREE.FrontSide });
   const world = !o.object;
   m.onBeforeCompile = sh => {
-    Object.assign(sh.uniforms, { tA: { value: s.A }, tB: { value: s.B }, rA: { value: SURF.rough.A }, rB: { value: SURF.rough.B }, cA: { value: SURF.rock.A }, cB: { value: SURF.rock.B }, gA: { value: SURF.grit.A }, gB: { value: SURF.grit.B }, uT: U.time, uSunV: U.sunV });
+    Object.assign(sh.uniforms, { tA: { value: s.A }, tB: { value: s.B }, rA: { value: SURF.rough.A }, rB: { value: SURF.rough.B }, cA: { value: SURF.rock.A }, cB: { value: SURF.rock.B }, gA: { value: SURF.grit.A }, gB: { value: SURF.grit.B }, uT: U.time, uSunV: U.sunV, uWet: U.wet });
     sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>
       varying vec3 vTP; varying vec3 vTN; attribute float metal; varying float vMetal; ${kind === 'terrain' ? 'attribute vec3 road; varying vec3 vRoad;' : ''}`)
       .replace('#include <fog_vertex>', `vMetal=metal; ${kind === 'terrain' ? 'vRoad=road;' : ''}
@@ -73,7 +73,7 @@ function surfaceMat(kind, o = {}) {
       #endif
       vTP=(modelMatrix*q_).xyz; vTN=normalize(mat3(modelMatrix)*qn_);` : 'vTP=position; vTN=normal;'}`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-      uniform sampler2D tA,tB,rA,rB,cA,cB,gA,gB; uniform float uT; uniform vec3 uSunV; varying vec3 vTP; varying vec3 vTN; varying float vMetal; varying vec3 vRoad;
+      uniform sampler2D tA,tB,rA,rB,cA,cB,gA,gB; uniform float uT,uWet; uniform vec3 uSunV; varying vec3 vTP; varying vec3 vTN; varying float vMetal; varying vec3 vRoad;
       vec3 gD; float gR; float gE; float gM;
       vec3 triW(vec3 n){vec3 w=pow(abs(n),vec3(4.));return w/(w.x+w.y+w.z);}
       vec4 tri(sampler2D t,vec3 p,vec3 w){return texture2D(t,p.zy)*w.x+texture2D(t,p.xz)*w.y+texture2D(t,p.xy)*w.z;}
@@ -84,7 +84,7 @@ function surfaceMat(kind, o = {}) {
         vec3 k=mix(vec3(.50,.235,.13),vec3(.72,.42,.25),a); k=mix(k,vec3(.36,.16,.10),b*.4); return mix(k,vec3(.82,.58,.39),c*c*.6);}
       float caus(vec2 p){vec2 i=p;float c=1.;for(int n=0;n<3;n++){float t=uT*.7*(1.-3.5/float(n+1));i=p+vec2(cos(t-i.x)+sin(t+i.y),sin(t-i.y)+cos(t+i.x));c+=1./length(vec2(p.x/(sin(i.x+t)/.005),p.y/(cos(i.y+t)/.005)));}
         c/=3.;c=1.17-pow(c,1.4);return clamp(pow(clamp(abs(c),0.,1.2),8.),0.,1.6);}`)
-      .replace('#include <map_fragment>', `gE=0.;gM=${(o.metal || 0).toFixed(2)};gR=1.; vec3 N_=normalize(vTN), w_=triW(N_), p_=vTP;` + BODY[kind](o))
+      .replace('#include <map_fragment>', `gE=0.;gM=${(o.metal || 0).toFixed(2)};gR=1.; vec3 N_=normalize(vTN), w_=triW(N_), p_=vTP;` + BODY[kind](o) + (kind === 'terrain' ? '' : 'diffuseColor.rgb*=mix(1.,.66,uWet); gR*=mix(1.,.68,uWet);'))
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=clamp(gR,.06,1.);')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor=gM;')
       .replace('#include <normal_fragment_maps>', world ? 'normal=normalize(normal+(viewMatrix*vec4(gD,0.)).xyz);' : 'normal=normalize(normal+normalMatrix*gD);')
@@ -109,6 +109,9 @@ const BODY = {
     float rd=smoothstep(4.6,2.2,abs(vRoad.x)+(b2.w-.5)*3.)*vRoad.z; float trk=smoothstep(.42,.12,abs(abs(vRoad.x+(b2.w-.5)*.7)-.95)); 
     col*=1.-rd*.16; col*=1.-trk*rd*.34*(.5+b3.w); gD*=1.-rd*.4; col*=vRoad.y;
     col*=.62; gR=mix(.86,1.,b1.z); /* dry sand: no shine */
+    /* storm: dark wet ground, standing water in the hollows and ruts, rings where drops land */
+    if(uWet>0.){ float pu=(1.-smoothstep(.43,.53,texture2D(tB,u*.017+.3).w+(b1.w-.5)*.16))*smoothstep(.955,.985,N_.y); pu=max(pu,trk*rd*.75*smoothstep(.35,.6,b2.w+.1)); col*=mix(1.,.56,uWet); col=mix(col,col*.5+vec3(.012,.011,.010),pu); gR=mix(gR,mix(.86,.62,b3.w),uWet); gR=mix(gR,.04,pu); gD*=1.-pu*.96;
+      if(dst<34.){ vec2 cu=u*2.6, ce=floor(cu); float h=fract(sin(dot(ce,vec2(12.98,78.2)))*43758.5), tt=fract(uT*1.5+h); vec2 fo=fract(cu)-.5-(vec2(h,fract(h*7.7))-.5)*.4; float dd=length(fo), ri=sin((dd-tt*.5)*46.)*smoothstep(.09,0.,abs(dd-tt*.5))*(1.-tt); gD.xz+=fo/(dd+.01)*ri*.34*(pu*.9+.12)*smoothstep(34.,12.,dst); } }
     diffuseColor.rgb*=col;`,
   rock: o => `
     vec3 q=p_*${(o.scale || .085).toFixed(3)}; vec4 rn=triN(tB,q,w_), r2=triN(tB,q*4.3,w_); vec3 a=tri(tA,q,w_).rgb*mix(.72,1.15,tri(tA,q*4.3,w_).r);

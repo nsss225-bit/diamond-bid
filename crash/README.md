@@ -25,7 +25,8 @@ Run it: serve this folder (`npx serve crash`) and open it. No build step. three.
 | `js/amphi-model.js` | The amphitheatre, generated: `python3 -I tools/convert_arena.py <file.glb>` |
 | `js/ui.js` | Words in both languages, menus, plates, controls |
 | `js/fx.js`, `js/main.js` | Particles and sound; start-up and picture set-up (always full quality) |
-| `js/util.js`, `js/materials.js`, `js/post.js` | Copied from `shooter/` so this folder stands alone; the sand in `materials.js` is changed |
+| `js/util.js`, `js/materials.js`, `js/post.js` | Started from `shooter/`; `materials.js` adds wet ground and storm light, `post.js` adds motion blur, puddle reflections and the film grade |
+| `models/cover.jpg` | Loading screen picture, taken from the game |
 
 `js/ripper-model.js` and `models/ripper-steel.jpg` are generated: run `python3 tools/convert_ripper.py <file.glb>` to rebuild them.
 
@@ -34,3 +35,7 @@ Ripper is "Wasteland Interceptor - Rustfang", made with [WillItBlender](https://
 Everything else on screen and every sound is made in code.
 
 The arena is "Roman amphitheatre, small (generic)" by Innerscene Corp (innerscene.com), CC0 1.0, reshaped to fit the ring.
+
+## Weather
+
+The menu offers Dry and Storm (`SET.sky`). `GFX.weather()` switches the lights, reflections and the shared `U.storm` / `U.wet` values that the sky, ground and picture shaders read. Rain is the `Rain` class in `js/fx.js`. Motion blur, camera shake and lightning flashes are off for people who ask for reduced motion.

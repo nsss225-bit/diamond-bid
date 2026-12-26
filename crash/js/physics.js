@@ -29,7 +29,7 @@ const PHY = {
   draw(c, dt) {
     const m = c.m, b = c.body; m.root.position.set(c.x, c.y, c.z); m.root.quaternion.copy(b.quaternion); m.body.position.y = c.alive ? Math.sin(U.time.value * 40 + c.i) * .006 : 0; c.spin -= (c.sp || 0) * dt * (c.boost ? 1.15 : 1);
     for (const w of m.wh) if (w.on) { w.m.rotation.x = c.spin / w.r; if (w.f) w.s.rotation.y = c.steer * .45; w.vis = damp(w.vis || 0, clamp(w.off, -.16, .17), 24, dt); w.s.position.y = w.s.home[1] + w.vis; }
-    c.disc.visible = c.alive && c.up.y > .5 && G.state !== 'menu';
+    c.disc.visible = c.alive && c.up.y > .5 && G.shared && !G.race && G.state !== 'menu'; /* coloured rings only where everyone shares one far camera */
   },
   part(o, r, wheel) {
     let shape, pts; if (wheel) { shape = new CANNON.Sphere(r); pts = []; for (let i = 0; i < 8; i++) for (const s of [-1, 1]) pts.push(new CV(s * .15, Math.cos(i * .785) * r, Math.sin(i * .785) * r)); }
