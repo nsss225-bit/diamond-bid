@@ -25,4 +25,4 @@ Run it: serve this folder (`npx serve crash`) and open it. No build step. three.
 
 `js/ripper-model.js` and `models/ripper-steel.jpg` are generated: run `python3 tools/convert_ripper.py <file.glb>` to rebuild them.
 
-Ripper is "Wasteland Interceptor - Rustfang", made with [WillItBlender](https://willitblender.dev/assets/20c67f79-9122-4380-a7ce-c78a9547ec5a), CC0 1.0. Everything else on screen and every sound is made in code.
+Ripper is "Wasteland Interceptor - Rustfang", made with [WillItBlender](https://willitblender.dev/assets/20c67f79-9122-4380-a7ce-c78a9547ec5a), CC0 1.0. Quill's body (`js/quill-model.js`, `models/quill-*.jpg`) comes from a supplied `post-apocalyptic-armored-car.glb`, cut up by `tools/split_quill.py`; the file carries no licence, so confirm its terms before selling the game. Everything else on screen and every sound is made in code.

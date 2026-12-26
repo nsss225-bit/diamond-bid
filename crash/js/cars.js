@@ -1,5 +1,5 @@
 'use strict';
-/* The four scrap cars. Ripper is a converted model; the others are built from shapes in code. Front of a car is -z.
+/* The four scrap cars. Ripper and Quill are converted models; the others are built from shapes in code. Front of a car is -z.
    Each car has a core that dents and several parts that tear off. */
 const DEFS = [
   { id: 'ripper', name: 'Ripper', col: '#ff4b2b', mass: 1.25, top: 31, acc: 25, turn: 2.7, hp: 97, circ: [[-1.45, 1.05], [0, 1.0], [1.35, 1.05]], wp: 'charge', cd: 7, eng: 44, bars: [8, 6, 6] },
@@ -80,19 +80,6 @@ const BUILD = {
     K.part(k => { k.rod([-.9, 2.72, .2], [.9, 2.72, .2], .05); for (const x of [-.6, -.2, .2, .6]) { k.add(cyl(.15, .12, .16, 12), C_.dark, at(x, 2.88, .1, Math.PI / 2), .6); k.add(cyl(.125, .125, .03, 12), 0xf6e2b4, at(x, 2.88, .01, Math.PI / 2), 1); } k.skull(0, 1.95, -2.55, 1.6); });
     return [[-1.05, -1.95, 1.16, 1.1, 1], [1.05, -1.95, 1.16, 1.1, 1], [-1.08, 1.15, 1.16, 1.6, 0], [1.08, 1.15, 1.16, 1.6, 0], [-1.08, 2.3, 1.16, 1.6, 0], [1.08, 2.3, 1.16, 1.6, 0]];
   },
-  quill(K) { /* round old saloon wearing a coat of spikes, harpoon on the roof */
-    const G = 0x55661d;
-    K.hull([[-2.05, .45], [-2.12, .8], [-1.75, 1.08], [-.9, 1.16], [1.4, 1.18], [2.0, .95], [2.15, .6], [2.05, .42]], 1.56, G, (y, z) => 1 - Math.max(0, Math.abs(z) - 1.1) * .22 - Math.max(0, y - .9) * .2);
-    const dome = new THREE.SphereGeometry(1, 20, 10, 0, 6.2832, 0, Math.PI / 2); dome.scale(.72, .62, 1.18); K.add(dome, C_.glass, at(0, 1.1, .25), .95); const top = new THREE.SphereGeometry(1, 20, 6, 0, 6.2832, 0, .82); top.scale(.76, .66, 1.24); K.add(top, G, at(0, 1.09, .25));
-    for (const s of [-1, 1]) { for (const z of [-.45, .3, 1.0]) K.rod([s * .72, 1.1, z], [s * .5, 1.58, z * .8 + .05], .045, G, 0); for (const z of [-1.35, 1.35]) { const f = new THREE.SphereGeometry(.62, 14, 8, 0, 6.2832, 0, Math.PI / 2); f.scale(.46, .95, 1.1); K.add(f, G, at(s * .86, .48, z)); for (let i = 0; i < 5; i++) { const a = -1 + i * .5; K.spike([s * .98, .48 + Math.cos(a) * .52, z + Math.sin(a) * .56], [s * .55, Math.cos(a), Math.sin(a)], .36, .04, C_.rust); } } K.add(cyl(.16, .16, .12, 14), 0xf3dfae, at(s * .58, .86, -2.06, Math.PI / 2), 1); K.box(.2, .1, .05, 0xc8160a, s * .55, .82, 2.12); }
-    const r = rng(8); for (let i = 0; i < 46; i++) { const a = r() * 6.283, e = .25 + r() * .95, d = [Math.cos(a) * Math.cos(e) * .8, Math.sin(e), Math.sin(a) * Math.cos(e)]; K.spike([d[0] * .9, 1.09 + d[1] * .62, .25 + d[2] * 1.2], [d[0], d[1] + .15, d[2]], .3 + r() * .24, .036, i % 3 ? C_.rust : C_.steel); }
-    K.box(1.6, .2, 3.6, C_.dark, 0, .42, 0, 0, 0, 0, .6);
-    K.part(k => { k.rod([-.85, .55, -2.25], [.85, .55, -2.25], .1, C_.steel); for (let i = 0; i < 9; i++) k.spike([-.8 + i * .2, .55, -2.28], [(i - 4) * .09, .12 * (i % 2), -1], .62, .05); });
-    K.part(k => { for (let j = 0; j < 4; j++) for (let i = 0; i < 6; i++) k.spike([-.55 + i * .22, 1.06, -1.75 + j * .27], [(i - 2.5) * .14, 1, -.35], .38, .036, (i + j) % 2 ? C_.rust : C_.steel); k.box(1.3, .04, 1.1, C_.rust, 0, 1.08, -1.36, -.07); });
-    for (const s of [-1, 1]) K.part(k => { k.box(.05, .5, 1.3, C_.rust, s * .84, .82, 0, 0, 0, s * .06); for (let j = 0; j < 2; j++) for (let i = 0; i < 5; i++) k.spike([s * .85, .7 + j * .24, -.5 + i * .25 + j * .1], [s, .2, 0], .42, .045); });
-    K.part(k => { k.rod([0, 1.7, .3], [0, 2.02, .3], .09, C_.dark, .6); k.rod([0, 2.06, .75], [0, 2.1, -.45], .075, C_.dark, .6); k.rod([0, 2.1, -.45], [0, 2.12, -.95], .03, C_.chrome); k.spike([0, 2.12, -.92], [0, 0, -1], .3, .08, C_.chrome); k.add(new THREE.TorusGeometry(.17, .06, 6, 16).rotateY(Math.PI / 2), C_.bone, at(.16, 2.02, .45)); });
-    return [[-.98, -1.35, .98, 1, 1], [.98, -1.35, .98, 1, 1], [-.98, 1.35, .98, 1.15, 0], [.98, 1.35, .98, 1.15, 0]];
-  },
 };
 const GEO = {};
 function buildCars() {
@@ -126,13 +113,26 @@ async function loadRipper() {
   const D = new Merger(), dark = 0x0b0908; D.add(rbox(1.3, .2, 1.1, .06), dark, at(0, .58, -1.0), { metal: .6 }); D.add(rbox(1.7, .5, 1.5, .06), dark, at(0, .74, .1), { metal: .6 }); const V = new Kit(); V.core = V.cur = D; V.blower(0, .72, -1.05, .5);
   GEO.cars[0] = { mat, core: G[0].toNonIndexed(), extra: D.build(), wheels: G.slice(1, 5), parts: G.slice(5).map((g, i) => { const c = new V3(...RIPPER.parts[i + 5].c); return { g: g.translate(c.x, c.y, c.z), c }; }), wh: RIPPER.parts.slice(1, 5).map((r, i) => [r.c[0], r.c[2], r.c[1] / .445, 1, i < 2 ? 1 : 0]) };
 }
+/* Quill is a one-piece textured model cut up by tools/split_quill.py, plus the spikes and harpoon gun built here. */
+async function loadQuill() {
+  const by = s => Uint8Array.from(atob(s), c => c.charCodeAt(0)).buffer, L = new THREE.TextureLoader(), [map, orm, normalMap] = await Promise.all(['color', 'orm', 'normal'].map(n => L.loadAsync(`models/quill-${n}.jpg`).then(t => { t.flipY = false; t.anisotropy = 8; return t; }))); map.colorSpace = THREE.SRGBColorSpace;
+  const mat = new THREE.MeshStandardMaterial({ map, normalMap, roughnessMap: orm, metalnessMap: orm, metalness: .6, roughness: 1, vertexColors: true, side: THREE.DoubleSide }); MATS.push(mat);
+  const G = QUILL.map(r => { const n = new Int16Array(by(r.p)), g = new THREE.BufferGeometry(), A = (k, a, q) => g.setAttribute(k, new THREE.BufferAttribute(a, q)); A('position', Float32Array.from(n, v => v / 32767 * r.m), 3); A('normal', Float32Array.from(new Int8Array(by(r.n)), v => v / 127), 3); A('uv', new Float32Array(by(r.u)), 2); A('color', new Float32Array(n.length).fill(1.3), 3); g.setIndex(new THREE.BufferAttribute(new Uint32Array(by(r.i)), 1)); return g; });
+  /* dark wheel wells and tyre cores hide the cut edges */
+  const D = new Merger(), T = new Merger(), dark = 0x0b0908, K = new Kit(); for (let i = 1; i < 5; i++) { const c = QUILL[i].c; D.add(cyl(.44, .44, .06, 24), dark, at(Math.sign(c[0]) * .66, c[1] + .02, c[2], 0, 0, Math.PI / 2), { metal: .6 }); } D.add(rbox(1.4, .3, 3.1, .08), dark, at(0, .56, 0), { metal: .6 }); T.add(cyl(.35, .35, .08, 28), dark, at(0, 0, 0, 0, 0, Math.PI / 2), { metal: .6 });
+  K.part(k => { k.rod([0, .98, -1.2], [0, 1.24, -1.2], .08, C_.dark, .6); k.rod([0, 1.28, -.85], [0, 1.3, -1.75], .07, C_.dark, .6); k.rod([0, 1.3, -1.7], [0, 1.31, -2.15], .03, C_.chrome); k.spike([0, 1.31, -2.1], [0, 0, -1], .34, .08, C_.chrome); k.add(new THREE.TorusGeometry(.14, .05, 6, 16).rotateY(Math.PI / 2), C_.bone, at(.14, 1.24, -1.1)); });
+  K.part(k => { k.rod([-.8, .6, -2.33], [.8, .6, -2.33], .06, C_.steel); for (let i = 0; i < 8; i++) k.spike([-.77 + i * .22, .6, -2.34], [(i - 3.5) * .09, .08 * (i % 2), -1], .5, .05); });
+  for (const s of [-1, 1]) K.part(k => { k.rod([s * .98, .78, -.62], [s * .98, .78, .85], .04, C_.rust, .6); for (let i = 0; i < 7; i++) k.spike([s * .98, .78, -.58 + i * .23], [s, .2, 0], .38, .042); });
+  const code = K.parts.map(p => { const g = p.build(); g.computeBoundingBox(); return { g, c: g.boundingBox.getCenter(new V3()), mat: GEO.mat }; });
+  GEO.cars[3] = { mat, core: G[0].toNonIndexed(), extra: D.build(), tyre: T.build(), wheels: G.slice(1, 5), parts: [...G.slice(5).map((g, i) => { const c = new V3(...QUILL[i + 5].c); return { g: g.translate(c.x, c.y, c.z), c }; }), ...code], wh: QUILL.slice(1, 5).map((r, i) => [r.c[0], r.c[2], r.c[1] / .445, 1, i < 2 ? 1 : 0]) };
+}
 const bx = (w, h, d) => new THREE.BoxGeometry(w, h, d);
 class CarMesh {
   constructor(i) {
     const S = this.src = GEO.cars[i]; this.root = new THREE.Group(); this.body = new THREE.Group(); this.root.add(this.body);
     this.geo = S.core.clone(); this.core = new THREE.Mesh(this.geo, S.mat || GEO.mat); if (S.extra) this.body.add(new THREE.Mesh(S.extra, GEO.mat)); this.core.castShadow = this.core.receiveShadow = true; this.core.frustumCulled = false; this.body.add(this.core);
-    this.parts = S.parts.map(p => { const g = p.g.clone(); g.translate(-p.c.x, -p.c.y, -p.c.z); const m = new THREE.Mesh(g, S.mat || GEO.mat); m.castShadow = true; m.home = p.c; return m; });
-    this.wh = S.wh.map(([x, z, r, w, f], k) => { const s = new THREE.Group(), own = S.wheels?.[k], m = new THREE.Mesh(own || GEO.wheel, own ? S.mat : GEO.mat); if (!own) m.scale.set(w, r, r); m.castShadow = true; s.add(m); s.home = [x, r * .445, z]; return { s, m, f, r: r * .445 }; });
+    this.parts = S.parts.map(p => { const g = p.g.clone(); g.translate(-p.c.x, -p.c.y, -p.c.z); const m = new THREE.Mesh(g, p.mat || S.mat || GEO.mat); m.castShadow = true; m.home = p.c; return m; });
+    this.wh = S.wh.map(([x, z, r, w, f], k) => { const s = new THREE.Group(), own = S.wheels?.[k], m = new THREE.Mesh(own || GEO.wheel, own ? S.mat : GEO.mat); if (own && S.tyre) m.add(new THREE.Mesh(S.tyre, GEO.mat)); if (!own) m.scale.set(w, r, r); m.castShadow = true; s.add(m); s.home = [x, r * .445, z]; return { s, m, f, r: r * .445 }; });
     this.reset();
   }
   reset() { this.geo.attributes.position.copy(this.src.core.attributes.position).needsUpdate = true; this.geo.attributes.color.copy(this.src.core.attributes.color).needsUpdate = true; this.geo.attributes.normal.copy(this.src.core.attributes.normal).needsUpdate = true; for (const p of this.parts) { this.body.add(p); p.position.copy(p.home); p.quaternion.identity(); p.on = true; p.scale.setScalar(1); } for (const w of this.wh) { this.root.add(w.s); w.s.position.set(...w.s.home); w.s.rotation.set(0, 0, 0); w.on = true; } }
