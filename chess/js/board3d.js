@@ -5,7 +5,7 @@ const S = 1.62, EDGE = .5, BASE = .17, END = 50, PX = 1024, TALL = { k: 2.5, q: 
 const HALF = 4 * S + EDGE, UNIT = PX / (2 * HALF); // the board's half width; pixels per unit of its picture
 
 export class Field {
-  constructor(board) { Object.assign(this, { board, on: false, speed: 1, men: new Map(), geo: {}, figs: {}, busy: Promise.resolve(), view: null }); }
+  constructor(board) { Object.assign(this, { board, on: false, men: new Map(), geo: {}, figs: {}, busy: Promise.resolve(), view: null }); }
   // Turns the mod on or off. Resolves to whether 3D is showing.
   async show(want) {
     this.want = want;
@@ -81,7 +81,7 @@ export class Field {
   }
   glide(m, to) {
     const p = m.o.position, L = Math.hypot(p.x - to.x, p.z - to.z);
-    m.go = { x: p.x, y: p.y, z: p.z, to, t: performance.now(), ms: (200 + 38 * L) / this.speed, hop: m.k[1] === "n" ? 1.5 : .14 };
+    m.go = { x: p.x, y: p.y, z: p.z, to, t: performance.now(), ms: (200 + 38 * L), hop: m.k[1] === "n" ? 1.5 : .14 };
   }
   place(p) { const m = this.men.get(p); if (m) { this.glide(m, this.spot(p.sq)); this.wake(); } }
   drag(p, e) {
@@ -121,10 +121,10 @@ export class Field {
     }
     if (this.leaving) { this.leaving = this.leaving.filter(m => { if (t < m.leave) return true; this.scene.remove(m.o); return false; }); if (this.leaving.length) more = true; }
     if (F) {
-      F.f += dt / 1000 * FPS * this.speed; if (F.f >= HIT && !F.hit) { F.hit = true; if (F.act.onHit) F.act.onHit(); }
+      F.f += dt / 1000 * FPS; if (F.f >= HIT && !F.hit) { F.hit = true; if (F.act.onHit) F.act.onHit(); }
       if (F.f >= END) this.skip(); else this.arena.pose(F.f, F.a, F.v, F.act.m, F.o); more = true;
     }
-    const want = this.fight && this.fight.f < 40 ? this.fight.look : this.home, V = this.view, k = 1 - Math.exp(-dt * .0065 * this.speed);
+    const want = this.fight && this.fight.f < 40 ? this.fight.look : this.home, V = this.view, k = 1 - Math.exp(-dt * .0065);
     for (const n in V) { V[n] += (want[n] - V[n]) * k; if (Math.abs(want[n] - V[n]) > .02) more = true; else V[n] = want[n]; }
     const f = this.fight ? this.fight.f : 0, sh = f > HIT && f < 25 ? (1 - (f - HIT) / 7) * .13 : 0;
     this.aim({ ...V, x: V.x + Math.sin(f * 7) * sh, z: V.z + Math.cos(f * 9) * sh }); this.draw(); if (more) this.wake();

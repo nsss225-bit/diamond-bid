@@ -1,5 +1,9 @@
 # كش changelog
 
+## 1.4
+- Choosing an opponent has its own screen: four levels, with each player's rating, your record against them and who is close to your level. The home page keeps only what a game needs: the opponent, your colour and the time. PGN import moved next to your games.
+- Removed the bot-against-bot simulation.
+
 ## 1.3
 - With the evaluation bar on, every move you play gets its label at once (brilliant, great, best, mistake, blunder…): a notice under the board, a badge on the square and a mark in the move list. The labels follow the same rules as the review.
 

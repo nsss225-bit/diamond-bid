@@ -68,20 +68,19 @@ const seg = (el, opts, key, draw) => {
   mark();
 };
 const keepPick = () => { me.set.pick = { ...pick }; saveSettings(); };
-function hero(scroll) {
+function hero() {
   const b = botById(pick.bot);
   $("hero").style.setProperty("--b", b.look.bg);
   $("hero").style.color = b.id === "saqr" ? "#f3f7f1" : "";
   $("heroSay").style.color = "#1d1a1c";
   $("heroArt").innerHTML = avatar(b.look); $("heroSay").textContent = b.say.hi; $("heroName").textContent = b.name; $("heroTag").textContent = `${b.tag}. تقييمه ${b.rating}`;
-  [...$("bots").children].forEach(x => { const on = x.dataset.b === b.id; x.setAttribute("aria-checked", on); if (on && scroll) x.scrollIntoView({ block: "nearest", inline: "center" }); });
 }
 const chip = () => { $("meBtn").textContent = me.rating ? `${me.name || "أنت"} ${me.rating}` : "لاعب جديد"; };
 function home() {
   $("grade").innerHTML = "";
-  stopBattle(); field.skip(); endSim();
+  stopBattle(); field.skip();
   stopClock(); R = P = null; stopDeep();
-  $("home").hidden = false; $("play").hidden = true; $("opn").textContent = "";
+  $("home").hidden = false; $("play").hidden = $("choose").hidden = true; $("opn").textContent = "";
   $("resume").hidden = !(G && !G.over);
   chip();
   const gs = me.games, rated = gs.filter(g => g.after != null).slice().reverse();
@@ -106,9 +105,23 @@ $("games").onclick = async e => {
     if (await ask(`<h2>تحذف المباراة؟</h2><p>تنحذف من سجلك${n ? ` مع الألغاز اللي طلعت منها (${n})` : ""}، وما ترجع. تقييمك ما يتغيّر.</p><button class="cta" data-v="">لا، خلّها</button><button class="ghost" data-v="y">احذفها</button>`, { close: "" }) === "y") { removeGame(id); home(); }
     return;
   } const b = e.target.closest("[data-g]"); if (b) review(me.games.find(g => g.id === +b.dataset.g)); };
-$("bots").innerHTML = BOTS.map(b => `<button role="radio" data-b="${b.id}"><i style="background:${b.look.bg}">${avatar(b.look)}</i>${b.name}<small>${b.rating}</small></button>`).join("");
-$("bots").onclick = e => { const b = e.target.closest("button"); if (b) { pick.bot = b.dataset.b; keepPick(); hero(); } };
-for (const g of [$("bots"), $("colorSeg"), $("timeSeg")]) g.addEventListener("keydown", e => {
+// The opponents have a screen of their own, in four levels.
+const LEVELS = [["مبتدئ", "تتعلّم وتلعب براحتك", 800], ["متوسط", "يشوفون الأخطاء الواضحة", 1400], ["متقدم", "ما يفوّتون عليك كثير", 2000], ["محترف", "كل نقلة لها ثمن", Infinity]];
+function chooser() {
+  const near = me.rating && BOTS.reduce((a, b) => Math.abs(b.rating - me.rating) < Math.abs(a.rating - me.rating) ? b : a).id;
+  const card = b => {
+    const gs = me.games.filter(g => !g.ext && !g.start && g.bot === b.id), n = x => gs.filter(g => g.result === x).length, on = b.id === pick.bot;
+    return `<button data-b="${b.id}" aria-pressed="${on}"><i style="background:${b.look.bg}">${avatar(b.look)}</i><span><b>${b.name}</b><small>${b.tag}</small>${gs.length ? `<small class="rec">فزت ${n(1)}، خسرت ${n(0)}${n(.5) ? `، تعادلت ${n(.5)}` : ""}</small>` : ""}</span><span class="rt"><b>${b.rating}</b>${on ? "<em>خصمك الحالي</em>" : b.id === near ? "<em>قريب من مستواك</em>" : ""}</span></button>`;
+  };
+  $("bots").innerHTML = LEVELS.map(([t, d, top], i) => `<section><h2>${t}</h2><p>${d}</p><div>${BOTS.filter(b => b.rating < top && b.rating >= (i ? LEVELS[i - 1][2] : 0)).map(card).join("")}</div></section>`).join("");
+  $("home").hidden = true; $("choose").hidden = false;
+}
+function backHome() { home(); hero(); scrollTo(0, 0); $("change").focus({ preventScroll: true }); }
+$("change").onclick = () => { chooser(); scrollTo(0, 0); $("choose").querySelector("h1").focus({ preventScroll: true }); };
+$("chooseBack").onclick = backHome;
+addEventListener("keydown", e => { if (e.key === "Escape" && !$("choose").hidden && !dlg.open) backHome(); });
+$("bots").onclick = e => { const b = e.target.closest("[data-b]"); if (b) { pick.bot = b.dataset.b; keepPick(); backHome(); } };
+for (const g of [$("colorSeg"), $("timeSeg")]) g.addEventListener("keydown", e => {
   const d = { ArrowLeft: 1, ArrowDown: 1, ArrowRight: -1, ArrowUp: -1 }[e.key], a = [...g.children], i = a.indexOf(document.activeElement);
   if (d && i >= 0) { e.preventDefault(); const n = a[(i + d + a.length) % a.length]; n.focus(); n.click(); }
 });
@@ -123,7 +136,7 @@ const board = new Board($("board"), {
   targets: sq => {
     if (P) return P.done ? [] : new Chess(P.cur.fen).moves({ square: sq, verbose: true }).map(m => m.to);
     if (R) return R.retry ? new Chess(R.retry.before).moves({ square: sq, verbose: true }).map(m => m.to) : [];
-    if (!G || G.over || G.sim || view !== null) return [];
+    if (!G || G.over || view !== null) return [];
     if (G.ch.turn() !== G.color) {
       if (!me.set.pre) return [];
       const m = after(G.ch.fen(), Q); return m[sq] && m[sq][0] === G.color ? reach(m, sq) : [];
@@ -148,8 +161,8 @@ const board = new Board($("board"), {
 });
 // Touching the board skips the fight, and the touch still counts.
 board.el.addEventListener("pointerdown", () => { stopBattle(); field.skip(); }, true);
-// The fighters mod: the board in 3D, in every mode of play. A simulation always shows it.
-const field = new Field(board), in3d = () => !!(me.set.d3 || G && G.sim && !R && !P);
+// The fighters mod: the board in 3D, in every mode of play.
+const field = new Field(board), in3d = () => !!me.set.d3;
 const mod = () => { const want = in3d(); if (!want && me.set.duel) preload(); return field.show(want); };
 async function setMod(on) {
   me.set.d3 = on; saveSettings(); modCard(); if ($("play").hidden) return;
@@ -162,7 +175,6 @@ const kingSq = ch => ch.isCheck() ? ch.findPiece({ type: "k", color: ch.turn() }
 
 // A game still in progress must be finished or given up before another starts.
 async function settleOld() {
-  endSim();
   if (!G || G.over || G.ch.history().length < 2) return true;
   if (await ask(`<h2>عندك مباراة ما خلصت</h2><p>${G.rated ? "لو بدأت وحدة جديدة تنحسب عليك خسارة." : "لو بدأت وحدة جديدة تنتهي القديمة بانسحابك."}</p><button class="cta" data-v="">أكمل القديمة</button><button class="ghost" data-v="new">ابدأ جديدة</button>`, { close: "" }) !== "new") { openGame(); return false; }
   finish(0, "resign", true); return true;
@@ -193,19 +205,18 @@ async function newGame() {
 }
 function openGame() {
   $("grade").innerHTML = "";
-  stopBattle(); R = P = null; field.speed = G.sim ? G.speed : 1; mod(); Q = []; stopDeep(); view = null; token++; $("play").classList.remove("intro"); $("nav").hidden = $("moves").hidden = $("report").hidden = false;
+  stopBattle(); R = P = null; mod(); Q = []; stopDeep(); view = null; token++; $("play").classList.remove("intro"); $("nav").hidden = $("moves").hidden = $("report").hidden = false;
   $("home").hidden = true; $("play").hidden = false; $("side").className = "";
   $("report").innerHTML = ""; $("graphBox").hidden = true;
   board.el.classList.remove("graded"); board.arrows([]);
   board.orient(G.color === "b"); $("table").style.flexDirection = ""; chip();
   drawGame(true); startClock(); scrollTo(0, 0); keep();
-  if (G.sim || G.ch.turn() !== G.color) botTurn(); else evalOf(G.ch.fen());
+  if (G.ch.turn() !== G.color) botTurn(); else evalOf(G.ch.fen());
 }
-const keep = () => (!G || !G.sim) && live.set(G && !G.over ? { id: G.id, bot: G.bot, color: G.color, tc: G.tc, clock: G.clock, rated: G.rated, start: G.start, moves: G.ch.history().join(" ") } : null);
+const keep = () => live.set(G && !G.over ? { id: G.id, bot: G.bot, color: G.color, tc: G.tc, clock: G.clock, rated: G.rated, start: G.start, moves: G.ch.history().join(" ") } : null);
 
 function who(el, isMe, ch, color, extra) {
-  const g = R ? R.game : G, b = !R && g.sim ? botById(g.sim[color]) : foeOf(g);
-  if (!R && g.sim) isMe = false;
+  const g = R ? R.game : G, b = foeOf(g);
   // Pieces this side has taken, and by how many points it leads.
   const n = {}; for (const r of ch.board()) for (const p of r) if (p) n[p.color + p.type] = (n[p.color + p.type] || 0) + 1;
   const foe = color === "w" ? "b" : "w", full = { q: 1, r: 2, b: 2, n: 2, p: 8 };
@@ -225,13 +236,11 @@ function drawGame(instant) {
   who($("whoTop"), false, ch, foe, clk(foe)); who($("whoBot"), true, ch, G.color, clk(G.color));
   drawClock(); bar(ch.fen());
   drawMoves(h.map(m => m.san), n, me.set.bar ? G.kinds : null, G.start); markMove();
-  const b = botById(G.sim ? G.talker : G.bot), thinking = !G.over && G.ch.turn() !== G.color;
+  const b = botById(G.bot), thinking = !G.over && G.ch.turn() !== G.color;
   $("talk").querySelector(".face").innerHTML = avatar(b.look); $("talk").querySelector(".face").style.background = b.look.bg;
   $("bubble").textContent = G.hint || G.say;
   if (G.hint) $("bubble").innerHTML = G.hint;
-  if (G.sim) $("acts").innerHTML = G.over ? `<button class="cta" data-a="review">راجع المباراة</button><button class="ghost" data-a="sim">محاكاة جديدة</button><button class="ghost" data-a="home">الرئيسية</button>`
-    : `<button class="cta" data-a="pause">${G.paused ? "كمّل القتال" : "وقّف"}</button><button class="ghost" data-a="speed">السرعة ×${G.speed}</button><button class="ghost" data-a="flip">اقلب الرقعة</button><button class="ghost" data-a="sim">غيّر المقاتلين</button>`;
-  else $("acts").innerHTML = G.over ? `<button class="cta" data-a="review">راجع المباراة</button><button class="ghost" data-a="again">مباراة جديدة</button><button class="ghost" data-a="home">الرئيسية</button>`
+  $("acts").innerHTML = G.over ? `<button class="cta" data-a="review">راجع المباراة</button><button class="ghost" data-a="again">مباراة جديدة</button><button class="ghost" data-a="home">الرئيسية</button>`
     : `${Q.length ? `<button class="ghost full" data-a="unpre">إلغاء النقلات المسبقة (${Q.length} من ${LIMIT})</button>` : ""}<button class="ghost" data-a="hint" ${thinking || view !== null ? "disabled" : ""}>تلميح</button><button class="ghost" data-a="undo" ${h.some(m => m.color === G.color) ? "" : "disabled"}>تراجع</button><button class="ghost" data-a="flip">اقلب الرقعة</button><button class="ghost" data-a="draw" ${h.length < 2 ? "disabled" : ""}>اعرض تعادل</button><button class="ghost" data-a="resign">انسحب</button><button class="ghost" data-a="mod">${me.set.d3 ? "لوحة عادية" : "لوحة 3D"}</button>`;
   showOpening();
 }
@@ -282,7 +291,7 @@ function commit(lan) {
   } else if (m.captured && me.set.duel && !in3d() && duelReady(m)) {
     ping("whoosh"); duel = battle(board.el, m, () => ping("clash"));
   } else moveSound(m, G.ch);
-  $("live").textContent = (G.sim ? botById(G.sim[c]).name + ": " : c === G.color ? "أنت: " : botById(G.bot).name + ": ") + m.san;
+  $("live").textContent = (c === G.color ? "أنت: " : botById(G.bot).name + ": ") + m.san;
   view = null; evalOf(G.ch.fen());
   const ch = G.ch;
   const end = ch.isCheckmate() ? [ch.turn() === G.color ? 0 : 1, "mate"] : ch.isStalemate() ? [.5, "stale"] : ch.isInsufficientMaterial() ? [.5, "material"] : ch.isThreefoldRepetition() ? [.5, "rep"] : ch.isDrawByFiftyMoves() ? [.5, "fifty"] : null;
@@ -291,7 +300,7 @@ function commit(lan) {
 }
 // With the evaluation bar on, each of your moves is graded as you play, by the review's own rules.
 async function gradeMove(g) {
-  if (!me.set.bar || g.sim) return;
+  if (!me.set.bar) return;
   const h = g.ch.history({ verbose: true }), ply = h.length, last = h.slice(-2), m = last.at(-1);
   const ev = await Promise.all([last[0].before, ...last.map(x => x.after)].map(f => evalOf(f, 2)));
   if (ev.some(e => !e || !e.lines.length)) return;
@@ -319,24 +328,22 @@ function userMove(lan) {
   drawGame(); botTurn();
 }
 async function botTurn() {
-  const my = ++token, b = botById(G.sim ? G.sim[G.ch.turn()] : G.bot), fen = G.ch.fen(), t0 = performance.now();
+  const my = ++token, b = botById(G.bot), fen = G.ch.fen(), t0 = performance.now();
   if (!engine.up) { G.say = "لحظة، أجهّز نفسي…"; drawGame(); }
   if (!await engineOk) {
     if (my !== token) return;
     stopClock(); G.hint = "ما قدرنا نشغّل محرك الشطرنج. تأكد من الاتصال وحدّث الصفحة، والمباراة محفوظة."; drawGame(); return;
   }
-  if (G.sim && in3d()) { await field.loading; if (my !== token) return; }
   let mv = await botMove(engine, fen, b.think);
   if (my !== token) return;
-  const left = G.clock ? G.clock[G.ch.turn()] : 1e9, want = Math.min(500 + Math.random() * 1100 * (G.ch.history().length > 10 ? 1 : .4), left / 25) / (G.sim ? G.speed : 1);
+  const left = G.clock ? G.clock[G.ch.turn()] : 1e9, want = Math.min(500 + Math.random() * 1100 * (G.ch.history().length > 10 ? 1 : .4), left / 25);
   await new Promise(r => setTimeout(r, Math.max(0, want - (performance.now() - t0))));
   if (!G || !G.clock) await duel; // with no clock running, let the scene finish
   if (my !== token || !G || G.over || G.ch.fen() !== fen) return;
   if (!mv || mv === "(none)") mv = G.ch.moves({ verbose: true })[0].lan;
   const m = commit(mv); if (G.over) return;
-  if (G.sim && (G.ch.isCheck() || m.captured && m.captured !== "p")) G.talker = b.id; // the face goes with the words
   if (G.ch.isCheck()) G.say = b.say.check; else if (m.captured && m.captured !== "p") G.say = b.say.cap; else if (G.say === "لحظة، أجهّز نفسي…") G.say = b.say.hi;
-  drawGame(); if (G.sim) botTurn(); else playQueued();
+  drawGame(); playQueued();
 }
 // The bot has moved: play the next queued move if it is legal now, otherwise drop the whole queue.
 function playQueued() {
@@ -346,7 +353,6 @@ function playQueued() {
 }
 function finish(result, reason, quiet) {
   token++; Q = []; stopClock(); G.over = true;
-  if (G.sim) return finishSim(result, reason);
   const b = botById(G.bot), before = me.rating;
   let after = null;
   if (G.rated) {
@@ -369,34 +375,8 @@ function finish(result, reason, quiet) {
   }, reason === "mate" ? 1100 : 350));
 }
 
-// ---------- simulation: two bots fight it out on the 3D board while you watch ----------
-let held = null; // your own unfinished game, put aside meanwhile
-function endSim() { if (!G || !G.sim) return; token++; engine.cancel(j => j.prio === 3); G = held; held = null; }
-async function newSim() {
-  const s = { w: "bukhalid", b: "salloom", ...(me.set.sim || {}) }, list = c => `<label>${c === "w" ? "الأبيض" : "الأسود"}<select id="sim-${c}">${BOTS.map(b => `<option value="${b.id}" ${b.id === s[c] ? "selected" : ""}>${b.name} (${b.rating})</option>`).join("")}</select></label>`;
-  if (await ask(`<h2>من يقاتل من؟</h2><p>اختر بوتين، وتفرّج عليهم يلعبون بالمقاتلين.</p>${list("w")}${list("b")}<button class="cta" data-v="y">ابدأ القتال</button><button class="ghost" data-v="">إلغاء</button>`, { close: "" }) !== "y") return;
-  me.set.sim = { w: $("sim-w").value, b: $("sim-b").value }; saveSettings(); startSim();
-}
-function startSim() {
-  const speed = G && G.sim ? G.speed : 1; endSim(); if (G && !G.over) { stopClock(); held = G; } else held = null;
-  engine.cancel(); evals.clear();
-  const sim = me.set.sim; G = { id: Date.now(), sim, talker: sim.w, bot: sim.b, color: "w", tc: null, clock: null, ch: new Chess(), rated: false, over: false, speed, say: field.on || !in3d() ? botById(sim.w).say.hi : "المقاتلين في الطريق…" };
-  openGame(); const id = G.id; field.loading.then(ok => { if (G && G.id === id && !G.over && !G.ch.history().length) { G.say = ok ? botById(sim.w).say.hi : "متصفحك ما يقدر يعرض اللوحة ثلاثية الأبعاد، فبيلعبون على العادية."; drawGame(); } });
-}
-function finishSim(result, reason) {
-  const [w, b] = [botById(G.sim.w), botById(G.sim.b)], won = result === 1 ? w : result === 0 ? b : null, id = G.id, d = new Date(id);
-  // Kept only for its review: it is not one of your games.
-  G.saved = { id, ext: true, sim: true, color: "w", mine: w.name, foe: b.name, myElo: w.rating, foeElo: b.rating, date: `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, "0")}.${String(d.getDate()).padStart(2, "0")}`, result, reason, moves: G.ch.history().join(" "), start: null };
-  if (won) { G.talker = won.id; G.say = won.say.win; } else G.say = "تعادل! مباراة متكافئة.";
-  drawGame(); ping(won ? "win" : "draw");
-  duel.then(() => setTimeout(async () => {
-    if (!G || G.id !== id || R || P || $("play").hidden) return;
-    const v = await ask(`${won ? `<div class="face" style="background:${won.look.bg}">${avatar(won.look)}</div>` : ""}<h2>${won ? "الفايز: " + won.name : "تعادل"}</h2><p>${REASON[reason]}، بعد ${Math.ceil(G.ch.history().length / 2)} نقلة</p><button class="cta" data-v="again">أعد القتال</button><button class="ghost" data-v="new">غيّر المقاتلين</button><button class="ghost" data-v="review">راجع المباراة</button><button class="ghost" data-v="">شوف الرقعة</button>`, { close: "" });
-    if (v === "again") startSim(); if (v === "new") newSim(); if (v === "review") review(G.saved);
-  }, 1100));
-}
 function modCard() { const b = $("modOn"); b.setAttribute("aria-checked", !!me.set.d3); }
-$("modOn").onclick = () => setMod(!me.set.d3); $("simGo").onclick = newSim;
+$("modOn").onclick = () => setMod(!me.set.d3);
 
 // ---------- clock ----------
 let stamp = 0;
@@ -432,9 +412,7 @@ addEventListener("pagehide", () => { if (G && !G.over) { tick(); keep(); } });
 // ---------- buttons ----------
 const unrate = async what => !G.rated || await ask(`<h2>${what}؟</h2><p>المباراة ما بتنحسب في تقييمك بعدها.</p><button class="cta" data-v="y">تمام</button><button class="ghost" data-v="">لا، أكمل بدون</button>`, { close: "" }) === "y";
 const ACT = {
-  mod() { setMod(!me.set.d3); }, sim() { newSim(); },
-  pause() { G.paused = !G.paused; if (G.paused) { token++; engine.cancel(j => j.prio === 3); drawGame(); } else { view = null; drawGame(); botTurn(); } },
-  speed() { G.speed = G.speed === 1 ? 2 : G.speed === 2 ? 4 : 1; field.speed = G.speed; drawGame(); },
+  mod() { setMod(!me.set.d3); },
   unpre() { Q = []; G.hint = null; drawGame(); },
   async hint() {
     const fen = G.ch.fen();
@@ -494,7 +472,7 @@ function go(to) {
     if (n === cur && !R.retry && !R.intro) return;
     const fwd = n === cur + 1; R.at = n; R.retry = null; R.best = false; R.intro = false; showRow();
     const r = R.data.rows[n - 1]; if (r && fwd) moveSound(r, { isCheck: () => /[+#]/.test(r.san) });
-  } else { if (G.sim && !G.over && !G.paused) { G.paused = true; token++; engine.cancel(j => j.prio === 3); } view = n === max ? null : n; board.arrows([]); drawGame(); }
+  } else { view = n === max ? null : n; board.arrows([]); drawGame(); }
 }
 addEventListener("keydown", e => {
   if ($("play").hidden || dlg.open || e.target.closest("input,select,textarea")) return;
@@ -504,11 +482,11 @@ addEventListener("keydown", e => {
 $("go").onclick = newGame; $("resume").onclick = openGame; $("logo").onclick = home; $("meBtn").onclick = async () => { home(); $("past").scrollIntoView({ behavior: "smooth" }); };
 $("setBtn").onclick = async () => {
   const s = me.set, box = (k, t) => `<label>${t}<input type="checkbox" id="s-${k}" ${s[k] ? "checked" : ""}></label>`;
-  const p = ask(`<h2>الإعدادات</h2><label>اسمك <input type="text" id="s-name" maxlength="16" value="${esc(me.name)}" autocomplete="off"></label>${box("sound", "الأصوات")}${box("d3", "طور المقاتلين (لوحة 3D)")}${box("duel", "مشهد القتال عند الأخذ")}${box("dots", "أظهر النقلات الممكنة")}${box("pre", "نقلات مسبقة (premove)")}${box("coords", "أرقام وحروف الرقعة")}${box("bar", "شريط التقييم، مع تقييم كل نقلة لك")}<p class="credit">كش، الإصدار 1.3. المحرك: <a href="https://github.com/nmrugg/stockfish.js">Stockfish.js 18</a> برخصة <a href="https://www.gnu.org/licenses/gpl-3.0.html">GPLv3</a>. رسم القطع: Colin M.L. Burnett.</p><button class="cta" data-v="">تم</button>`, { close: "" });
+  const p = ask(`<h2>الإعدادات</h2><label>اسمك <input type="text" id="s-name" maxlength="16" value="${esc(me.name)}" autocomplete="off"></label>${box("sound", "الأصوات")}${box("d3", "طور المقاتلين (لوحة 3D)")}${box("duel", "مشهد القتال عند الأخذ")}${box("dots", "أظهر النقلات الممكنة")}${box("pre", "نقلات مسبقة (premove)")}${box("coords", "أرقام وحروف الرقعة")}${box("bar", "شريط التقييم، مع تقييم كل نقلة لك")}<p class="credit">كش، الإصدار 1.4. المحرك: <a href="https://github.com/nmrugg/stockfish.js">Stockfish.js 18</a> برخصة <a href="https://www.gnu.org/licenses/gpl-3.0.html">GPLv3</a>. رسم القطع: Colin M.L. Burnett.</p><button class="cta" data-v="">تم</button>`, { close: "" });
   dlg.oninput = e => { const k = e.target.id.slice(2); if (k === "name") me.name = e.target.value.trim(); else { s[k] = e.target.checked; sound.on = s.sound; } applySet(); };
   await p; dlg.oninput = null; if (me.at) save(); else saveSettings();
   modCard(); if (!$("play").hidden) await mod();
-  if ($("play").hidden) home(); else if (P) showPuzzle(); else if (R) { if (R.data) showRow(); } else drawGame();
+  if (!$("choose").hidden) chooser(); else if ($("play").hidden) home(); else if (P) showPuzzle(); else if (R) { if (R.data) showRow(); } else drawGame();
 };
 function applySet() { board.el.classList.toggle("nodots", !me.set.dots); board.el.classList.toggle("nocoords", !me.set.coords); board.paint(); }
 
@@ -517,7 +495,7 @@ const NOTABLE = ["brilliant", "great", "miss", "mistake", "blunder"];
 const fenAt = i => i ? R.data.rows[i - 1].after : R.start;
 async function review(game, how = null) {
   $("grade").innerHTML = "";
-  stopBattle(); field.skip(); field.speed = 1;
+  stopBattle(); field.skip();
   stopClock(); token++; stopDeep(); P = null;
   // A game analysed deeply before opens straight from what was kept.
   const kept = how ? null : deepStore.get(game.id), deep = how === DEEP;
@@ -557,7 +535,7 @@ async function review(game, how = null) {
   R.est = { me: !long || mine.accuracy === null ? "-" : ratingFrom(mine.accuracy, scored ? bot.rating : null, game.result), bot: !long ? "-" : ratingFrom(R.data[foe].accuracy, scored ? (game.ext ? game.myElo : game.before) : null, 1 - game.result) };
   const saved = me.games.find(g => g.id === game.id);
   if (saved && mine.accuracy !== null && saved.acc !== +mine.accuracy.toFixed(1)) { saved.acc = +mine.accuracy.toFixed(1); save(); }
-  const fresh = game.sim ? [] : fromReview(game, R.data.rows, game.ext ? game.foe || "الخصم" : bot.name);
+  const fresh = fromReview(game, R.data.rows, game.ext ? game.foe || "الخصم" : bot.name);
   R.puz = fresh.length;
   // Only games still in the list feed the trainer.
   if (saved) { const was = JSON.stringify(me.puz); me.puz = addPuzzles(me.puz, game, fresh); if (JSON.stringify(me.puz) !== was) save(); }
@@ -761,5 +739,5 @@ const L = live.get();
 if (L && L.moves !== undefined) {
   try { const ch = new Chess(L.start || undefined); if (L.moves) L.moves.split(" ").forEach(m => ch.move(m)); G = { ...L, ch, over: false, say: "وين وصلنا؟ آه، دورك." }; } catch { live.set(null); }
 }
-home(); hero(true);
+home(); hero();
 connect(() => { if (!$("home").hidden) home(); });
