@@ -78,6 +78,7 @@ function hero(scroll) {
 }
 const chip = () => { $("meBtn").textContent = me.rating ? `${me.name || "أنت"} ${me.rating}` : "لاعب جديد"; };
 function home() {
+  $("grade").innerHTML = "";
   stopBattle(); field.skip(); endSim();
   stopClock(); R = P = null; stopDeep();
   $("home").hidden = false; $("play").hidden = true; $("opn").textContent = "";
@@ -191,6 +192,7 @@ async function newGame() {
   openGame();
 }
 function openGame() {
+  $("grade").innerHTML = "";
   stopBattle(); R = P = null; field.speed = G.sim ? G.speed : 1; mod(); Q = []; stopDeep(); view = null; token++; $("play").classList.remove("intro"); $("nav").hidden = $("moves").hidden = $("report").hidden = false;
   $("home").hidden = true; $("play").hidden = false; $("side").className = "";
   $("report").innerHTML = ""; $("graphBox").hidden = true;
@@ -222,7 +224,7 @@ function drawGame(instant) {
   const clk = c => G.clock ? `<span class="clock" data-c="${c}"></span>` : "", foe = G.color === "w" ? "b" : "w";
   who($("whoTop"), false, ch, foe, clk(foe)); who($("whoBot"), true, ch, G.color, clk(G.color));
   drawClock(); bar(ch.fen());
-  drawMoves(h.map(m => m.san), n, null, G.start);
+  drawMoves(h.map(m => m.san), n, me.set.bar ? G.kinds : null, G.start); markMove();
   const b = botById(G.sim ? G.talker : G.bot), thinking = !G.over && G.ch.turn() !== G.color;
   $("talk").querySelector(".face").innerHTML = avatar(b.look); $("talk").querySelector(".face").style.background = b.look.bg;
   $("bubble").textContent = G.hint || G.say;
@@ -245,7 +247,7 @@ function drawMoves(sans, n, rows, start) {
   let h = off ? `<span>${first}.</span><span>…</span>` : "";
   sans.forEach((s, i) => {
     if ((i + off) % 2 === 0) h += `<span>${(i + off) / 2 + first}.</span>`;
-    const k = rows && KINDS[rows[i].kind];
+    const k = rows && rows[i] && KINDS[rows[i].kind];
     h += `<button data-i="${i + 1}" class="${i + 1 === n ? "on" : ""}">${k ? badge(rows[i].kind) : ""}${esc(s)}</button>`;
   });
   const el = $("moves"); el.innerHTML = h || `<span style="grid-column:1/-1" dir="rtl">النقلات تظهر هنا</span>`;
@@ -287,8 +289,32 @@ function commit(lan) {
   if (end) { finish(...end); return m; }
   keep(); return m;
 }
+// With the evaluation bar on, each of your moves is graded as you play, by the review's own rules.
+async function gradeMove(g) {
+  if (!me.set.bar || g.sim) return;
+  const h = g.ch.history({ verbose: true }), ply = h.length, last = h.slice(-2), m = last.at(-1);
+  const ev = await Promise.all([last[0].before, ...last.map(x => x.after)].map(f => evalOf(f, 2)));
+  if (ev.some(e => !e || !e.lines.length)) return;
+  const known = g.start ? 0 : opening(h.map(x => x.lan)).ply;
+  const k = reviewGame({ start: last[0].before, moves: last.map(x => x.san), evals: ev, bookPly: known >= ply ? last.length : 0 }).rows.at(-1).kind;
+  await duel;
+  const same = () => G === g && !R && !P && me.set.bar && !$("play").hidden && (x => x && x.after === m.after)(g.ch.history({ verbose: true })[ply - 1]);
+  if (!same() || k === "forced") return;
+  (g.kinds ||= [])[ply - 1] = { kind: k }; g.mark = { sq: m.to, ply };
+  // Only the move list and the badge change, so nothing being dragged or read is disturbed.
+  const n = g.ch.history().length; if (view === null) { drawMoves(g.ch.history(), n, g.kinds, g.start); markMove(); }
+  $("grade").innerHTML = `<div style="border-color:${KINDS[k].color}">${badge(k)}<b>${KINDS[k].name}</b>${ltr(esc(m.san))}</div>`;
+  $("live").textContent = `${m.san} ${KINDS[k].name}`;
+  if (k === "brilliant" || k === "great") ping("good"); else if (k === "blunder") ping("bad");
+  clearTimeout(gradeMove.t); gradeMove.t = setTimeout(() => { $("grade").innerHTML = ""; }, 3000);
+}
+// The label on the square, until the move after the reply.
+function markMove() {
+  const k = G.mark && me.set.bar && G.kinds[G.mark.ply - 1], n = G.ch.history().length, p = k && G.ch.get(G.mark.sq);
+  if (k && view === null && !Q.length && n - G.mark.ply < 2 && n >= G.mark.ply && p && p.color === G.color) board.badge({ sq: G.mark.sq, html: KINDS[k.kind].sym, color: KINDS[k.kind].color });
+}
 function userMove(lan) {
-  const m = commit(lan); if (G.over) return;
+  const m = commit(lan); gradeMove(G); if (G.over) return;
   if (m.captured && m.captured !== "p") G.say = botById(G.bot).say.lost;
   drawGame(); botTurn();
 }
@@ -423,6 +449,7 @@ const ACT = {
     if (!await unrate("تتراجع عن نقلتك") || G.over) return;
     token++; engine.cancel(j => j.prio === 3); G.rated = false; G.hint = null; view = null;
     Q = []; G.ch.undo(); if (G.ch.turn() !== G.color) G.ch.undo();
+    if (G.kinds) G.kinds.length = Math.min(G.kinds.length, G.ch.history().length); G.mark = null; $("grade").innerHTML = "";
     if (G.ch.turn() !== G.color) botTurn();
     board.arrows([]); stamp = performance.now(); keep(); drawGame();
   },
@@ -477,7 +504,7 @@ addEventListener("keydown", e => {
 $("go").onclick = newGame; $("resume").onclick = openGame; $("logo").onclick = home; $("meBtn").onclick = async () => { home(); $("past").scrollIntoView({ behavior: "smooth" }); };
 $("setBtn").onclick = async () => {
   const s = me.set, box = (k, t) => `<label>${t}<input type="checkbox" id="s-${k}" ${s[k] ? "checked" : ""}></label>`;
-  const p = ask(`<h2>الإعدادات</h2><label>اسمك <input type="text" id="s-name" maxlength="16" value="${esc(me.name)}" autocomplete="off"></label>${box("sound", "الأصوات")}${box("d3", "طور المقاتلين (لوحة 3D)")}${box("duel", "مشهد القتال عند الأخذ")}${box("dots", "أظهر النقلات الممكنة")}${box("pre", "نقلات مسبقة (premove)")}${box("coords", "أرقام وحروف الرقعة")}${box("bar", "شريط التقييم وقت اللعب")}<p class="credit">كش، الإصدار 1.2. المحرك: <a href="https://github.com/nmrugg/stockfish.js">Stockfish.js 18</a> برخصة <a href="https://www.gnu.org/licenses/gpl-3.0.html">GPLv3</a>. رسم القطع: Colin M.L. Burnett.</p><button class="cta" data-v="">تم</button>`, { close: "" });
+  const p = ask(`<h2>الإعدادات</h2><label>اسمك <input type="text" id="s-name" maxlength="16" value="${esc(me.name)}" autocomplete="off"></label>${box("sound", "الأصوات")}${box("d3", "طور المقاتلين (لوحة 3D)")}${box("duel", "مشهد القتال عند الأخذ")}${box("dots", "أظهر النقلات الممكنة")}${box("pre", "نقلات مسبقة (premove)")}${box("coords", "أرقام وحروف الرقعة")}${box("bar", "شريط التقييم، مع تقييم كل نقلة لك")}<p class="credit">كش، الإصدار 1.3. المحرك: <a href="https://github.com/nmrugg/stockfish.js">Stockfish.js 18</a> برخصة <a href="https://www.gnu.org/licenses/gpl-3.0.html">GPLv3</a>. رسم القطع: Colin M.L. Burnett.</p><button class="cta" data-v="">تم</button>`, { close: "" });
   dlg.oninput = e => { const k = e.target.id.slice(2); if (k === "name") me.name = e.target.value.trim(); else { s[k] = e.target.checked; sound.on = s.sound; } applySet(); };
   await p; dlg.oninput = null; if (me.at) save(); else saveSettings();
   modCard(); if (!$("play").hidden) await mod();
@@ -489,6 +516,7 @@ function applySet() { board.el.classList.toggle("nodots", !me.set.dots); board.e
 const NOTABLE = ["brilliant", "great", "miss", "mistake", "blunder"];
 const fenAt = i => i ? R.data.rows[i - 1].after : R.start;
 async function review(game, how = null) {
+  $("grade").innerHTML = "";
   stopBattle(); field.skip(); field.speed = 1;
   stopClock(); token++; stopDeep(); P = null;
   // A game analysed deeply before opens straight from what was kept.

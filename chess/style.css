@@ -144,3 +144,9 @@ dialog{max-height:calc(100dvh - 24px);overflow-y:auto}dialog textarea{width:100%
 #modOn[aria-checked=true] i{background:#5b1fb0}#modOn[aria-checked=true] i:after{transform:translateX(24px)}#mod button:focus-visible{outline-color:#241739}
 #dlg select{font:inherit;color:inherit;background:#fff;border:2px solid #8fa9a9;border-radius:10px;min-height:46px;padding:4px 10px;max-width:62%}
 @media(max-width:820px){#mod{grid-template-columns:minmax(0,1fr)}#mod>div{padding:20px 16px 28px}#mod .cta{width:100%}#mod img{max-height:300px}}
+
+/* Live grade of your move, just under the board */
+#boardRow{position:relative}#grade{position:absolute;z-index:8;top:calc(100% + 3px);inset-inline:0;display:grid;justify-items:center;pointer-events:none}
+#grade div{display:flex;align-items:center;gap:8px;background:var(--ink);color:#172c31;border:3px solid;border-radius:24px;padding:3px 14px 3px 16px;font-size:15px;line-height:1.7;box-shadow:0 4px 14px #0007;animation:grade .25s cubic-bezier(.2,1.5,.4,1)}
+@keyframes grade{from{transform:translateY(-14px) scale(.8);opacity:0}}@media(prefers-reduced-motion:reduce){#grade div{animation:none}}
+@media(max-width:820px){#grade{inset-inline:0 40px}}

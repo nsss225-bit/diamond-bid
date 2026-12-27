@@ -1,5 +1,8 @@
 # كش changelog
 
+## 1.3
+- With the evaluation bar on, every move you play gets its label at once (brilliant, great, best, mistake, blunder…): a notice under the board, a badge on the square and a mark in the move list. The labels follow the same rules as the review.
+
 ## 1.2
 - Fighters mod: the whole board in 3D, with the figures as the pieces. Captures are fought on the square itself and the camera leans in. Turn it on from the home page, the settings or during a game; it also works in reviews and puzzles.
 - Simulation: pick two bots and watch them fight a whole game. Pause, change speed, turn the board, then review it. It is not saved with your games, and your own unfinished game is kept.
