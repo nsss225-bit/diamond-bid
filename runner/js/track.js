@@ -93,7 +93,7 @@ export class Track {
       if (o.ramp) { const m = this.mesh(this.g.ramp, this.wood.scrap); m.name = 'ramp'; G.add(m); } return G;
     }
     const raid = o.k === 'raider', c = vehicle(this.cars, CARS[o.v], !raid); c.position.z = -o.len / 2; if (raid) c.scale.x = c.scale.z = .98; c.rotation.y = raid || o.flip ? Math.PI : 0; if (!raid) c.rotation.y += (o.id % 5 - 2) * .025; G.add(c); G.lod = [[c, -o.len / 2]]; G.car = c;
-    if (raid) { for (const s of [-1, 1]) { const l = new THREE.Mesh(this.glowG, this.glow); l.position.set(s * .68, o.h > 2 ? 1.25 : .78, .08); l.scale.setScalar(2); l.frustumCulled = false; G.add(l); } const b = new THREE.Mesh(this.glowG, this.beam); b.rotation.x = -Math.PI / 2; b.position.set(0, .07, 5); b.scale.set(3.6, 10, 1); b.frustumCulled = false; G.add(b); } return G;
+    if (raid) { for (const s of [-1, 1]) { const l = new THREE.Mesh(this.glowG, this.glow); l.position.set(s * .68, o.h > 2 ? 1.25 : .78, .08); l.scale.setScalar(2); l.frustumCulled = false; G.add(l); } const b = new THREE.Mesh(this.glowG, this.beam); b.rotation.set(-Math.PI / 2, 0, Math.PI); b.position.set(0, .07, 5); b.scale.set(3.6, 10, 1); b.frustumCulled = false; G.add(b); } return G;
   }
   sync(sim, t) {
     const seen = new Set();
