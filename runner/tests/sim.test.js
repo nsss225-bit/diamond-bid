@@ -1,0 +1,38 @@
+// Proves that no stretch of track is a dead end: follows every sequence of moves at once and checks that one always survives without a single bump.
+// Run: node runner/tests/sim.test.js [how many tracks] [first track]
+import assert from 'node:assert';
+import { Sim, speedAt, LANE, JUMP, G } from '../js/sim.js';
+
+const key = p => [p.lane, p.x.toFixed(1), p.y.toFixed(1), Math.round(p.vy), p.roll.toFixed(1), p.ground, p.wantRoll].join();
+function solve(seed, metres) {
+  const s = new Sim({ seed, tutorial: seed % 2 === 0 }); let states = [s.p], narrow = 1e9;
+  while (s.dist < metres) {
+    const next = new Map(), d = s.dist;
+    for (const from of states) for (const act of ['', 'left', 'right', 'jump', 'duck']) {
+      s.p = { ...from }; s.dead = ''; s.ev.length = 0; if (act) s[act]();
+      let z = d, ok = true; for (let i = 0; i < 12 && ok; i++) { const z1 = z + speedAt(z) / 120; ok = !s.move(1 / 120, z, z1); z = z1; }
+      s.dist = d; s.end = z; if (ok) next.set(key(s.p), s.p);
+    }
+    if (!next.size) return { seed, stuckAt: d, near: s.obs.filter(o => Math.abs(o.z - d) < 40) };
+    states = [...next.values()]; narrow = Math.min(narrow, states.length); s.dist = s.end;
+    s.obs = s.obs.filter(o => s.front(o) + o.len > s.dist - 14); s.gen();
+  }
+  return { seed, ok: true, narrow };
+}
+const N = +process.argv[2] || 3, FIRST = +process.argv[3] || 1;
+for (let i = FIRST; i < FIRST + N; i++) { const r = solve(i * 7919 + i, 4000); assert(r.ok, 'dead end: ' + JSON.stringify(r)); console.log('solvable', r); }
+
+const blank = () => { const s = new Sim({ seed: 1 }); s.obs = []; s.items = []; s.cursor = 1e9; return s; };
+const run = (s, t) => { for (let i = 0; i < t * 60; i++) s.step(1 / 60); return s; };
+{ const s = blank(); s.hurdle(0, 20); run(s, 3); assert.equal(s.dead, 'crash'); }
+{ const s = blank(); s.hurdle(0, 20); run(s, 1.25); s.jump(); run(s, 1); assert.equal(s.dead, ''); assert.equal(s.stats.jumps, 1); }
+{ const s = blank(); s.gate(0, 20); run(s, 1.3); s.duck(); run(s, 1); assert.equal(s.dead, ''); }
+{ const s = blank(); s.wagon(0, 25, 2, true); run(s, 2.2); assert(s.p.onTop); run(s, 2); assert.equal(s.p.y, 0); assert.equal(s.dead, ''); }
+{ const s = blank(); s.wagon(1, 5, 4); run(s, .8); s.right(); run(s, .5); assert.equal(s.p.lane, 0); assert(s.p.chase > 0); assert.equal(s.dead, ''); run(s, .3); s.right(); run(s, .4); assert.equal(s.dead, 'caught'); }
+{ const s = blank(); s.hurdle(0, 20); s.on.shield = 9; run(s, 3); assert.equal(s.dead, ''); assert.equal(s.on.shield, 0); }
+{ const s = blank(); s.hurdle(0, 20); run(s, 3); s.revive(); run(s, 1); assert.equal(s.dead, ''); }
+{ const s = blank(); s.item('coin', 1, 20, .85); s.on.magnet = 9; run(s, 3); assert.equal(s.coins, 1); }
+{ const s = blank(); s.item('glider', 0, 10, 1.2); s.wagon(0, 60, 3); run(s, 3); assert(s.p.y > 8); assert(s.items.length > 5 || s.coins > 5); run(s, 22); assert.equal(s.p.y, 0); assert.equal(s.dead, ''); }
+{ const s = blank(); s.train(0, 40, 1); run(s, 6); assert.equal(s.dead, 'crash'); }
+{ const s = blank(); assert(JUMP * JUMP / 2 / G < 2.5, 'cannot jump onto a wagon without boots'); s.steer(-1); s.steer(-1); run(s, 1); assert.equal(s.p.x, -LANE); }
+console.log('all rules hold');

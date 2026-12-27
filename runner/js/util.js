@@ -1,0 +1,68 @@
+import * as THREE from 'three';
+export { THREE };
+export const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)), lerp = (a, b, t) => a + (b - a) * t, damp = (a, b, k, dt) => lerp(a, b, 1 - Math.exp(-k * dt));
+export const TAU = Math.PI * 2;
+
+// Shared by every material: time for swaying leaves, and how much the world curves away.
+export const U = { uTime: { value: 0 }, uBend: { value: new THREE.Vector2(0, -.0012) }, uNoise: { value: null } };
+export function makeNoise(size = 128) {
+  const d = new Uint8Array(size * size * 4), grid = (n, s) => { const a = Array.from({ length: n * n }, (_, i) => { const x = Math.sin(i * 127.1 + s) * 43758.5; return x - Math.floor(x); }); return (u, v) => { const x = u * n, y = v * n, i = Math.floor(x), j = Math.floor(y), f = (x - i) ** 2 * (3 - 2 * (x - i)), g = (y - j) ** 2 * (3 - 2 * (y - j)), q = (a1, b1) => a[(b1 % n) * n + a1 % n]; return lerp(lerp(q(i, j), q(i + 1, j), f), lerp(q(i, j + 1), q(i + 1, j + 1), f), g); }; };
+  const o = [grid(8, 1), grid(16, 2), grid(32, 3), grid(64, 4)];
+  for (let i = 0; i < size * size; i++) { const u = (i % size) / size, v = Math.floor(i / size) / size, n = o[0](u, v) * .4 + o[1](u, v) * .28 + o[2](u, v) * .2 + o[3](u, v) * .12; d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = n * 255; d[i * 4 + 3] = 255; }
+  const t = new THREE.DataTexture(d, size, size); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; return U.uNoise.value = t;
+}
+// Adds the curved world, swaying, a grainy surface and a soft light edge to a built-in material.
+export function patch(mat, { grain = 0, rim = 0, extra } = {}) {
+  mat.onBeforeCompile = s => {
+    Object.assign(s.uniforms, U);
+    s.vertexShader = 'uniform float uTime;uniform vec2 uBend;attribute float sway;varying vec3 vOp,vOn;\n' + s.vertexShader
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvOp=position;vOn=abs(normal);\nif(sway>0.)transformed.xz+=sway*vec2(sin(uTime*1.7+position.x+position.z*.6),cos(uTime*1.3+position.z*.8))*.16;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nmvPosition.xy+=uBend*mvPosition.z*mvPosition.z;gl_Position=projectionMatrix*mvPosition;');
+    let f = 'uniform sampler2D uNoise;varying vec3 vOp,vOn;\n' + s.fragmentShader;
+    if (grain) f = f.replace('#include <color_fragment>', `#include <color_fragment>\n{vec2 q=vOn.y>.6?vOp.xz:vOn.x>.6?vOp.zy:vOp.xy;diffuseColor.rgb*=1.+${grain.toFixed(2)}*((texture2D(uNoise,q*.1).r-.5)*1.3+(texture2D(uNoise,q*.7).r-.5));}`);
+    if (rim) f = f.replace('#include <opaque_fragment>', `outgoingLight+=vec3(1.,.93,.8)*${rim.toFixed(2)}*pow(1.-saturate(dot(normal,normalize(vViewPosition))),3.);\n#include <opaque_fragment>`);
+    s.fragmentShader = f; if (extra) extra(s);
+  };
+  mat.customProgramCacheKey = () => `${grain}|${rim}|${extra ? extra.toString().length : 0}`; return mat;
+}
+
+// Collects coloured shapes and melts them into one geometry, so a whole street is a single draw call.
+const col = new THREE.Color(), col2 = new THREE.Color(), v3 = new THREE.Vector3(), n3 = new THREE.Vector3(), mat4 = new THREE.Matrix4(), nm = new THREE.Matrix3(), eul = new THREE.Euler(), quat = new THREE.Quaternion(), one = new THREE.Vector3(1, 1, 1);
+export class Kit {
+  constructor() { this.p = []; this.n = []; this.c = []; this.s = []; this.i = []; this.m = new THREE.Matrix4(); }
+  // at [x,y,z], rot [x,y,z], size number or [x,y,z]; lo is the colour at the shape's foot; sway makes the top move
+  add(g, color, { at = [0, 0, 0], rot = [0, 0, 0], size = 1, lo, sway = 0 } = {}) {
+    if (!g.boundingBox) g.computeBoundingBox();
+    const b = g.boundingBox, P = g.attributes.position, N = g.attributes.normal, base = this.p.length / 3; mat4.compose(v3.set(...at), quat.setFromEuler(eul.set(...rot)), Array.isArray(size) ? n3.set(...size) : n3.set(size, size, size)).premultiply(this.m); nm.getNormalMatrix(mat4);
+    const m = mat4.clone(); col.set(color); col2.set(lo ?? color); if (lo === undefined) col2.multiplyScalar(.72);
+    for (let i = 0; i < P.count; i++) {
+      const t = (P.getY(i) - b.min.y) / (b.max.y - b.min.y || 1); v3.fromBufferAttribute(P, i).applyMatrix4(m); n3.fromBufferAttribute(N, i).applyMatrix3(nm).normalize();
+      this.p.push(v3.x, v3.y, v3.z); this.n.push(n3.x, n3.y, n3.z); this.c.push(lerp(col2.r, col.r, t), lerp(col2.g, col.g, t), lerp(col2.b, col.b, t)); this.s.push(sway * t);
+    }
+    if (g.index) for (const i of g.index.array) this.i.push(base + i); else for (let i = 0; i < P.count; i++) this.i.push(base + i);
+    return this;
+  }
+  within(at, ry, size, fn) { const old = this.m.clone(); this.m.multiply(new THREE.Matrix4().compose(new THREE.Vector3(...at), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, ry, 0)), one.clone().multiplyScalar(size))); fn(this); this.m.copy(old); return this; }
+  build() {
+    const g = new THREE.BufferGeometry(), f = (n, a, k) => g.setAttribute(n, new THREE.BufferAttribute(new Float32Array(a), k)); f('position', this.p, 3); f('normal', this.n, 3); f('color', this.c, 3); f('sway', this.s, 1); g.setIndex(this.i); g.computeBoundingSphere(); return g;
+  }
+}
+// ---------- shapes ----------
+const memo = {}; const m1 = (k, f) => memo[k] ||= f();
+export const BOX = (r = .08) => m1('b' + r, () => { // unit cube with softened edges
+  const g = new THREE.BoxGeometry(1, 1, 1, 3, 3, 3), P = g.attributes.position, N = g.attributes.normal, h = .5 - r;
+  for (let i = 0; i < P.count; i++) { v3.fromBufferAttribute(P, i); const snap = v => Math.abs(v) < .4 ? Math.sign(v) * h : v; v3.set(snap(v3.x), snap(v3.y), snap(v3.z)); n3.set(clamp(v3.x, -h, h), clamp(v3.y, -h, h), clamp(v3.z, -h, h)); v3.sub(n3); if (v3.lengthSq() > 1e-9) { v3.normalize(); N.setXYZ(i, v3.x, v3.y, v3.z); v3.multiplyScalar(r); } v3.add(n3); P.setXYZ(i, v3.x, v3.y, v3.z); }
+  return g;
+});
+export const CUBE = () => m1('cube', () => new THREE.BoxGeometry(1, 1, 1));
+export const CYL = (top = 1, seg = 10) => m1(`c${top},${seg}`, () => new THREE.CylinderGeometry(top, 1, 1, seg, 1).translate(0, .5, 0));
+export const BALL = (a = 12, b = 8) => m1(`s${a},${b}`, () => new THREE.SphereGeometry(1, a, b));
+export const BLOB = k => m1('blob' + k, () => { // a lumpy ball for leaves and rocks
+  const g = new THREE.SphereGeometry(1, 10, 7), P = g.attributes.position; for (let i = 0; i < P.count; i++) { v3.fromBufferAttribute(P, i); const n = Math.sin(v3.x * 5 + k * 9) * Math.sin(v3.y * 4 + k * 5) * Math.cos(v3.z * 5 + k * 3); v3.multiplyScalar(1 + n * .2); P.setXYZ(i, v3.x, v3.y, v3.z); } g.computeVertexNormals(); return g;
+});
+export const LEAF = (w = .3, droop = .6, fold = .25) => m1(`l${w},${droop},${fold}`, () => { // grows along +z, folded on its spine
+  const n = 6, p = [], idx = []; for (let i = 0; i <= n; i++) { const t = i / n, y = Math.sin(t * 1.6) * .32 - droop * t * t, h = w * Math.sin(Math.PI * Math.min(1, t * .93 + .07)) ** .7; p.push(-h, y - h * fold, t, 0, y, t, h, y - h * fold, t); if (i < n) { const a = i * 3; for (const k of [0, 1]) idx.push(a + k, a + k + 3, a + k + 1, a + k + 1, a + k + 3, a + k + 4); } }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setIndex(idx); g.computeVertexNormals(); return g;
+});
+export const canvas = (w, h, draw) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; };
+export function bananaShape(s = 1) { const a = new THREE.Shape(); a.moveTo(-.55 * s, .3 * s); a.bezierCurveTo(-.4 * s, -.45 * s, .3 * s, -.55 * s, .62 * s, .12 * s); a.lineTo(.54 * s, .2 * s); a.bezierCurveTo(.25 * s, -.15 * s, -.2 * s, -.1 * s, -.42 * s, .34 * s); a.closePath(); return a; }

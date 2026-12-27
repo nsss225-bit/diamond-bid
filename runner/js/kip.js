@@ -1,0 +1,103 @@
+// Kip on screen. Blender's clips give the poses; physics decides how they play:
+// his stride follows the ground covered, landings push his knees down by the speed he hits with,
+// he leans into sideways acceleration, his tail is a chain of springs, and a crash hands every limb to the rigid-body engine.
+import { THREE, U, patch, clamp, damp, lerp } from './util.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import * as CANNON from 'cannon-es';
+
+export const OUTFITS = [
+  { id: 'street', name: 'Street', price: 0, sw: ['#fbbd1c', '#2f7fbd', '#2fa39d'] },
+  { id: 'berry', name: 'Berry', price: 400, a: 0xff5d8f, b: 0x5b3fb8, c: 0xffd23f, sw: ['#ff5d8f', '#5b3fb8', '#ffd23f'] },
+  { id: 'jungle', name: 'Jungle', price: 1000, a: 0x9bd13c, b: 0x24613f, c: 0xf08a2c, sw: ['#9bd13c', '#24613f', '#f08a2c'] },
+  { id: 'ninja', name: 'Night', price: 2200, a: 0x39405c, b: 0x171a2b, c: 0x35e0d0, sw: ['#39405c', '#171a2b', '#35e0d0'] },
+  { id: 'gold', name: 'Gold', price: 5000, a: 0xffd86b, b: 0xfff4d6, c: 0xe89b16, sw: ['#ffd86b', '#fff4d6', '#e89b16'] },
+];
+const LIMBS = [ // bone, body half-size, mass, parent body, how far the joint may bend
+  ['hips', [.16, .1, .12], 9, null, 0], ['chest', [.18, .15, .13], 10, 'hips', .5], ['head', [.2, .22, .2], 5, 'chest', .6],
+  ...['L', 'R'].flatMap(s => [['upperarm' + s, [.055, .11, .055], 1.8, 'chest', 1.4], ['forearm' + s, [.05, .13, .05], 1.4, 'upperarm' + s, 1.1], ['thigh' + s, [.085, .12, .085], 4, 'hips', .9], ['shin' + s, [.08, .16, .1], 3, 'thigh' + s, 1]]),
+];
+const X = new THREE.Vector3(1, 0, 0), Z = new THREE.Vector3(0, 0, 1), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), q3 = new THREE.Quaternion(), v1 = new THREE.Vector3(), v2 = new THREE.Vector3();
+class Spring { constructor(k, c) { this.k = k; this.c = c; this.x = this.v = 0; } to(t, dt) { for (let i = 0; i < 4; i++) { const h = dt / 4; this.v += (this.k * (t - this.x) - this.c * this.v) * h; this.x += this.v * h; } return this.x; } }
+
+export class Kip {
+  constructor() { this.root = new THREE.Group(); this.turn = new THREE.Group(); this.root.add(this.turn); this.squash = new Spring(190, 17); this.lean = new Spring(120, 15); this.pitch = new Spring(110, 16); this.tail = Array.from({ length: 6 }, (_, i) => [new Spring(95 - i * 9, 7 - i * .5), new Spring(95 - i * 9, 7 - i * .5)]); this.vx = this.px = 0; }
+  async load(url, onBytes) {
+    const r = await fetch(url); if (!r.ok) throw new Error(url + ' ' + r.status); const rd = r.body.getReader(), parts = []; let n = 0; for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); n += value.length; onBytes(n); }
+    const g = await new GLTFLoader().register(q => { q.textureLoader = new THREE.TextureLoader(q.options.manager); return { name: 'kip-img' }; /* <img>, not fetch(blob:), which strict page policies block */ }).parseAsync(await new Blob(parts).arrayBuffer(), ''); this.model = g.scene; this.turn.add(g.scene); this.bones = {}; this.dye = { uDye: { value: 0 }, uA: { value: new THREE.Color() }, uB: { value: new THREE.Color() }, uC: { value: new THREE.Color() } };
+    g.scene.traverse(o => {
+      if (o.isBone) this.bones[o.name.replace('.', '')] = o;
+      if (o.isSkinnedMesh) {
+        const map = o.material.map; map.anisotropy = 8; o.castShadow = o.receiveShadow = true; o.frustumCulled = false;
+        o.material = patch(new THREE.MeshLambertMaterial({ map }), { rim: .5, extra: s => { Object.assign(s.uniforms, this.dye); s.fragmentShader = 'uniform float uDye;uniform vec3 uA,uB,uC;\n' + s.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+          if(uDye>.5){vec3 g=pow(max(diffuseColor.rgb,0.),vec3(.4545));float hi=max(g.r,max(g.g,g.b)),lo=min(g.r,min(g.g,g.b)),d=max(hi-lo,1e-4),s=d/max(hi,1e-4);
+          float h=(hi==g.r?mod((g.g-g.b)/d,6.):hi==g.g?(g.b-g.r)/d+2.:(g.r-g.g)/d+4.)/6.;float k=smoothstep(.56,.68,s);
+          float a=k*smoothstep(.09,.105,h)*smoothstep(.17,.15,h),b=k*smoothstep(.53,.545,h)*smoothstep(.65,.62,h),c=k*smoothstep(.42,.45,h)*smoothstep(.53,.515,h);
+          diffuseColor.rgb=mix(diffuseColor.rgb,uA*pow(hi/.98,2.2),a);diffuseColor.rgb=mix(diffuseColor.rgb,uB*pow(hi/.74,2.2),b);diffuseColor.rgb=mix(diffuseColor.rgb,uC*pow(hi/.64,2.2),c);}`); } });
+        this.mesh = o;
+      }
+    });
+    this.rest = {}; for (const k in this.bones) this.rest[k] = { q: this.bones[k].quaternion.clone(), p: this.bones[k].position.clone() };
+    this.mix = new THREE.AnimationMixer(g.scene); this.act = {}; for (const c of g.animations) { const a = this.act[c.name] = this.mix.clipAction(c); if (/Jump|Roll|Crash|Trip|Wave/.test(c.name)) { a.setLoop(THREE.LoopOnce); a.clampWhenFinished = true; } }
+    this.clip = {}; for (const c of g.animations) this.clip[c.name] = c.duration; this.play('Idle', 0);
+  }
+  wear(id) { const o = OUTFITS.find(o => o.id === id) || OUTFITS[0], d = this.dye; d.uDye.value = o.a ? 1 : 0; if (o.a) { d.uA.value.set(o.a); d.uB.value.set(o.b); d.uC.value.set(o.c); } }
+  play(n, fade = .12, again) { if (this.cur === n && !again) return; const a = this.act[n], b = this.act[this.cur]; this.cur = n; a.reset().setEffectiveWeight(1).play(); a.timeScale = 1; if (b && b !== a) b.crossFadeTo(a, fade, false); }
+  world(bone, axis, ang) { bone.parent.getWorldQuaternion(q1); q2.setFromAxisAngle(v1.copy(axis).applyQuaternion(q1.invert()), ang); bone.quaternion.premultiply(q2); }
+
+  // p: the player in the rules; s: seconds of game time
+  run(sim, dt, slope) {
+    const p = sim.p, v = sim.speed || 13, B = this.bones; if (this.doll) this.stand();
+    const ax = (p.x - this.px) / Math.max(dt, 1e-3); this.px = p.x; const gx = clamp((ax - this.vx) * .5, -20, 20); this.vx = lerp(this.vx, ax, 1 - Math.exp(-14 * dt));
+    if (sim.on.glider > 0) this.play('Glide', .2); else if (p.roll > 0) { this.play('Roll', .06); } else if (!p.ground) { if (this.cur !== 'Jump' && (p.vy > 2 || p.air > .12)) this.play('Jump', .09); } else if (!(this.cur === 'Trip' && this.act.Trip.isRunning())) this.play('Run', .1);
+    // stride length grows with speed, so a cycle of the clip always covers the ground his feet push past
+    if (this.cur === 'Run' || this.cur === 'Trip') this.act[this.cur].timeScale = v / lerp(4.6, 7.2, clamp((v - 13) / 15)) * this.clip.Run;
+    if (this.cur === 'Jump') { const a = this.act.Jump, top = 13.6; a.timeScale = 0; const want = p.vy > 0 ? .5 * (1 - p.vy / Math.max(top, this.v0 || top)) : .5 + .5 * clamp(-p.vy / top); a.time = damp(a.time, clamp(want, .04, .98) * this.clip.Jump, 30, dt); }
+    this.mix.update(dt);
+    const sq = Math.max(0, this.squash.to(0, dt)); if (sq > .01 && p.ground && p.roll <= 0) { for (const s of ['L', 'R']) { this.model.updateMatrixWorld(true); this.world(B['thigh' + s], X, sq); B['thigh' + s].updateMatrixWorld(true); this.world(B['shin' + s], X, -sq * 1.9); B['shin' + s].updateMatrixWorld(true); this.world(B['foot' + s], X, sq * .9); } B.hips.position.y -= .62 * (1 - Math.cos(sq)) * 1.1; this.world(B.spine, X, -sq * .45); }
+    this.root.position.set(p.x, p.y, 0); this.turn.position.y = this.cur === 'Glide' ? .15 : 0;
+    this.turn.rotation.set(0, Math.PI, 0); this.root.rotation.set(this.pitch.to(slope, dt), this.lean.to(clamp(-this.vx * .035, -.42, .42), dt), clamp(-this.vx * .018 - gx * .006, -.3, .3));
+    this.wag(dt, -this.vx * .035, p.ground ? 0 : clamp(-p.vy * .035, -.55, .5));
+  }
+  hit(vy) { this.squash.v += clamp(-vy * .55, 0, 13); } // landing: momentum goes into the knees
+  wag(dt, side, up) { this.model.updateMatrixWorld(true); let s = side, u = up; this.tail.forEach(([a, b], i) => { const bone = this.bones['tail' + i]; if (!bone) return; s = a.to(s, dt); u = b.to(u, dt); q2.setFromEuler(new THREE.Euler(u * .55, 0, s * .8)); bone.quaternion.multiply(q2); }); }
+  pose(dt) { this.mix.update(dt); this.wag(dt, 0, 0); } // menus
+
+  // ---------- rigid bodies ----------
+  fall(phys, v, blocks) { // v: his velocity at the moment of impact
+    this.act[this.cur].paused = true; this.mix.update(0); for (const k in this.rest) if (!/hips/.test(k)) this.bones[k].position.copy(this.rest[k].p); this.root.updateMatrixWorld(true);
+    const d = this.doll = { phys, bodies: {}, joints: [], t: 0 }, w = phys.world;
+    const next = { hips: 'spine', chest: 'neck', upperarmL: 'forearmL', upperarmR: 'forearmR', forearmL: 'handL', forearmR: 'handR', thighL: 'shinL', thighR: 'shinR', shinL: 'footL', shinR: 'footR' };
+    for (const [n, half, m, par, bend] of LIMBS) {
+      const b = this.bones[n]; b.getWorldPosition(v1); b.getWorldQuaternion(q1); let len = .3; if (next[n]) { this.bones[next[n]].getWorldPosition(v2); len = v2.distanceTo(v1); }
+      const off = n === 'head' ? .24 : len / 2, c = v2.set(0, off, 0).applyQuaternion(q1).add(v1), body = new CANNON.Body({ mass: m, material: phys.skin, linearDamping: .08, angularDamping: .55, collisionFilterGroup: 2, collisionFilterMask: 1 });
+      if (n === 'head') body.addShape(new CANNON.Sphere(.22)); else body.addShape(new CANNON.Box(new CANNON.Vec3(...half)));
+      body.position.set(c.x, c.y, c.z - phys.shift); body.quaternion.set(q1.x, q1.y, q1.z, q1.w); body.velocity.set(v.x + (Math.random() - .5), v.y, v.z); body.off = off; w.addBody(body); d.bodies[n] = body;
+      if (par) { const P = d.bodies[par], at = new CANNON.Vec3(v1.x, v1.y, v1.z - phys.shift), axis = new CANNON.Vec3(0, 1, 0).unit(), j = new CANNON.ConeTwistConstraint(P, body, { pivotA: P.pointToLocalFrame(at), pivotB: body.pointToLocalFrame(at), axisA: P.vectorToLocalFrame(body.vectorToWorldFrame(axis)), axisB: axis, angle: bend, twistAngle: .5, collideConnected: false }); w.addConstraint(j); d.joints.push(j); }
+    }
+    d.bodies.chest.angularVelocity.set(v.z < 0 ? 5 : 3, (Math.random() - .5) * 5, (Math.random() - .5) * 4); d.bodies.head.velocity.z += v.z * .15;
+  }
+  ragdoll(dt) {
+    const d = this.doll; if (!d) return; d.t += dt; this.root.updateMatrixWorld(true);
+    for (const [n] of LIMBS) {
+      const b = this.bones[n], y = d.bodies[n]; b.parent.updateWorldMatrix(true, false); b.parent.getWorldQuaternion(q1).invert(); b.quaternion.copy(q1).multiply(q3.set(y.quaternion.x, y.quaternion.y, y.quaternion.z, y.quaternion.w));
+      if (n === 'hips') { v1.set(0, -y.off, 0).applyQuaternion(q3).add(v2.set(y.position.x, y.position.y, y.position.z + d.phys.shift)); b.position.copy(b.parent.worldToLocal(v1)); }
+      b.updateMatrixWorld(true);
+    }
+    return v1.set(d.bodies.chest.position.x, d.bodies.chest.position.y, d.bodies.chest.position.z + d.phys.shift);
+  }
+  stand() { const d = this.doll; if (!d) return; for (const j of d.joints) d.phys.world.removeConstraint(j); for (const n in d.bodies) d.phys.world.removeBody(d.bodies[n]); this.doll = null; for (const k in this.rest) { this.bones[k].position.copy(this.rest[k].p); this.bones[k].quaternion.copy(this.rest[k].q); } for (const n in this.act) { this.act[n].paused = false; this.act[n].stop(); } const c = this.cur; this.cur = null; this.play(c === 'Idle' ? 'Idle' : 'Run', 0); }
+}
+
+// The rigid-body world: gravity, a floor, whatever Kip crashes into, and flying wreckage. It lives in track space; shift moves it to screen space.
+export class Physics {
+  constructor(root) {
+    this.root = root; const w = this.world = new CANNON.World({ gravity: new CANNON.Vec3(0, -22, 0) }); w.solver.iterations = 14; w.allowSleep = true; this.floorM = new CANNON.Material('floor'); this.skin = new CANNON.Material('skin'); this.junk = new CANNON.Material('junk');
+    w.addContactMaterial(new CANNON.ContactMaterial(this.floorM, this.skin, { friction: .5, restitution: .22 })); w.addContactMaterial(new CANNON.ContactMaterial(this.floorM, this.junk, { friction: .4, restitution: .35 }));
+    const f = new CANNON.Body({ mass: 0, material: this.floorM, collisionFilterGroup: 1, collisionFilterMask: 7 }); f.addShape(new CANNON.Plane()); f.quaternion.setFromEuler(-Math.PI / 2, 0, 0); w.addBody(f); this.loose = []; this.fixed = [];
+  }
+  get shift() { return this.root.position.z; }
+  wall(x, y, z, hx, hy, hz) { const b = new CANNON.Body({ mass: 0, material: this.floorM, collisionFilterGroup: 1, collisionFilterMask: 7 }); b.addShape(new CANNON.Box(new CANNON.Vec3(hx, hy, hz))); b.position.set(x, y, z); this.world.addBody(b); this.fixed.push(b); }
+  throw_(mesh, half, mass, v, spin, lift = 0) { const b = new CANNON.Body({ mass, material: this.junk, collisionFilterGroup: 4, collisionFilterMask: 1, angularDamping: .2 }); b.addShape(new CANNON.Box(new CANNON.Vec3(...half)), new CANNON.Vec3(0, lift, 0)); b.position.copy(mesh.position); b.velocity.set(...v); b.angularVelocity.set(...spin); this.world.addBody(b); this.loose.push({ b, mesh, t: 3.5 }); }
+  step(dt) { this.world.step(1 / 120, dt, 8); for (const l of this.loose) { l.mesh.position.copy(l.b.position); l.mesh.quaternion.copy(l.b.quaternion); l.t -= dt; if (l.t < 0) { this.world.removeBody(l.b); l.mesh.removeFromParent(); } } this.loose = this.loose.filter(l => l.t > 0); }
+  clear() { for (const b of this.fixed) this.world.removeBody(b); for (const l of this.loose) { this.world.removeBody(l.b); l.mesh.removeFromParent(); } this.fixed = []; this.loose = []; }
+}
