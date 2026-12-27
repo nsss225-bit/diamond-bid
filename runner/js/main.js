@@ -28,12 +28,12 @@ let world, track, kip, phys, wing, bot, nut, sim, mode = 'load', t = 0, front = 
 
 async function boot() {
   const bar = p => { $('pct').style.width = p * 100 + '%'; }, breathe = () => new Promise(r => setTimeout(r)); await Promise.race([document.fonts?.load('40px "Titan One"') || 0, new Promise(r => setTimeout(r, 1500))]).catch(() => {});
-  const wood = await materials(); world = new World(scene, wood); kip = new Kip(); const model = kip.load('assets/kip.glb', n => bar(.03 + .6 * Math.min(1, n / KIP_BYTES))); let i = 0; $('tip').textContent = 'Laying the tracks'; for (const _ of world.load()) { i++; await breathe(); } $('tip').textContent = 'Lacing up his shoes'; await model; bar(.8); await breathe();
+  const wood = await materials(); world = new World(scene, wood); kip = new Kip(); const model = kip.load('assets/kip.json', n => bar(.03 + .6 * Math.min(1, n / KIP_BYTES))); let i = 0; $('tip').textContent = 'Laying the tracks'; for (const _ of world.load()) { i++; await breathe(); } $('tip').textContent = 'Lacing up his shoes'; await model; bar(.8); await breathe();
   phys = new Physics(world.root); track = new Track(world); scene.add(kip.root); wing = wings(track.shiny); wing.visible = false; kip.root.add(wing); bot = robot(track.mat); bot.visible = false; scene.add(bot);
   nut = new THREE.Mesh(new THREE.SphereGeometry(1.15, 24, 16), new THREE.MeshBasicMaterial({ color: 0xffd9a0, transparent: true, opacity: .2, depthWrite: false })); nut.position.y = .9; nut.visible = false; kip.root.add(nut);
   kip.wear(S.wear); snd.vol.fx = S.fx; snd.vol.music = S.music; $('sound').classList.toggle('off', !S.fx); $('music').classList.toggle('off', !S.music); bar(1); menu(); R.compile(scene, cam); show('load', false); requestAnimationFrame(loop);
 }
-const KIP_BYTES = 2.4e6;
+const KIP_BYTES = 3531786;
 function fresh() { track.clear(); phys.clear(); kip.stand(); sim = new Sim({ up: S.up, mult: mult(), tutorial: !S.runs }); base = S.prog.slice(); sim.speed = 0; world.now = null; }
 function menu() { fresh(); mode = 'menu'; front = 1; kip.play('Idle', .2); for (const s of ['hud', 'over', 'stop']) show(s, false); show('menu'); purse(); $('best').textContent = S.best ? 'Best score ' + fmt(S.best) : ''; snd.music(true, 0); bot.visible = false; chase = 0; lookAt.set(0, 1, 0); }
 function start() { snd.wake(); snd.play('go'); if (mode !== 'menu') fresh(); mode = 'run'; show('menu', false); show('over', false); show('hud'); cost = 1; slow = 1; hold = 0; chase = 1.6; if (front < .5) front = .35; S.runs++; save(); snd.music(true, 1); kip.play('Run', .15); say(''); lastZone = 0; }

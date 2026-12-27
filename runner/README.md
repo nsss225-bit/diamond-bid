@@ -15,7 +15,7 @@ Swipe or use the arrow keys to change lane, jump and roll. Coins, upgrades and o
 | `js/util.js` | Curved-world shader and mesh helpers |
 | `js/audio.js` | All sound and music, made in code |
 | `js/main.js` | Loop, camera, controls, menus, shop, missions, automatic quality |
-| `assets/kip.glb` | The character, made by the scripts in `blender/` |
+| `assets/kip.json` | The character (a GLB as base64, because some hosts do not serve `.glb`), made by the scripts in `blender/` |
 | `assets/wood/` | Bark, leaves, litter and gravel, packed from the Rust Bowl forest |
 
 ## Checks
@@ -26,7 +26,7 @@ Swipe or use the arrow keys to change lane, jump and roll. Coins, upgrades and o
 
 Needs Python 3.11 with `bpy` 4.5 and `pillow`. From `blender/`:
 
-    python kip.py --size 2048 --out ../assets/kip.glb --blend kip.blend
+    python kip.py --size 2048 --out ../assets/kip.json --blend kip.blend
 
 `kip.py` builds the body, rig and export, `kip_paint.py` paints the texture, `kip_anim.py` makes the clips, `kip_preview.py` renders previews.
 

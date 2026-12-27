@@ -23,7 +23,7 @@ export class Kip {
   constructor() { this.root = new THREE.Group(); this.turn = new THREE.Group(); this.root.add(this.turn); this.squash = new Spring(190, 17); this.lean = new Spring(120, 15); this.pitch = new Spring(110, 16); this.tail = Array.from({ length: 6 }, (_, i) => [new Spring(95 - i * 9, 7 - i * .5), new Spring(95 - i * 9, 7 - i * .5)]); this.vx = this.px = 0; }
   async load(url, onBytes) {
     const r = await fetch(url); if (!r.ok) throw new Error(url + ' ' + r.status); const rd = r.body.getReader(), parts = []; let n = 0; for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); n += value.length; onBytes(n); }
-    const g = await new GLTFLoader().register(q => { q.textureLoader = new THREE.TextureLoader(q.options.manager); return { name: 'kip-img' }; /* <img>, not fetch(blob:), which strict page policies block */ }).parseAsync(await new Blob(parts).arrayBuffer(), ''); this.model = g.scene; this.turn.add(g.scene); this.bones = {}; this.dye = { uDye: { value: 0 }, uA: { value: new THREE.Color() }, uB: { value: new THREE.Color() }, uC: { value: new THREE.Color() } };
+    const g = await new GLTFLoader().register(q => { q.textureLoader = new THREE.TextureLoader(q.options.manager); return { name: 'kip-img' }; /* <img>, not fetch(blob:), which strict page policies block */ }).parseAsync(Uint8Array.from(atob(JSON.parse(await new Blob(parts).text()).glb), c => c.charCodeAt(0)).buffer, ''); this.model = g.scene; this.turn.add(g.scene); this.bones = {}; this.dye = { uDye: { value: 0 }, uA: { value: new THREE.Color() }, uB: { value: new THREE.Color() }, uC: { value: new THREE.Color() } };
     g.scene.traverse(o => {
       if (o.isBone) this.bones[o.name.replace('.', '')] = o;
       if (o.isSkinnedMesh) {

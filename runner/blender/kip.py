@@ -1,5 +1,5 @@
 """Builds Kip, the runner, in Blender: models him, paints and bakes his texture, rigs him, animates him, exports a GLB.
-Run:  python kip.py [--size 2048] [--preview DIR] [--blend kip.blend] --out ../assets/kip.glb      (needs: pip install bpy==4.5.* pillow)
+Run:  python kip.py [--size 2048] [--preview DIR] [--blend kip.blend] --out ../assets/kip.json      (needs: pip install bpy==4.5.* pillow)
 1 unit = 100 px of the reference sheet while modelling; he faces -Y, his left is +X. The export is scaled to 1.75 m."""
 import bpy, bmesh, sys, math, argparse, os
 import numpy as np
@@ -333,9 +333,12 @@ clips = kip_anim.animate(rig, K)
 if args.preview:
     import kip_preview; kip_preview.render(rig, body, args.preview, clips, args.shots.split(',') if args.shots else None)
 if args.out:
+    glb = os.path.abspath(os.path.splitext(args.out)[0] + '.glb')
     rig.animation_data.action = None
     for b in rig.pose.bones: b.matrix_basis.identity()
     bpy.ops.object.select_all(action='DESELECT'); rig.select_set(True); body.select_set(True)
-    bpy.ops.export_scene.gltf(filepath=os.path.abspath(args.out), export_format='GLB', use_selection=True, export_animation_mode='ACTIONS', export_image_format='JPEG', export_jpeg_quality=88, export_yup=True, export_force_sampling=True, export_optimize_animation_size=True)
-    print('GLB', os.path.getsize(args.out) // 1024, 'KB')
+    bpy.ops.export_scene.gltf(filepath=glb, export_format='GLB', use_selection=True, export_animation_mode='ACTIONS', export_image_format='JPEG', export_jpeg_quality=88, export_yup=True, export_force_sampling=True, export_optimize_animation_size=True)
+    if args.out.endswith('.json'):   # base64 in JSON: some hosts will not serve .glb
+        import base64; open(args.out, 'w').write('{"glb":"' + base64.b64encode(open(glb, 'rb').read()).decode() + '"}'); os.remove(glb)
+    print('OUT', os.path.getsize(args.out) // 1024, 'KB; set KIP_BYTES in js/main.js to', os.path.getsize(args.out))
 if args.blend: bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath(args.blend), compress=True)
