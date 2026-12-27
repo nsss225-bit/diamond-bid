@@ -20,7 +20,7 @@ Swipe or use the arrow keys to change lane, jump and roll. Coins, upgrades and o
 
 ## Checks
 
-`node runner/tests/sim.test.js [how many tracks] [first track]` tests the rules, then searches each generated track for a safe way through. Default is 3 tracks, about 20 seconds each.
+`node runner/tests/sim.test.js [how many tracks] [first track]` tests the rules, then searches each generated track for a safe way through at human input speed (one move every 0.3 s). Default is 3 tracks, about 10 seconds each.
 
 ## Rebuilding Kip
 

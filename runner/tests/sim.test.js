@@ -1,15 +1,15 @@
-// Proves that no stretch of track is a dead end: follows every sequence of moves at once and checks that one always survives without a single bump.
+// Proves that no stretch of track is a dead end: follows every sequence of moves a person could make (at most one input every .3 s) and checks that one always survives without a single bump.
 // Run: node runner/tests/sim.test.js [how many tracks] [first track]
 import assert from 'node:assert';
 import { Sim, speedAt, LANE, JUMP, G } from '../js/sim.js';
 
-const key = p => [p.lane, p.x.toFixed(1), p.y.toFixed(1), Math.round(p.vy), p.roll.toFixed(1), p.ground, p.wantRoll].join();
+const key = p => [p.lane, p.x.toFixed(1), p.y.toFixed(1), Math.round(p.vy), p.roll.toFixed(1), p.ground, p.wantRoll, p.rest].join();
 function solve(seed, metres) {
-  const s = new Sim({ seed, tutorial: seed % 2 === 0 }); let states = [s.p], narrow = 1e9;
+  const s = new Sim({ seed, tutorial: seed % 2 === 0 }); s.p.rest = 0; let states = [s.p], narrow = 1e9;
   while (s.dist < metres) {
     const next = new Map(), d = s.dist;
-    for (const from of states) for (const act of ['', 'left', 'right', 'jump', 'duck']) {
-      s.p = { ...from }; s.dead = ''; s.ev.length = 0; if (act) s[act]();
+    for (const from of states) for (const act of from.rest ? [''] : ['', 'left', 'right', 'jump', 'duck']) {
+      s.p = { ...from, rest: act ? 2 : Math.max(0, from.rest - 1) }; s.dead = ''; s.ev.length = 0; if (act) s[act]();
       let z = d, ok = true; for (let i = 0; i < 12 && ok; i++) { const z1 = z + speedAt(z) / 120; ok = !s.move(1 / 120, z, z1); z = z1; }
       s.dist = d; s.end = z; if (ok) next.set(key(s.p), s.p);
     }
@@ -35,4 +35,6 @@ const run = (s, t) => { for (let i = 0; i < t * 60; i++) s.step(1 / 60); return 
 { const s = blank(); s.item('glider', 0, 10, 1.2); s.wagon(0, 60, 3); run(s, 3); assert(s.p.y > 8); assert(s.items.length > 5 || s.coins > 5); run(s, 22); assert.equal(s.p.y, 0); assert.equal(s.dead, ''); }
 { const s = blank(); s.train(0, 40, 1); run(s, 6); assert.equal(s.dead, 'crash'); }
 { const s = blank(); assert(JUMP * JUMP / 2 / G < 2.5, 'cannot jump onto a wagon without boots'); s.steer(-1); s.steer(-1); run(s, 1); assert.equal(s.p.x, -LANE); }
+{ const s = blank(); s.slider('hurdle', -1, 0, 60); assert.equal(s.shift(s.obs[0]), -1); s.dist = 60 - s.obs[0].v * .6; assert.equal(s.shift(s.obs[0]), 0); }
+{ let a = 0; for (let d = 0; d < 6000; d += 100) { assert(speedAt(d) > a); a = speedAt(d); } }
 console.log('all rules hold');

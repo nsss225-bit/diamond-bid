@@ -49,7 +49,8 @@ function play(dt) {
   const ahead = sim.floor({ ...p, y: p.y + .4 }, sim.dist + .5), slope = p.ground ? clamp((ahead - p.y) * .9, -.1, .5) : 0; kip.run(sim, dt, slope); wing.visible = sim.on.glider > 0; if (wing.visible) { wing.position.set(0, 1.15, .1); wing.children.forEach((w, i) => w.rotation.z = (i ? -1 : 1) * Math.sin(t * 7) * .16); } nut.visible = sim.on.shield > 0 || p.safe > .2; nut.material.opacity = .16 + .08 * Math.sin(t * 9);
   if (p.ground && p.roll <= 0 && (stepAt += sim.speed * dt) > 2.6) { stepAt = 0; snd.play('foot'); track.burst(p.x, p.y + .05, .3, 2, DUST, 1.2, .06, .8); } if (p.roll > 0 && Math.random() < .5) track.burst(p.x, p.y + .05, .3, 1, DUST, 2, .08, 1); if (sim.on.boots > 0 && !p.ground) track.burst(p.x, p.y, .2, 1, ['#7fe0d8', '#ffffff'], 1, .06, 0);
   for (const o of sim.obs) if (o.k === 'train' && !o.horn && o.z - sim.dist < 48) { o.horn = 1; snd.play('horn'); }
-  if (S.runs <= 1) teach(); const z = zoneAt(sim.dist); if (z !== lastZone) { lastZone = z; say(NAMES[z % 3], 2.2); }
+  for (const o of sim.obs) if (o.from !== undefined && !o.horn && o.z - sim.dist < o.v * 1.15) { o.horn = 1; snd.play('steer'); }
+  if (S.runs <= 1) teach(); const z = zoneAt(sim.dist); if (z !== lastZone) { lastZone = z; say(`Level ${z + 1}: ${NAMES[z % 3]}`, 2.2); }
   chase = Math.max(chase - dt, p.chase); hud(); J = jobs(); J.forEach((j, i) => { if (S.prog[i] >= j.goal) return; const v = j.one ? j.get(sim) : base[i] + j.get(sim); S.prog[i] = Math.min(j.goal, j.one ? Math.max(S.prog[i], v) : v); if (S.prog[i] >= j.goal) { say('Mission done!'); snd.play('buy'); } });
 }
 let J = [], taught = 0;
