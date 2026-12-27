@@ -4,7 +4,7 @@ import { Sim, LANE, WL, POWERS, powerTime, speedAt } from './sim.js';
 import { World, NAMES, zoneAt } from './world.js';
 import { materials, puddle } from './woods.js';
 import { loadCars } from './cars.js';
-import { Track, Splash, Grinder, wings } from './track.js';
+import { Track, Splash, Grinder, wings, skate } from './track.js';
 import { Kip, Physics, OUTFITS } from './kip.js';
 import * as snd from './audio.js';
 const $ = i => document.getElementById(i), icon = n => `<svg><use href="#i-${n}"/></svg>`, fmt = n => Math.floor(n).toLocaleString('en'), show = (id, v = true) => { $(id).hidden = !v; };
@@ -24,31 +24,32 @@ const jobs = () => [0, 1, 2].map(i => { const [w, get, goal, one] = JOBS[(S.set 
 // ---------- scene ----------
 const R = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true, powerPreference: 'high-performance' }); R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFSoftShadowMap; R.toneMapping = THREE.ACESFilmicToneMapping; R.toneMappingExposure = 1.12; let dpr = Math.min(devicePixelRatio || 1, 2);
 const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(60, 1, .1, 400); makeNoise();
-function size() { const w = innerWidth, h = innerHeight; R.setPixelRatio(dpr); R.setSize(w, h, false); cam.aspect = w / h; cam.fov = clamp(2 * Math.atan(Math.tan(.42) / cam.aspect) * 57.3, 54, 76); cam.updateProjectionMatrix(); } addEventListener('resize', size); size();
+let baseFov = 60; function size() { const w = innerWidth, h = innerHeight; R.setPixelRatio(dpr); R.setSize(w, h, false); cam.aspect = w / h; cam.fov = baseFov = clamp(2 * Math.atan(Math.tan(.42) / cam.aspect) * 57.3, 54, 76); cam.updateProjectionMatrix(); } addEventListener('resize', size); size();
 let world, track, kip, phys, wing, grind, nut, sim, mode = 'load', t = 0, front = 1, slow = 1, hold = 0, sayT = 0, reviveT = 0, cost = 1, shake = 0, chase = 0, stepAt = 0, base = null, lookAt = new THREE.Vector3(0, 1, 0), overT = 0;
 
 async function boot() {
   const bar = p => { $('pct').style.width = p * 100 + '%'; }, breathe = () => new Promise(r => setTimeout(r)); await Promise.race([document.fonts?.load('40px "Titan One"') || 0, new Promise(r => setTimeout(r, 1500))]).catch(() => {});
   let kb = 0, cn = 0; const prog = () => bar(.03 + .42 * kb + .07 * cn); kip = new Kip(); const model = kip.load('assets/kip.json', n => { kb = Math.min(1, n / KIP_BYTES); prog(); }); model.catch(() => {}); const wood = await materials(), cars = await loadCars(wood.rust, () => { cn++; prog(); }); world = new World(scene, wood, cars); world.onBolt = () => { shake = Math.max(shake, .2); setTimeout(() => snd.play('thunder'), 350); }; let i = 0; $('tip').textContent = 'Growing the forest'; for (const _ of world.load()) { i++; await breathe(); } $('tip').textContent = 'Lacing up his shoes'; await model; bar(.8); await breathe();
-  phys = new Physics(world.root); track = new Track(world); water = new Splash(scene); grind = new Grinder(track); scene.add(grind.root); scene.add(kip.root); wing = wings(track.shiny); wing.visible = false; kip.root.add(wing);
+  phys = new Physics(world.root); track = new Track(world); water = new Splash(scene); kip.lace(skate(), track.mat); grind = new Grinder(track); scene.add(grind.root); scene.add(kip.root); wing = wings(track.shiny); wing.visible = false; kip.root.add(wing);
   nut = new THREE.Mesh(new THREE.SphereGeometry(1.15, 24, 16), new THREE.MeshBasicMaterial({ color: 0xffd9a0, transparent: true, opacity: .2, depthWrite: false })); nut.position.y = .9; nut.visible = false; kip.root.add(nut);
   kip.wear(S.wear); snd.vol.fx = S.fx; snd.vol.music = S.music; $('sound').classList.toggle('off', !S.fx); $('music').classList.toggle('off', !S.music); bar(1); menu(); const warm = new THREE.Group(); [['hurdle', 0], ['hurdle', 1], ['hurdle', 2], ['gate', 0], ['gate', 1], ['wreck', 0], ...[0, 1, 2, 3, 4].map(v => ['raider', v])].forEach(([k, i]) => warm.add(track.make({ k, id: i, v: i, n: 3, tint: 0, ramp: 1, h: 1.5, len: 5 }))); scene.add(warm); R.compile(scene, cam); warm.removeFromParent(); /* so nothing stutters the first time it appears */ show('load', false); requestAnimationFrame(loop);
 }
 const KIP_BYTES = 3531786;
 function fresh() { track.clear(); phys.clear(); kip.stand(); sim = new Sim({ up: S.up, mult: mult(), tutorial: !S.runs }); base = S.prog.slice(); sim.speed = 0; world.now = null; }
-function menu() { fresh(); mode = 'menu'; front = 1; kip.play('Idle', .2); for (const s of ['hud', 'over', 'stop']) show(s, false); show('menu'); purse(); $('best').textContent = S.best ? 'Best score ' + fmt(S.best) : ''; snd.music(true, 0); gz = 19; chase = 0; lookAt.set(0, 1, 0); }
+function menu() { fresh(); mode = 'menu'; front = 1; for (const w of kip.wheels) w.visible = false; kip.play('Idle', .2); for (const s of ['hud', 'over', 'stop']) show(s, false); show('menu'); purse(); $('best').textContent = S.best ? 'Best score ' + fmt(S.best) : ''; snd.music(true, 0); gz = 19; chase = 0; lookAt.set(0, 1, 0); }
 function start() { snd.wake(); snd.play('roar'); if (mode !== 'menu') { fresh(); gz = 9; } mode = 'run'; show('menu', false); show('over', false); show('hud'); cost = 1; slow = 1; hold = 0; chase = 1.9; if (front < .5) front = .35; S.runs++; save(); snd.music(true, 1); kip.play('Run', .15); say(''); lastZone = 0; }
 let lastZone = 0;
 const purse = () => { document.querySelectorAll('.c-coins').forEach(e => e.textContent = fmt(S.coins)); document.querySelectorAll('.c-gold').forEach(e => e.textContent = fmt(S.gold)); };
 function say(s, d = 1.5) { $('say').textContent = s; $('say').classList.toggle('on', !!s); sayT = d; }
 
 // ---------- one frame of a run ----------
-const GOLDEN = ['#ffd23a', '#fff3b0', '#ff9d1c'], DRY = ['#a88f68', '#8a7350'], WET = ['#a9b8c0', '#7d8a90'], NAME = { magnet: 'Coin magnet', boots: 'Spring boots', double: 'Double score', glider: 'Leaf wings', shield: 'Coconut shield' };
+const GOLDEN = ['#ffd23a', '#fff3b0', '#ff9d1c'], DRY = ['#a88f68', '#8a7350'], WET = ['#a9b8c0', '#7d8a90'], NAME = { magnet: 'Coin magnet', boots: 'Spring boots', double: 'Double score', glider: 'Leaf wings', shield: 'Coconut shield', skates: 'Roller skates' };
 function play(dt) {
   const vyBefore = sim.p.vy; let vy = vyBefore; for (let left = dt; left > 1e-5 && !sim.dead; left -= 1 / 120) { vy = sim.p.vy || vy; sim.step(Math.min(left, 1 / 120)); events(vy); }
   const p = sim.p, DUST = world.wet > .5 ? WET : DRY; if (sim.dead) return;
   const ahead = sim.floor({ ...p, y: p.y + .4 }, sim.dist + .5), slope = p.ground ? clamp((ahead - p.y) * .9, -.1, .5) : 0; kip.run(sim, dt, slope); wing.visible = sim.on.glider > 0; if (wing.visible) { wing.position.set(0, 1.15, .1); wing.children.forEach((w, i) => w.rotation.z = (i ? -1 : 1) * Math.sin(t * 7) * .16); } nut.visible = sim.on.shield > 0 || p.safe > .2; nut.material.opacity = .16 + .08 * Math.sin(t * 9);
-  if (p.ground && p.roll <= 0 && (stepAt += sim.speed * dt) > 2.6) { stepAt = 0; snd.play('foot'); if (DUST === DRY) track.burst(p.x, p.y + .05, .3, 2, DUST, 1.2, .06, .8); } if (DUST === DRY && p.roll > 0 && Math.random() < .5) track.burst(p.x, p.y + .05, .3, 1, DUST, 2, .08, 1); if (sim.on.boots > 0 && !p.ground) track.burst(p.x, p.y, .2, 1, ['#7fe0d8', '#ffffff'], 1, .06, 0);
+  if (p.ground && p.roll <= 0 && (stepAt += sim.speed * dt) > 2.6) { stepAt = sim.on.skates > 0 ? -3.4 : 0; snd.play(sim.on.skates > 0 ? 'glide' : 'foot'); if (DUST === DRY) track.burst(p.x, p.y + .05, .3, 2, DUST, 1.2, .06, .8); } if (DUST === DRY && p.roll > 0 && Math.random() < .5) track.burst(p.x, p.y + .05, .3, 1, DUST, 2, .08, 1); if (sim.on.boots > 0 && !p.ground) track.burst(p.x, p.y, .2, 1, ['#7fe0d8', '#ffffff'], 1, .06, 0);
+  for (const w of kip.wheels) w.visible = sim.on.skates > 0; if (sim.on.skates > 0 && p.ground && Math.random() < .6) { const x = p.x + (Math.random() - .5) * .4; if (!onWater(x, .3, .5)) track.burst(x, p.y + .04, .35, 1, DUST === DRY ? DRY : ['#cfd8dc'], 1.4, .06, .7); }
   for (const o of sim.obs) if (o.k === 'raider' && !o.horn && o.z - sim.dist < 48) { o.horn = 1; snd.play('horn'); }
   for (const o of sim.obs) if (o.from !== undefined && !o.horn && o.z - sim.dist < o.v * 1.15) { o.horn = 1; snd.play('steer'); }
   if (S.runs <= 1) teach(); const z = zoneAt(sim.dist); if (z !== lastZone) { lastZone = z; say(`Level ${z + 1}: ${NAMES[z % 3]}`, 2.2); snd.play('roar'); }
@@ -66,7 +67,7 @@ function events(vy) {
 }
 // whatever has been hit becomes a loose rigid body
 function wreck(o) {
-  const m = track.detach(o); if (!m) return; const v = sim.speed || 13, r = Math.random; if (!o.h) return phys.throw_(m, [1, o.k === 'gate' ? 1.5 : .45, .15], 20, [(r() - .5) * 9, 6 + r() * 5, -v * 1.25], [-8 * r() - 4, (r() - .5) * 8, (r() - .5) * 9], o.k === 'gate' ? 1.5 : .45);
+  const m = track.detach(o); if (!m) return; const v = sim.speed || 13, r = Math.random; if (!o.h) return phys.throw_(m, [1, o.k === 'gate' ? 1.5 : .45, .15], 20, [sim.on.skates > 0 ? (r() < .5 ? -1 : 1) * (9 + r() * 4) : (r() - .5) * 9, 6 + r() * 5, -v * 1.25], [-8 * r() - 4, (r() - .5) * 8, (r() - .5) * 9], o.k === 'gate' ? 1.5 : .45);
   const s = Math.sign(m.position.x) || (r() < .5 ? -1 : 1); if (o.k === 'wreck') { for (const u of m.children.slice()) { u.position.add(m.position); world.root.add(u); u.name === 'ramp' ? u.removeFromParent() : fling(u, WL, o.h); } m.removeFromParent(); } else fling(m, o.len, o.h);
   function fling(g, len, h) { const c = new THREE.Group(), y = h / 2; c.position.copy(g.position); c.position.y += y; c.position.z -= len / 2; world.root.add(c); g.position.set(0, -y, len / 2); c.add(g); phys.throw_(c, [1.05, y * .9, len / 2 - .1], 900, [s * (17 + r() * 6), 12 + r() * 5, -v * 1.5], [(r() - .5) * 2, s * -1.6, s * -3]); }
 }
@@ -92,7 +93,7 @@ function camera(dt) {
   camY = damp(camY, y, sim.p.ground ? 9 : 4.5, dt); const back = tall ? 6.1 : 5.6, run = [p.x * .74, 3.75 + camY * .82, back], men = [Math.sin(t * .25) * .5 + (tall ? 0 : .5), 1.35, tall ? -4.4 : -4], ang = a * Math.PI; // swing round from his face to his back
   const r = lerp(run[2], -men[2], a), sx = Math.sin(ang) * r * .9; cam.position.set(lerp(run[0], men[0], a) + sx, lerp(run[1], men[1], a), Math.cos(ang) * r); let tx = p.x * .8, ty = lerp(1.35 + camY * .82, tall ? .98 : .82, a), tz = lerp(-6, 0, a);
   if (doll && mode !== 'run') { tx = damp(lookAt.x, doll.x, 5, dt); ty = damp(lookAt.y, Math.max(.6, doll.y), 5, dt); tz = damp(lookAt.z, doll.z - .8, 5, dt); const q = clamp(overT / 1.05), k = q * q * (3 - 2 * q), a = k * Math.PI, hx = doll.x, far = tall ? 3.6 : 4.6; /* round and over to see what is coming */ cam.position.set(hx * .7 + Math.sin(a) * 2.6, lerp(cam.position.y, tall ? 5.1 : 4.9, k), lerp(cam.position.z, doll.z - far, k)); tx = lerp(tx, hx * .7, k); ty = lerp(ty, tall ? 1.9 : 2.1, k); tz = lerp(tz, doll.z + 2.6, k); }
-  lookAt.set(tx, ty, tz); cam.position.x += (Math.random() - .5) * j; cam.position.y += (Math.random() - .5) * j; cam.lookAt(lookAt);
+  const fov = baseFov + (mode === 'run' ? sim.skate * 5 : 0); if (Math.abs(cam.fov - fov) > .05) { cam.fov = fov; cam.updateProjectionMatrix(); } lookAt.set(tx, ty, tz); cam.position.x += (Math.random() - .5) * j; cam.position.y += (Math.random() - .5) * j; cam.lookAt(lookAt);
 }
 let doll = null, camY = 0;
 // the Grinder: always just out of sight; a stumble lets it catch up, a crash lets it arrive

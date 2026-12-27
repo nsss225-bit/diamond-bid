@@ -49,15 +49,17 @@ export class Kip {
     const p = sim.p, v = sim.speed || 13, B = this.bones; if (this.doll) this.stand();
     const ax = (p.x - this.px) / Math.max(dt, 1e-3); this.px = p.x; const gx = clamp((ax - this.vx) * .5, -20, 20); this.vx = lerp(this.vx, ax, 1 - Math.exp(-14 * dt));
     if (sim.on.glider > 0) this.play('Glide', .2); else if (p.roll > 0) { this.play('Roll', .06); } else if (!p.ground) { if (this.cur !== 'Jump' && (p.vy > 2 || p.air > .12)) this.play('Jump', .09); } else if (!(this.cur === 'Trip' && this.act.Trip.isRunning())) this.play('Run', .1);
+    const sk = this.sk = lerp(this.sk || 0, sim.on.skates > 0 && p.ground ? 1 : 0, 1 - Math.exp(-6 * dt)); // long gliding strides, crouched and swaying from foot to foot
     // stride length grows with speed, so a cycle of the clip always covers the ground his feet push past
-    if (this.cur === 'Run' || this.cur === 'Trip') this.act[this.cur].timeScale = v / lerp(4.6, 7.2, clamp((v - 13) / 15)) * this.clip.Run;
+    if (this.cur === 'Run' || this.cur === 'Trip') this.act[this.cur].timeScale = v / lerp(4.6, 7.2, clamp((v - 13) / 15)) * this.clip.Run * (1 - .62 * sk);
     if (this.cur === 'Jump') { const a = this.act.Jump, top = 13.6; a.timeScale = 0; const want = p.vy > 0 ? .5 * (1 - p.vy / Math.max(top, this.v0 || top)) : .5 + .5 * clamp(-p.vy / top); a.time = damp(a.time, clamp(want, .04, .98) * this.clip.Jump, 30, dt); }
     this.mix.update(dt);
     const sq = Math.max(0, this.squash.to(0, dt)); if (sq > .01 && p.ground && p.roll <= 0) { for (const s of ['L', 'R']) { this.model.updateMatrixWorld(true); this.world(B['thigh' + s], X, sq); B['thigh' + s].updateMatrixWorld(true); this.world(B['shin' + s], X, -sq * 1.9); B['shin' + s].updateMatrixWorld(true); this.world(B['foot' + s], X, sq * .9); } B.hips.position.y -= .62 * (1 - Math.cos(sq)) * 1.1; this.world(B.spine, X, -sq * .45); }
-    this.root.position.set(p.x, p.y, 0); this.turn.position.y = this.cur === 'Glide' ? .15 : 0;
-    this.turn.rotation.set(0, Math.PI, 0); this.root.rotation.set(this.pitch.to(slope, dt), this.lean.to(clamp(-this.vx * .035, -.42, .42), dt), clamp(-this.vx * .018 - gx * .006, -.3, .3));
+    this.root.position.set(p.x, p.y, 0); this.turn.position.y = this.cur === 'Glide' ? .15 : this.wheels?.[0].visible ? .1 : 0;
+    this.turn.rotation.set(0, Math.PI, 0); this.root.rotation.set(this.pitch.to(slope - sk * .16, dt), this.lean.to(clamp(-this.vx * .035, -.42, .42), dt), clamp(-this.vx * .018 - gx * .006, -.3, .3) + sk * .09 * Math.sin(this.act.Run.time / this.clip.Run * 6.283));
     this.wag(dt, -this.vx * .035, p.ground ? 0 : clamp(-p.vy * .035, -.55, .5));
   }
+  lace(geo, mat) { this.root.updateMatrixWorld(true); this.wheels = ['L', 'R'].map(s => { const b = this.bones['foot' + s], m = new THREE.Mesh(geo, mat); b.getWorldPosition(v1); m.position.set(v1.x, 0, v1.z); m.castShadow = true; m.frustumCulled = false; m.visible = false; m.updateMatrixWorld(true); b.attach(m); return m; }); } // skates, fitted while he stands in his rest pose
   hit(vy) { this.squash.v += clamp(-vy * .55, 0, 13); } // landing: momentum goes into the knees
   wag(dt, side, up) { this.model.updateMatrixWorld(true); let s = side, u = up; this.tail.forEach(([a, b], i) => { const bone = this.bones['tail' + i]; if (!bone) return; s = a.to(s, dt); u = b.to(u, dt); q2.setFromEuler(new THREE.Euler(u * .55, 0, s * .8)); bone.quaternion.multiply(q2); }); }
   pose(dt) { this.mix.update(dt); this.wag(dt, 0, 0); } // menus
@@ -97,7 +99,7 @@ export class Physics {
   }
   get shift() { return this.root.position.z; }
   wall(x, y, z, hx, hy, hz) { const b = new CANNON.Body({ mass: 0, material: this.floorM, collisionFilterGroup: 1, collisionFilterMask: 7 }); b.addShape(new CANNON.Box(new CANNON.Vec3(hx, hy, hz))); b.position.set(x, y, z); this.world.addBody(b); this.fixed.push(b); }
-  throw_(mesh, half, mass, v, spin, lift = 0) { const b = new CANNON.Body({ mass, material: this.junk, collisionFilterGroup: 4, collisionFilterMask: 1, angularDamping: .2 }); b.addShape(new CANNON.Box(new CANNON.Vec3(...half)), new CANNON.Vec3(0, lift, 0)); b.position.copy(mesh.position); b.velocity.set(...v); b.angularVelocity.set(...spin); this.world.addBody(b); this.loose.push({ b, mesh, t: 3.5 }); }
+  throw_(mesh, half, mass, v, spin, lift = 0) { const b = new CANNON.Body({ mass, material: this.junk, collisionFilterGroup: 4, collisionFilterMask: 1, angularDamping: .2 }); b.addShape(new CANNON.Box(new CANNON.Vec3(...half)), new CANNON.Vec3(0, lift, 0)); b.position.copy(mesh.position); b.position.y += .15; /* clear of the ground, or friction eats the throw */ b.velocity.set(...v); b.angularVelocity.set(...spin); this.world.addBody(b); this.loose.push({ b, mesh, t: 3.5 }); }
   step(dt) { this.world.step(1 / 120, dt, 8); for (const l of this.loose) { l.mesh.position.copy(l.b.position); l.mesh.quaternion.copy(l.b.quaternion); l.t -= dt; if (l.t < 0) { this.world.removeBody(l.b); l.mesh.removeFromParent(); } } this.loose = this.loose.filter(l => l.t > 0); }
   clear() { for (const b of this.fixed) this.world.removeBody(b); for (const l of this.loose) { this.world.removeBody(l.b); l.mesh.removeFromParent(); } this.fixed = []; this.loose = []; }
 }

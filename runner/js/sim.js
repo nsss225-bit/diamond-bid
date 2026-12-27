@@ -1,6 +1,6 @@
 // Game rules only: no drawing, no DOM. Distances are metres along the track, lanes are -1, 0, 1.
 export const LANE = 2.4, TOP = 3, CAR = 1.5, WL = 12, RAMP = 5.5, G = 40, JUMP = 13.6, BOOT_JUMP = 18.2, ROLL = .62, SKY = 8.6, AHEAD = 185;
-export const POWERS = ['magnet', 'boots', 'double', 'glider', 'shield'];
+export const POWERS = ['magnet', 'boots', 'double', 'glider', 'shield', 'skates'];
 export const powerTime = (k, lv) => k === 'glider' ? 190 + 45 * lv : k === 'shield' ? 14 + 5 * lv : 8 + 2.5 * lv; // glider is in metres, the rest in seconds
 export const speedAt = d => 13 + 21 * (1 - Math.exp(-((Math.max(0, d) / 1900) ** 1.2))); // 13 m/s at the start, 17 at 500 m, 21 at 1 km, 27 at 2 km, never past 34
 export const hardAt = d => Math.max(0, Math.min(1, (d - 150) / 2050)); // how mean the patterns are: 0 at the start, 1 from 2.2 km
@@ -19,7 +19,7 @@ export class Sim {
     this.r = rng(seed); this.up = up; this.mult = mult;
     this.dist = 0; this.score = 0; this.coins = 0; this.gold = 0; this.time = 0;
     this.p = newPlayer(); this.dead = ''; this.ev = [];
-    this.on = { magnet: 0, boots: 0, double: 0, glider: 0, shield: 0 }; this.max = { ...this.on };
+    this.on = { magnet: 0, boots: 0, double: 0, glider: 0, shield: 0, skates: 0 }; this.skate = 0; this.max = { ...this.on };
     this.stats = { jumps: 0, rolls: 0, powers: 0, roof: 0, raiders: 0 };
     this.obs = []; this.items = []; this.id = 1; this.cursor = 48; this.clear = null; this.last = -1;
     this.nextPower = 170; this.nextGold = 500 + this.r() * 500; this.tutorial = tutorial;
@@ -148,7 +148,7 @@ export class Sim {
   gen() {
     while (this.cursor < this.dist + AHEAD) {
       const z = this.cursor, v = speedAt(z), hard = hardAt(z), wild = wildAt(z), end = z + this.pattern(z, v, hard, wild), gap = Math.max(14, v * (1.25 - .55 * hard - .15 * wild)), l = (this.r() * 3 | 0) - 1;
-      if (end > this.nextPower) { this.item(POWERS[this.r() * 5 | 0], l, end + gap * .5, 1.2); this.nextPower = end + 230 + 90 * hard + this.r() * 180; }
+      if (end > this.nextPower) { this.item(POWERS[this.r() * POWERS.length | 0], l, end + gap * .5, 1.2); this.nextPower = end + 230 + 90 * hard + this.r() * 180; }
       else if (end > this.nextGold) { this.item('gold', l, end + gap * .5, 1.2); this.nextGold = end + 700 + this.r() * 700; }
       this.cursor = end + gap;
     }
@@ -186,7 +186,7 @@ export class Sim {
     if (p.safe > 0) return '';
     const tall = p.roll > 0 ? .8 : 1.65;
     for (const o of this.obs) {
-      if (o.gone === p) continue;
+      if (o.gone === p || o.k === 'hurdle' && this.on.skates > 0) continue; // skates knock these away, see step
       const f1 = this.front(o, d1), f0 = this.front(o, d0), dx = p.x - o.l * LANE;
       if (d1 < f1 - o.ramp - .3 || d1 > f1 + o.len || Math.abs(dx) >= HALF) continue;
       if (o.k === 'hurdle' ? p.y > .82 : o.k === 'gate' ? p.y + tall < 1.2 || p.y > 3 : p.y > Math.max(this.height(o, d1), d1 > f1 - .3 && d1 < f1 && !o.ramp ? (o.h === CAR ? .9 : TOP) : 0) - .5) continue;
@@ -208,8 +208,10 @@ export class Sim {
     this.gen();
   }
   tick(dt) {
-    const p = this.p, on = this.on, d0 = this.dist, v = speedAt(d0) * (on.glider > 0 ? 1.35 : 1), d1 = this.dist = d0 + v * dt;
+    const p = this.p, on = this.on, d0 = this.dist, v0 = speedAt(d0), v = v0 * (on.glider > 0 ? 1.35 : 1) + this.skate * Math.min(v0 * .25, 5.5), d1 = this.dist = d0 + v * dt;
+    this.skate += ((on.skates > 0 && !(on.glider > 0) ? 1 : 0) - this.skate) * Math.min(1, dt * 3); // up to skating speed and back down again
     this.time += dt; this.speed = v; this.score += v * dt * this.mult * (on.double > 0 ? 2 : 1);
+    if (on.skates > 0) { const hit = this.obs.filter(o => o.k === 'hurdle' && o.z > d0 - .5 && o.z < d1 + .5 && Math.abs(this.shift(o) * LANE - p.x) < 1.35 && p.y < .82); if (hit.length) { this.obs = this.obs.filter(o => !hit.includes(o)); this.emit('smash', hit); } }
     for (const k in on) if (on[k] > 0) { on[k] -= k === 'glider' ? v * dt : dt; if (on[k] <= 0) { on[k] = 0; if (k === 'glider') p.float = true; this.emit('end', k); } }
     const res = this.move(dt, d0, d1);
     if (p.onTop) this.stats.roof += v * dt;

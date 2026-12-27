@@ -36,6 +36,7 @@ const run = (s, t) => { for (let i = 0; i < t * 60; i++) s.step(1 / 60); return 
 { const s = blank(); s.raiders(0, 40, 1); run(s, 6); assert.equal(s.dead, 'crash'); }
 { const s = blank(); s.car(0, 20); run(s, 3); assert.equal(s.dead, 'crash'); }
 { const s = blank(); s.car(0, 20); run(s, 1.15); s.jump(); let top = 0; for (let i = 0; i < 90; i++) { s.step(1 / 60); if (s.p.ground) top = Math.max(top, s.p.y); } assert.equal(s.dead, ''); assert(top > 1.2, 'landed on the car'); assert.equal(s.p.y, 0); }
+{ const s = blank(), t = blank(); s.on.skates = 9; s.hurdle(0, 25); run(s, 2.5); run(t, 2.5); assert.equal(s.dead, ''); assert(!s.obs.length || s.dist > t.dist + 4, 'skates are faster'); assert(s.ev.some(e => e[0] === 'smash'), 'skates knock a barrier away'); }
 { const s = blank(); assert(JUMP * JUMP / 2 / G < 2.5, 'cannot jump onto a truck without boots'); s.steer(-1); s.steer(-1); run(s, 1); assert.equal(s.p.x, -LANE); }
 { const s = blank(); s.slider('hurdle', -1, 0, 60); assert.equal(s.shift(s.obs[0]), -1); s.dist = 60 - s.obs[0].v * .6; assert.equal(s.shift(s.obs[0]), 0); }
 { let a = 0; for (let d = 0; d < 6000; d += 100) { assert(speedAt(d) > a); a = speedAt(d); } }
