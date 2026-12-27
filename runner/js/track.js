@@ -119,6 +119,24 @@ const M = new THREE.Matrix4(), V = new THREE.Vector3(), Q = new THREE.Quaternion
 // Worn while a power is on: leaf wings, coconut shield.
 export function wings(mat) { const g = new THREE.Group(); for (const s of [-1, 1]) { const k = new Kit(); for (const [r, l] of [[0, 2.5], [.5, 1.9], [-.4, 1.7]]) k.add(LEAF(.24, .3, .3), r ? 0x57ad3f : 0x7ccb48, { rot: [0, s * Math.PI / 2 + r, 0], size: [2.2, 1.6, l], lo: 0x2f8748 }); g.add(new THREE.Mesh(k.build(), mat)); } g.children.forEach(m => { m.castShadow = true; m.frustumCulled = false; }); return g; }
 
+// Water thrown up by Kip's feet: round drops, and a ring that spreads on the puddle and stays behind with it.
+const DROPS = 260, RINGS = 10;
+export class Splash {
+  constructor(scene) {
+    const g = this.g = new THREE.BufferGeometry(); this.p = new Float32Array(DROPS * 3); this.a = new Float32Array(DROPS * 2); g.setAttribute('position', new THREE.BufferAttribute(this.p, 3)); g.setAttribute('a', new THREE.BufferAttribute(this.a, 2)); const u = { uAir: U.uAir, uH: { value: 800 } }; this.u = u;
+    const m = new THREE.Points(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: u, vertexShader: 'attribute vec2 a;uniform float uH;varying float k;void main(){vec4 q=modelViewMatrix*vec4(position,1.);k=a.y;gl_Position=projectionMatrix*q;gl_PointSize=a.x*uH*projectionMatrix[1][1]/-q.z;}', fragmentShader: 'uniform vec3 uAir;varying float k;void main(){vec2 q=gl_PointCoord-.5;float d=length(q);if(d>.5||k<.01)discard;vec3 c=mix(uAir*.85,vec3(1.),.7*smoothstep(.3,.0,length(q+vec2(.12,.14))));gl_FragColor=vec4(c,k*smoothstep(.5,.3,d));\n#include <colorspace_fragment>\n}' })); m.frustumCulled = false; scene.add(m);
+    const pg = new THREE.PlaneGeometry(1, 1); pg.rotateX(-Math.PI / 2); this.rings = Array.from({ length: RINGS }, () => { const r = new THREE.Mesh(pg, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uAir: U.uAir, k: { value: 1 } }, vertexShader: 'varying vec2 v;void main(){v=uv-.5;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'uniform vec3 uAir;uniform float k;varying vec2 v;void main(){float d=length(v)*2.,n=sin(atan(v.y,v.x)*5.+k*3.)*.5+.5,r=smoothstep(.05,.0,abs(d-.88))*(.45+.55*n)+.45*smoothstep(.05,.0,abs(d-.64))*(1.-.6*n);gl_FragColor=vec4(uAir*1.1,r*(1.-k)*(1.-k)*.5);\n#include <colorspace_fragment>\n}' })); r.visible = false; r.frustumCulled = false; r.t = 9; scene.add(r); return r; }); this.d = []; this.next = 0;
+  }
+  at(x, z, power) { // power 1: a step; 2.5: a landing
+    const r = this.rings[this.next++ % RINGS]; r.t = 0; r.big = .5 + .32 * power; r.position.set(x, .03, z);
+    for (let i = 0, n = 14 + power * 12; i < n; i++) { const a = Math.random() * TAU, o = (.35 + Math.random() * 1.1) * (.8 + .4 * power); if (this.d.length >= DROPS) this.d.shift(); this.d.push({ x: x + Math.cos(a) * .1, y: .05, z: z + Math.sin(a) * .1, vx: Math.cos(a) * o, vy: (.7 + Math.random() * 2.1) * Math.sqrt(power), vz: Math.sin(a) * o, s: .014 + Math.random() ** 3 * .05 }); }
+  }
+  update(dt, v, h) {
+    this.u.uH.value = h / 2; this.d = this.d.filter(q => { q.vy -= 11 * dt; q.x += q.vx * dt; q.y += q.vy * dt; q.z += (q.vz + v * .35) * dt; return q.y > .02; }); for (let i = 0; i < DROPS; i++) { const q = this.d[i]; this.a[i * 2 + 1] = q ? .7 : 0; if (q) { this.p[i * 3] = q.x; this.p[i * 3 + 1] = q.y; this.p[i * 3 + 2] = q.z; this.a[i * 2] = q.s; } } this.g.attributes.position.needsUpdate = this.g.attributes.a.needsUpdate = true;
+    for (const r of this.rings) { r.t += dt; const k = r.t / .5; r.visible = k < 1; if (!r.visible) continue; r.position.z += v * dt; r.scale.setScalar(r.big * (.3 + .9 * Math.sqrt(k))); r.material.uniforms.k.value = k; }
+  }
+}
+
 // The Grinder: a machine as wide as the trail, built out of everything it has eaten. A toothed drum for a mouth, two lamps for eyes, saws for hands. It faces -z, like Kip.
 export class Grinder {
   constructor(track) {

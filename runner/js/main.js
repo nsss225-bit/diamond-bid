@@ -2,9 +2,9 @@
 import { THREE, U, makeNoise, clamp, lerp, damp } from './util.js';
 import { Sim, LANE, WL, POWERS, powerTime, speedAt } from './sim.js';
 import { World, NAMES, zoneAt } from './world.js';
-import { materials } from './woods.js';
+import { materials, puddle } from './woods.js';
 import { loadCars } from './cars.js';
-import { Track, Grinder, wings } from './track.js';
+import { Track, Splash, Grinder, wings } from './track.js';
 import { Kip, Physics, OUTFITS } from './kip.js';
 import * as snd from './audio.js';
 const $ = i => document.getElementById(i), icon = n => `<svg><use href="#i-${n}"/></svg>`, fmt = n => Math.floor(n).toLocaleString('en'), show = (id, v = true) => { $(id).hidden = !v; };
@@ -30,7 +30,7 @@ let world, track, kip, phys, wing, grind, nut, sim, mode = 'load', t = 0, front 
 async function boot() {
   const bar = p => { $('pct').style.width = p * 100 + '%'; }, breathe = () => new Promise(r => setTimeout(r)); await Promise.race([document.fonts?.load('40px "Titan One"') || 0, new Promise(r => setTimeout(r, 1500))]).catch(() => {});
   let kb = 0, cn = 0; const prog = () => bar(.03 + .42 * kb + .07 * cn); kip = new Kip(); const model = kip.load('assets/kip.json', n => { kb = Math.min(1, n / KIP_BYTES); prog(); }); model.catch(() => {}); const wood = await materials(), cars = await loadCars(wood.rust, () => { cn++; prog(); }); world = new World(scene, wood, cars); world.onBolt = () => { shake = Math.max(shake, .2); setTimeout(() => snd.play('thunder'), 350); }; let i = 0; $('tip').textContent = 'Growing the forest'; for (const _ of world.load()) { i++; await breathe(); } $('tip').textContent = 'Lacing up his shoes'; await model; bar(.8); await breathe();
-  phys = new Physics(world.root); track = new Track(world); grind = new Grinder(track); scene.add(grind.root); scene.add(kip.root); wing = wings(track.shiny); wing.visible = false; kip.root.add(wing);
+  phys = new Physics(world.root); track = new Track(world); water = new Splash(scene); grind = new Grinder(track); scene.add(grind.root); scene.add(kip.root); wing = wings(track.shiny); wing.visible = false; kip.root.add(wing);
   nut = new THREE.Mesh(new THREE.SphereGeometry(1.15, 24, 16), new THREE.MeshBasicMaterial({ color: 0xffd9a0, transparent: true, opacity: .2, depthWrite: false })); nut.position.y = .9; nut.visible = false; kip.root.add(nut);
   kip.wear(S.wear); snd.vol.fx = S.fx; snd.vol.music = S.music; $('sound').classList.toggle('off', !S.fx); $('music').classList.toggle('off', !S.music); bar(1); menu(); const warm = new THREE.Group(); [['hurdle', 0], ['hurdle', 1], ['hurdle', 2], ['gate', 0], ['gate', 1], ['wreck', 0], ...[0, 1, 2, 3, 4].map(v => ['raider', v])].forEach(([k, i]) => warm.add(track.make({ k, id: i, v: i, n: 3, tint: 0, ramp: 1, h: 1.5, len: 5 }))); scene.add(warm); R.compile(scene, cam); warm.removeFromParent(); /* so nothing stutters the first time it appears */ show('load', false); requestAnimationFrame(loop);
 }
@@ -48,7 +48,7 @@ function play(dt) {
   const vyBefore = sim.p.vy; let vy = vyBefore; for (let left = dt; left > 1e-5 && !sim.dead; left -= 1 / 120) { vy = sim.p.vy || vy; sim.step(Math.min(left, 1 / 120)); events(vy); }
   const p = sim.p, DUST = world.wet > .5 ? WET : DRY; if (sim.dead) return;
   const ahead = sim.floor({ ...p, y: p.y + .4 }, sim.dist + .5), slope = p.ground ? clamp((ahead - p.y) * .9, -.1, .5) : 0; kip.run(sim, dt, slope); wing.visible = sim.on.glider > 0; if (wing.visible) { wing.position.set(0, 1.15, .1); wing.children.forEach((w, i) => w.rotation.z = (i ? -1 : 1) * Math.sin(t * 7) * .16); } nut.visible = sim.on.shield > 0 || p.safe > .2; nut.material.opacity = .16 + .08 * Math.sin(t * 9);
-  if (p.ground && p.roll <= 0 && (stepAt += sim.speed * dt) > 2.6) { stepAt = 0; snd.play('foot'); track.burst(p.x, p.y + .05, .3, 2, DUST, 1.2, .06, .8); } if (p.roll > 0 && Math.random() < .5) track.burst(p.x, p.y + .05, .3, 1, DUST, 2, .08, 1); if (sim.on.boots > 0 && !p.ground) track.burst(p.x, p.y, .2, 1, ['#7fe0d8', '#ffffff'], 1, .06, 0);
+  if (p.ground && p.roll <= 0 && (stepAt += sim.speed * dt) > 2.6) { stepAt = 0; snd.play('foot'); if (DUST === DRY) track.burst(p.x, p.y + .05, .3, 2, DUST, 1.2, .06, .8); } if (DUST === DRY && p.roll > 0 && Math.random() < .5) track.burst(p.x, p.y + .05, .3, 1, DUST, 2, .08, 1); if (sim.on.boots > 0 && !p.ground) track.burst(p.x, p.y, .2, 1, ['#7fe0d8', '#ffffff'], 1, .06, 0);
   for (const o of sim.obs) if (o.k === 'raider' && !o.horn && o.z - sim.dist < 48) { o.horn = 1; snd.play('horn'); }
   for (const o of sim.obs) if (o.from !== undefined && !o.horn && o.z - sim.dist < o.v * 1.15) { o.horn = 1; snd.play('steer'); }
   if (S.runs <= 1) teach(); const z = zoneAt(sim.dist); if (z !== lastZone) { lastZone = z; say(`Level ${z + 1}: ${NAMES[z % 3]}`, 2.2); snd.play('roar'); }
@@ -59,7 +59,7 @@ function teach() { const o = sim.obs.find(o => o.z > sim.dist && o.z - sim.dist 
 function events(vy) {
   const p = sim.p, DUST = world.wet > .5 ? WET : DRY; for (const [e, d] of sim.ev) {
     if (e === 'coin') { snd.play('coin'); track.burst(p.x, p.y + .9, -.3, 4, GOLDEN, 3, .07, 1.5); } else if (e === 'gold') { S.gold++; snd.play('gold'); say('Golden banana!'); track.burst(p.x, p.y + 1, -.3, 20, GOLDEN, 6, .11); }
-    else if (e === 'jump') { kip.v0 = p.vy; snd.play('jump'); track.burst(p.x, p.y, .2, 6, DUST, 2.5, .09, 1); } else if (e === 'land') { kip.hit(vy); snd.play('land'); if (vy < -8) track.burst(p.x, p.y + .05, .1, 8, DUST, 3.5, .1, .8); } else if (e === 'roll') { kip.play('Roll', .06, true); snd.play('roll'); } else if (e === 'steer') snd.play('steer');
+    else if (e === 'jump') { kip.v0 = p.vy; snd.play('jump'); track.burst(p.x, p.y, .2, 6, DUST, 2.5, .09, 1); } else if (e === 'land') { kip.hit(vy); snd.play('land'); if (onWater(p.x, 0, 2.5)) continue; if (vy < -8) track.burst(p.x, p.y + .05, .1, 8, DUST, 3.5, .1, .8); } else if (e === 'roll') { kip.play('Roll', .06, true); snd.play('roll'); } else if (e === 'steer') snd.play('steer');
     else if (e === 'bump' || e === 'trip') { snd.play('trip'); snd.play('roar'); say('It’s right behind you!'); shake = .5; kip.play('Trip', .05, true); buzz(40); track.burst(p.x, p.y + 1, -.2, 10, ['#ffffff', '#ffd23a'], 5, .08); } else if (e === 'power') { snd.play('power'); say(NAME[d]); track.burst(p.x, p.y + 1, 0, 18, ['#7fe0d8', '#ffffff', '#ffd23a'], 6, .1); } else if (e === 'end') snd.play('end');
     else if (e === 'smash') { snd.play('smash'); shake = .5; buzz(80); for (const o of d) wreck(o); } else if (e === 'dead') die(d);
   } sim.ev.length = 0;
@@ -104,6 +104,14 @@ function chaser(dt) {
 }
 let gz = 30, gx = 0;
 
+// water under his feet: a splash as each one comes down in a puddle
+let water; const FEET = ['footL', 'footR'], fy = [0, 0], fv = new THREE.Vector3(); let low = 0, due = false, wetRoll = 0;
+const onWater = (x, z, power) => { if (sim.p.y > .15 || puddle(x, sim.dist - z) < .55) return false; water.at(x, z, power); snd.play(power > 1.5 ? 'plunge' : 'splash'); return true; };
+function feet(dt) {
+  const p = sim.p; if (!p.ground || p.y > .15) { due = false; return; } if (p.roll > 0) { if ((wetRoll -= dt) < 0) { wetRoll = .08; onWater(p.x + (Math.random() - .5) * .4, .1, .9); } return; }
+  const y = FEET.map(n => kip.bones[n].getWorldPosition(fv).y), l = y[0] < y[1] ? 0 : 1; if (l !== low) { low = l; due = true; } if (due && y[l] >= fy[l] - .01) { due = false; kip.bones[FEET[l]].getWorldPosition(fv); onWater(fv.x, fv.z, 1); } fy[0] = y[0]; fy[1] = y[1];
+}
+
 // ---------- loop ----------
 let then = 0, frames = 0, spent = 0;
 function loop(now) {
@@ -116,7 +124,7 @@ function frame(dt, raw = 16) {
   else if (mode === 'run') { play(dt); doll = null; }
   else if (mode === 'menu') { kip.pose(dt); kip.root.position.set(0, 0, 0); kip.root.rotation.set(0, 0, 0); kip.turn.rotation.y = Math.PI; if (kip.cur === 'Idle' && t % 9 < dt) kip.play('Wave', .25, true); if (kip.cur === 'Wave' && !kip.act.Wave.isRunning()) kip.play('Idle', .3); }
   else { slow = damp(slow, 1, 1.6, dt); overT += dt; phys.step(dt * slow); doll = kip.ragdoll(dt)?.clone() || doll; if (mode === 'dead' && overT > 1.9) over(); if (mode === 'over' && reviveT > 0) { reviveT -= dt; const i = $('again').firstChild; i.style.transform = `scaleX(${clamp(1 - reviveT / 5)})`; if (reviveT <= 0) bank(); } }
-  if (mode === 'run') phys.step(dt); world.update(sim.dist, dt, mode === 'menu' || front > .3 || mode === 'dead' || mode === 'over' ? 3 : 1, mode === 'dead' || mode === 'over' ? clamp(overT) : front, mode === 'run' ? sim.speed : 0); track.sync(sim, t); track.update(dt, mode === 'run' && !hold ? sim.speed : 0); camera(dt); chaser(dt); R.render(scene, cam);
+  if (mode === 'run') phys.step(dt); world.update(sim.dist, dt, mode === 'menu' || front > .3 || mode === 'dead' || mode === 'over' ? 3 : 1, mode === 'dead' || mode === 'over' ? clamp(overT) : front, mode === 'run' ? sim.speed : 0); track.sync(sim, t); track.update(dt, mode === 'run' && !hold ? sim.speed : 0); if (mode === 'run' && hold <= 0) feet(dt); water.update(dt, mode === 'run' && hold <= 0 ? sim.speed : 0, R.domElement.height); camera(dt); chaser(dt); R.render(scene, cam);
 }
 let shown = {};
 function hud() { const s = fmt(sim.score); if (shown.s !== s) $('score').textContent = shown.s = s; if (shown.c !== sim.coins) $('coins').textContent = shown.c = sim.coins; const m = 'x' + sim.mult * (sim.on.double > 0 ? 2 : 1); if (shown.m !== m) $('mult').textContent = shown.m = m; const k = POWERS.filter(k => sim.on[k] > 0); if (shown.k !== k.join()) { shown.k = k.join(); $('powers').innerHTML = k.map(k => `<div>${icon(k)}<u><i></i></u></div>`).join(''); } k.forEach((k, i) => $('powers').children[i].querySelector('i').style.transform = `scaleX(${sim.on[k] / sim.max[k]})`); }
@@ -143,5 +151,5 @@ $('shop').addEventListener('click', e => { const o = e.target.closest('[data-o]'
 const jobRows = js => js.map((j, i) => { const v = Math.min(S.prog[i], j.goal), ok = v >= j.goal; return `<div class="job ${ok ? 'ok' : ''}"><p><span>${j.text}</span>${ok ? icon('check') : `<span>${fmt(v)}</span>`}</p><u><i style="width:${v / j.goal * 100}%"></i></u></div>`; }).join('');
 document.querySelectorAll('[data-open]').forEach(b => b.addEventListener('click', () => { snd.wake(); snd.play('click'); const id = b.dataset.open; if (id === 'shop') shop(); if (id === 'jobs') { $('joblist').innerHTML = jobRows(jobs()); $('jobmult').textContent = 'Score x' + mult(); } show(id); })); document.querySelectorAll('.close').forEach(b => b.addEventListener('click', () => { snd.play('click'); b.closest('.sheet').hidden = true; purse(); }));
 
-window.kipRun = { frame, get sim() { return sim; }, get mode() { return mode; }, start, get world() { return world; }, get R() { return R; }, get cam() { return cam; }, get track() { return track; }, get kip() { return kip; }, S }; // for the tests
+window.kipRun = { frame, get sim() { return sim; }, get mode() { return mode; }, start, get world() { return world; }, get R() { return R; }, get cam() { return cam; }, get track() { return track; }, get water() { return water; }, get kip() { return kip; }, S }; // for the tests
 boot().catch(e => { console.error(e); $('tip').textContent = 'Could not load the game. Check your connection and reload.'; });

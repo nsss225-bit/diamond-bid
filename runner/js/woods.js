@@ -56,6 +56,10 @@ export async function materials() {
     .replace('#include <normal_fragment_begin>', 'float faceDirection=1.;vec3 normal=normalize(vNormal);vec3 nonPerturbedNormal=normal;'); } }); leaf.shadowSide = THREE.DoubleSide;
   return { oak: bark(oak, 1.9), pine: bark(pine, 2), leaf, ground: floor(litter, dirt, dirtN), rock: solid(rock, .3, '.170,.111,.067', .85, 1), wall: solid(wall, .5, '.276,.215,.155', .8, .8), scrap: solid(rust, .4, '.202,.144,.113', .9, 1), clouds, rust };
 }
+// How deep the water is at x, d metres along the trail: the same sum as `pu` in the ground's shader below, so keep the two alike.
+const ss = (a, b, v) => { const t = clamp((v - a) / (b - a)); return t * t * (3 - 2 * t); };
+function noise(u, v) { const { data, width: n } = U.uNoise.value.image, x = u * n - .5, y = v * n - .5, i = Math.floor(x), j = Math.floor(y), at = (a, b) => data[((((b % n) + n) % n) * n + ((a % n) + n) % n) * 4] / 255; return lerp(lerp(at(i, j), at(i + 1, j), x - i), lerp(at(i, j + 1), at(i + 1, j + 1), x - i), y - j); }
+export function puddle(x, d) { if (U.uWet.value < .3) return 0; const z = -(((d % 30) + 30) % 30), n1 = noise(x / 15, z / 15), n2 = noise(z / 30 + .37, x / 30 + .37), n3 = noise(x / 2.5, z / 2.5); return ss(.5, .4, n1 * .55 + n2 * .3 + n3 * .15) * ss(5.1, 3.7, Math.abs(x) + (n1 - .5) * 3.2 + (n3 - .5) * .9) * ss(.25, .85, U.uWet.value); }
 // The ground: leaf litter and moss under the trees, and a trail of trodden earth with three worn paths, after Rust Bowl's rally stage. In rain it darkens and water stands in the hollows.
 function floor(litter, dirt, dirtN) {
   return patch(new THREE.MeshLambertMaterial({ map: litter, vertexColors: true }), { key: 'floor', extra: s => { Object.assign(s.uniforms, { uDirt: { value: dirt }, uDirtN: { value: dirtN } }); s.fragmentShader = ('uniform sampler2D uDirt,uDirtN;\n' + s.fragmentShader).replace('#include <color_fragment>', '').replace('#include <map_fragment>', `
