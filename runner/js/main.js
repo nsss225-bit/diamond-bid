@@ -1,9 +1,10 @@
 // Puts it together: the loop, the camera, controls, menus, saving.
 import { THREE, U, makeNoise, clamp, lerp, damp } from './util.js';
-import { Sim, LANE, TOP, POWERS, powerTime, speedAt } from './sim.js';
+import { Sim, LANE, WL, POWERS, powerTime, speedAt } from './sim.js';
 import { World, NAMES, zoneAt } from './world.js';
 import { materials } from './woods.js';
-import { Track, wings, robot } from './track.js';
+import { loadCars } from './cars.js';
+import { Track, Grinder, wings } from './track.js';
 import { Kip, Physics, OUTFITS } from './kip.js';
 import * as snd from './audio.js';
 const $ = i => document.getElementById(i), icon = n => `<svg><use href="#i-${n}"/></svg>`, fmt = n => Math.floor(n).toLocaleString('en'), show = (id, v = true) => { $(id).hidden = !v; };
@@ -16,70 +17,73 @@ const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch
 const JOBS = [ // [words, which number, goal for set n, counted in a single run]
   [n => `Collect ${n} coins`, s => s.coins, n => 60 + 60 * n], [n => `Jump ${n} times`, s => s.stats.jumps, n => 15 + 10 * n], [n => `Run ${n} m in one run`, s => s.dist, n => 400 + 200 * n, 1],
   [n => `Roll ${n} times`, s => s.stats.rolls, n => 10 + 8 * n], [n => `Grab ${n} power-ups`, s => s.stats.powers, n => 2 + n], [n => `Score ${n} in one run`, s => s.score, n => 1500 * (n + 1) * (1 + n * .5), 1],
-  [n => `Run ${n} m on train roofs`, s => s.stats.roof, n => 60 + 50 * n], [n => `Get past ${n} moving trains`, s => s.stats.trains, n => 3 + 2 * n], [n => `Collect ${n} coins in one run`, s => s.coins, n => 40 + 35 * n, 1],
+  [n => `Run ${n} m on top of wrecks`, s => s.stats.roof, n => 60 + 50 * n], [n => `Dodge ${n} raiders`, s => s.stats.raiders, n => 3 + 2 * n], [n => `Collect ${n} coins in one run`, s => s.coins, n => 40 + 35 * n, 1],
 ];
 const jobs = () => [0, 1, 2].map(i => { const [w, get, goal, one] = JOBS[(S.set * 3 + i) % JOBS.length], g = Math.round(goal(S.set)); return { text: w(g.toLocaleString('en')), get, goal: g, one }; }), mult = () => 1 + S.set;
 
 // ---------- scene ----------
-const R = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true, powerPreference: 'high-performance' }); R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFSoftShadowMap; let dpr = Math.min(devicePixelRatio || 1, 2);
+const R = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true, powerPreference: 'high-performance' }); R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFSoftShadowMap; R.toneMapping = THREE.ACESFilmicToneMapping; R.toneMappingExposure = 1.12; let dpr = Math.min(devicePixelRatio || 1, 2);
 const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(60, 1, .1, 400); makeNoise();
 function size() { const w = innerWidth, h = innerHeight; R.setPixelRatio(dpr); R.setSize(w, h, false); cam.aspect = w / h; cam.fov = clamp(2 * Math.atan(Math.tan(.42) / cam.aspect) * 57.3, 54, 76); cam.updateProjectionMatrix(); } addEventListener('resize', size); size();
-let world, track, kip, phys, wing, bot, nut, sim, mode = 'load', t = 0, front = 1, slow = 1, hold = 0, sayT = 0, reviveT = 0, cost = 1, shake = 0, chase = 0, stepAt = 0, base = null, lookAt = new THREE.Vector3(0, 1, 0), overT = 0;
+let world, track, kip, phys, wing, grind, nut, sim, mode = 'load', t = 0, front = 1, slow = 1, hold = 0, sayT = 0, reviveT = 0, cost = 1, shake = 0, chase = 0, stepAt = 0, base = null, lookAt = new THREE.Vector3(0, 1, 0), overT = 0;
 
 async function boot() {
   const bar = p => { $('pct').style.width = p * 100 + '%'; }, breathe = () => new Promise(r => setTimeout(r)); await Promise.race([document.fonts?.load('40px "Titan One"') || 0, new Promise(r => setTimeout(r, 1500))]).catch(() => {});
-  const wood = await materials(); world = new World(scene, wood); kip = new Kip(); const model = kip.load('assets/kip.json', n => bar(.03 + .6 * Math.min(1, n / KIP_BYTES))); let i = 0; $('tip').textContent = 'Laying the tracks'; for (const _ of world.load()) { i++; await breathe(); } $('tip').textContent = 'Lacing up his shoes'; await model; bar(.8); await breathe();
-  phys = new Physics(world.root); track = new Track(world); scene.add(kip.root); wing = wings(track.shiny); wing.visible = false; kip.root.add(wing); bot = robot(track.mat); bot.visible = false; scene.add(bot);
+  let kb = 0, cn = 0; const prog = () => bar(.03 + .42 * kb + .07 * cn); kip = new Kip(); const model = kip.load('assets/kip.json', n => { kb = Math.min(1, n / KIP_BYTES); prog(); }); model.catch(() => {}); const wood = await materials(), cars = await loadCars(wood.rust, () => { cn++; prog(); }); world = new World(scene, wood, cars); world.onBolt = () => { shake = Math.max(shake, .2); setTimeout(() => snd.play('thunder'), 350); }; let i = 0; $('tip').textContent = 'Growing the forest'; for (const _ of world.load()) { i++; await breathe(); } $('tip').textContent = 'Lacing up his shoes'; await model; bar(.8); await breathe();
+  phys = new Physics(world.root); track = new Track(world); grind = new Grinder(track); scene.add(grind.root); scene.add(kip.root); wing = wings(track.shiny); wing.visible = false; kip.root.add(wing);
   nut = new THREE.Mesh(new THREE.SphereGeometry(1.15, 24, 16), new THREE.MeshBasicMaterial({ color: 0xffd9a0, transparent: true, opacity: .2, depthWrite: false })); nut.position.y = .9; nut.visible = false; kip.root.add(nut);
-  kip.wear(S.wear); snd.vol.fx = S.fx; snd.vol.music = S.music; $('sound').classList.toggle('off', !S.fx); $('music').classList.toggle('off', !S.music); bar(1); menu(); R.compile(scene, cam); show('load', false); requestAnimationFrame(loop);
+  kip.wear(S.wear); snd.vol.fx = S.fx; snd.vol.music = S.music; $('sound').classList.toggle('off', !S.fx); $('music').classList.toggle('off', !S.music); bar(1); menu(); const warm = new THREE.Group(); [['hurdle', 0], ['hurdle', 1], ['hurdle', 2], ['gate', 0], ['gate', 1], ['wreck', 0], ...[0, 1, 2, 3, 4].map(v => ['raider', v])].forEach(([k, i]) => warm.add(track.make({ k, id: i, v: i, n: 3, tint: 0, ramp: 1, h: 1.5, len: 5 }))); scene.add(warm); R.compile(scene, cam); warm.removeFromParent(); /* so nothing stutters the first time it appears */ show('load', false); requestAnimationFrame(loop);
 }
 const KIP_BYTES = 3531786;
 function fresh() { track.clear(); phys.clear(); kip.stand(); sim = new Sim({ up: S.up, mult: mult(), tutorial: !S.runs }); base = S.prog.slice(); sim.speed = 0; world.now = null; }
-function menu() { fresh(); mode = 'menu'; front = 1; kip.play('Idle', .2); for (const s of ['hud', 'over', 'stop']) show(s, false); show('menu'); purse(); $('best').textContent = S.best ? 'Best score ' + fmt(S.best) : ''; snd.music(true, 0); bot.visible = false; chase = 0; lookAt.set(0, 1, 0); }
-function start() { snd.wake(); snd.play('go'); if (mode !== 'menu') fresh(); mode = 'run'; show('menu', false); show('over', false); show('hud'); cost = 1; slow = 1; hold = 0; chase = 1.6; if (front < .5) front = .35; S.runs++; save(); snd.music(true, 1); kip.play('Run', .15); say(''); lastZone = 0; }
+function menu() { fresh(); mode = 'menu'; front = 1; kip.play('Idle', .2); for (const s of ['hud', 'over', 'stop']) show(s, false); show('menu'); purse(); $('best').textContent = S.best ? 'Best score ' + fmt(S.best) : ''; snd.music(true, 0); gz = 19; chase = 0; lookAt.set(0, 1, 0); }
+function start() { snd.wake(); snd.play('roar'); if (mode !== 'menu') { fresh(); gz = 9; } mode = 'run'; show('menu', false); show('over', false); show('hud'); cost = 1; slow = 1; hold = 0; chase = 1.9; if (front < .5) front = .35; S.runs++; save(); snd.music(true, 1); kip.play('Run', .15); say(''); lastZone = 0; }
 let lastZone = 0;
 const purse = () => { document.querySelectorAll('.c-coins').forEach(e => e.textContent = fmt(S.coins)); document.querySelectorAll('.c-gold').forEach(e => e.textContent = fmt(S.gold)); };
 function say(s, d = 1.5) { $('say').textContent = s; $('say').classList.toggle('on', !!s); sayT = d; }
 
 // ---------- one frame of a run ----------
-const GOLDEN = ['#ffd23a', '#fff3b0', '#ff9d1c'], DUST = ['#d9c7a4', '#bca888'], NAME = { magnet: 'Coin magnet', boots: 'Spring boots', double: 'Double score', glider: 'Leaf wings', shield: 'Coconut shield' };
+const GOLDEN = ['#ffd23a', '#fff3b0', '#ff9d1c'], DRY = ['#a88f68', '#8a7350'], WET = ['#a9b8c0', '#7d8a90'], NAME = { magnet: 'Coin magnet', boots: 'Spring boots', double: 'Double score', glider: 'Leaf wings', shield: 'Coconut shield' };
 function play(dt) {
   const vyBefore = sim.p.vy; let vy = vyBefore; for (let left = dt; left > 1e-5 && !sim.dead; left -= 1 / 120) { vy = sim.p.vy || vy; sim.step(Math.min(left, 1 / 120)); events(vy); }
-  const p = sim.p; if (sim.dead) return;
+  const p = sim.p, DUST = world.wet > .5 ? WET : DRY; if (sim.dead) return;
   const ahead = sim.floor({ ...p, y: p.y + .4 }, sim.dist + .5), slope = p.ground ? clamp((ahead - p.y) * .9, -.1, .5) : 0; kip.run(sim, dt, slope); wing.visible = sim.on.glider > 0; if (wing.visible) { wing.position.set(0, 1.15, .1); wing.children.forEach((w, i) => w.rotation.z = (i ? -1 : 1) * Math.sin(t * 7) * .16); } nut.visible = sim.on.shield > 0 || p.safe > .2; nut.material.opacity = .16 + .08 * Math.sin(t * 9);
   if (p.ground && p.roll <= 0 && (stepAt += sim.speed * dt) > 2.6) { stepAt = 0; snd.play('foot'); track.burst(p.x, p.y + .05, .3, 2, DUST, 1.2, .06, .8); } if (p.roll > 0 && Math.random() < .5) track.burst(p.x, p.y + .05, .3, 1, DUST, 2, .08, 1); if (sim.on.boots > 0 && !p.ground) track.burst(p.x, p.y, .2, 1, ['#7fe0d8', '#ffffff'], 1, .06, 0);
-  for (const o of sim.obs) if (o.k === 'train' && !o.horn && o.z - sim.dist < 48) { o.horn = 1; snd.play('horn'); }
+  for (const o of sim.obs) if (o.k === 'raider' && !o.horn && o.z - sim.dist < 48) { o.horn = 1; snd.play('horn'); }
   for (const o of sim.obs) if (o.from !== undefined && !o.horn && o.z - sim.dist < o.v * 1.15) { o.horn = 1; snd.play('steer'); }
-  if (S.runs <= 1) teach(); const z = zoneAt(sim.dist); if (z !== lastZone) { lastZone = z; say(`Level ${z + 1}: ${NAMES[z % 3]}`, 2.2); }
+  if (S.runs <= 1) teach(); const z = zoneAt(sim.dist); if (z !== lastZone) { lastZone = z; say(`Level ${z + 1}: ${NAMES[z % 3]}`, 2.2); snd.play('roar'); }
   chase = Math.max(chase - dt, p.chase); hud(); J = jobs(); J.forEach((j, i) => { if (S.prog[i] >= j.goal) return; const v = j.one ? j.get(sim) : base[i] + j.get(sim); S.prog[i] = Math.min(j.goal, j.one ? Math.max(S.prog[i], v) : v); if (S.prog[i] >= j.goal) { say('Mission done!'); snd.play('buy'); } });
 }
 let J = [], taught = 0;
 function teach() { const o = sim.obs.find(o => o.z > sim.dist && o.z - sim.dist < 24); if (!o || o.z > 135 || taught === o.z) return; taught = o.z; const touch = 'ontouchstart' in window; say(o.k === 'hurdle' ? (touch ? 'Swipe up to jump' : 'Press ↑ to jump') : o.k === 'gate' ? (touch ? 'Swipe down to roll' : 'Press ↓ to roll') : (touch ? 'Swipe right to change lane' : 'Press → to change lane'), 1.6); }
 function events(vy) {
-  const p = sim.p; for (const [e, d] of sim.ev) {
+  const p = sim.p, DUST = world.wet > .5 ? WET : DRY; for (const [e, d] of sim.ev) {
     if (e === 'coin') { snd.play('coin'); track.burst(p.x, p.y + .9, -.3, 4, GOLDEN, 3, .07, 1.5); } else if (e === 'gold') { S.gold++; snd.play('gold'); say('Golden banana!'); track.burst(p.x, p.y + 1, -.3, 20, GOLDEN, 6, .11); }
     else if (e === 'jump') { kip.v0 = p.vy; snd.play('jump'); track.burst(p.x, p.y, .2, 6, DUST, 2.5, .09, 1); } else if (e === 'land') { kip.hit(vy); snd.play('land'); if (vy < -8) track.burst(p.x, p.y + .05, .1, 8, DUST, 3.5, .1, .8); } else if (e === 'roll') { kip.play('Roll', .06, true); snd.play('roll'); } else if (e === 'steer') snd.play('steer');
-    else if (e === 'bump' || e === 'trip') { snd.play('trip'); shake = .35; kip.play('Trip', .05, true); buzz(40); track.burst(p.x, p.y + 1, -.2, 10, ['#ffffff', '#ffd23a'], 5, .08); } else if (e === 'power') { snd.play('power'); say(NAME[d]); track.burst(p.x, p.y + 1, 0, 18, ['#7fe0d8', '#ffffff', '#ffd23a'], 6, .1); } else if (e === 'end') snd.play('end');
+    else if (e === 'bump' || e === 'trip') { snd.play('trip'); snd.play('roar'); say('It’s right behind you!'); shake = .5; kip.play('Trip', .05, true); buzz(40); track.burst(p.x, p.y + 1, -.2, 10, ['#ffffff', '#ffd23a'], 5, .08); } else if (e === 'power') { snd.play('power'); say(NAME[d]); track.burst(p.x, p.y + 1, 0, 18, ['#7fe0d8', '#ffffff', '#ffd23a'], 6, .1); } else if (e === 'end') snd.play('end');
     else if (e === 'smash') { snd.play('smash'); shake = .5; buzz(80); for (const o of d) wreck(o); } else if (e === 'dead') die(d);
   } sim.ev.length = 0;
 }
-// a barrier or wagon that has been hit becomes a loose rigid body
-function wreck(o) { const m = track.detach(o); if (!m) return; const v = sim.speed || 13, big = o.len > 2, r = Math.random; if (big) { if (o.n > 1 || o.ramp) { const kids = m.children.slice(); for (let i = 0; i < o.n; i++) { const g = new THREE.Group(); g.position.set(m.position.x, 0, m.position.z - i * 12); for (const c of kids.slice(i * 2, i * 2 + 2)) { c.position.z = 0; g.add(c); } world.root.add(g); fling(g); } m.removeFromParent(); } else fling(m); } else phys.throw_(m, [1, o.k === 'gate' ? 1.5 : .45, .15], 20, [(r() - .5) * 9, 6 + r() * 5, -v * 1.25], [-8 * r() - 4, (r() - .5) * 8, (r() - .5) * 9], o.k === 'gate' ? 1.5 : .45);
-  function fling(g) { const c = new THREE.Group(); c.position.copy(g.position); c.position.y += 1.6; c.position.z -= 6; world.root.add(c); g.position.set(0, -1.6, 6); c.add(g); const s = Math.sign(m.position.x) || (r() < .5 ? -1 : 1); phys.throw_(c, [1.05, 1.3, 5.9], 900, [s * (17 + r() * 6), 12 + r() * 5, -v * 1.5], [(r() - .5) * 2, s * -1.6, s * -3]); } }
+// whatever has been hit becomes a loose rigid body
+function wreck(o) {
+  const m = track.detach(o); if (!m) return; const v = sim.speed || 13, r = Math.random; if (!o.h) return phys.throw_(m, [1, o.k === 'gate' ? 1.5 : .45, .15], 20, [(r() - .5) * 9, 6 + r() * 5, -v * 1.25], [-8 * r() - 4, (r() - .5) * 8, (r() - .5) * 9], o.k === 'gate' ? 1.5 : .45);
+  const s = Math.sign(m.position.x) || (r() < .5 ? -1 : 1); if (o.k === 'wreck') { for (const u of m.children.slice()) { u.position.add(m.position); world.root.add(u); u.name === 'ramp' ? u.removeFromParent() : fling(u, WL, o.h); } m.removeFromParent(); } else fling(m, o.len, o.h);
+  function fling(g, len, h) { const c = new THREE.Group(), y = h / 2; c.position.copy(g.position); c.position.y += y; c.position.z -= len / 2; world.root.add(c); g.position.set(0, -y, len / 2); c.add(g); phys.throw_(c, [1.05, y * .9, len / 2 - .1], 900, [s * (17 + r() * 6), 12 + r() * 5, -v * 1.5], [(r() - .5) * 2, s * -1.6, s * -3]); }
+}
 const buzz = n => { try { navigator.vibrate?.(n); } catch {} };
 function die(why) {
-  mode = 'dead'; overT = 0; slow = calm ? 1 : .35; shake = .7; snd.play('crash'); snd.music(false); buzz([60, 40, 120]); const p = sim.p, v = sim.speed, h = sim.hit; for (const b of phys.fixed) phys.world.removeBody(b); phys.fixed = [];
-  for (const o of sim.obs) { const f = sim.front(o); if (f > sim.dist + 40 || f + o.len < sim.dist - 10) continue; if (o === h && o.len < 1) continue; if (o.len > 2) phys.wall(o.l * LANE, TOP / 2, -(f + o.len / 2) - .15, 1.05, TOP / 2, o.len / 2); }
+  mode = 'dead'; overT = 0; slow = calm ? 1 : .35; shake = .7; snd.play('crash'); snd.play('roar'); snd.music(false); buzz([60, 40, 120]); const p = sim.p, v = sim.speed, h = sim.hit; for (const b of phys.fixed) phys.world.removeBody(b); phys.fixed = [];
+  for (const o of sim.obs) { const f = sim.front(o); if (f > sim.dist + 40 || f + o.len < sim.dist - 10) continue; if (o === h && o.len < 1) continue; if (o.h) phys.wall(o.l * LANE, o.h / 2, -(f + o.len / 2) - .15, 1.05, o.h / 2, o.len / 2); }
   kip.root.position.set(p.x, p.y, 0); kip.root.rotation.set(0, 0, 0); world.root.updateMatrixWorld(true); const light = h && h.len < 1; kip.fall(phys, { x: (p.lane * LANE - p.x) * 2, y: why === 'caught' ? 4 : light ? 4.5 : 3.5, z: why === 'caught' ? -v * .35 : light ? -v * .45 : v * .22 }); if (light && why !== 'caught') { wreck(h); sim.obs = sim.obs.filter(o => o !== h); }
-  track.burst(p.x, p.y + 1, -.5, 26, ['#ffffff', '#ffd23a', '#ee4d3d'], 8, .13, 3); wing.visible = nut.visible = false; chase = why === 'caught' ? 9 : 3; say(why === 'caught' ? 'Caught!' : 'Ouch!', 1.2);
+  track.burst(p.x, p.y + 1, -.5, 26, ['#ffffff', '#ffd23a', '#ee4d3d'], 8, .13, 3); wing.visible = nut.visible = false; chase = why === 'caught' ? 9 : 3; say(why === 'caught' ? 'Caught!' : 'It has you!', 1.2);
 }
 function over() {
-  mode = 'over'; show('hud', false); show('over'); const s = sim, best = s.score > S.best; $('why').textContent = s.dead === 'caught' ? 'Caught!' : 'Crash!'; $('o-score').textContent = fmt(s.score); $('o-best').hidden = !best; $('o-dist').textContent = fmt(s.dist) + ' m'; $('o-coins').textContent = '+' + fmt(s.coins); $('o-top').textContent = fmt(Math.max(S.best, s.score)); $('o-jobs').innerHTML = ''; reviveT = S.gold >= cost ? 5 : 0; $('again').hidden = !reviveT; $('again').innerHTML = `<i></i><span>Keep going for ${cost}</span>${icon('gold')}`; $('retry').hidden = $('home').hidden = reviveT > 0; if (!reviveT) bank();
+  mode = 'over'; show('hud', false); show('over'); const s = sim, best = s.score > S.best; $('why').textContent = s.dead === 'caught' ? 'Caught!' : 'Ground up!'; $('o-score').textContent = fmt(s.score); $('o-best').hidden = !best; $('o-dist').textContent = fmt(s.dist) + ' m'; $('o-coins').textContent = '+' + fmt(s.coins); $('o-top').textContent = fmt(Math.max(S.best, s.score)); $('o-jobs').innerHTML = ''; reviveT = S.gold >= cost ? 5 : 0; $('again').hidden = !reviveT; $('again').innerHTML = `<i></i><span>Keep going for ${cost}</span>${icon('gold')}`; $('retry').hidden = $('home').hidden = reviveT > 0; if (!reviveT) bank();
 }
 function bank() { // the run is really over: pay out
   reviveT = 0; show('again', false); $('retry').hidden = $('home').hidden = false; S.coins += sim.coins; S.best = Math.max(S.best, Math.floor(sim.score)); const js = jobs(); $('o-jobs').innerHTML = jobRows(js); if (js.every((j, i) => S.prog[i] >= j.goal)) { S.set++; S.prog = [0, 0, 0]; S.coins += 100; $('o-jobs').insertAdjacentHTML('afterbegin', `<p class="tag">All missions done: score x${mult()} and 100 coins!</p>`); snd.play('gold'); } save(); purse();
 }
-function revive() { if (!reviveT) return; S.gold -= cost; cost *= 2; reviveT = 0; save(); kip.stand(); phys.clear(); sim.revive(); sim.ev = sim.ev.filter(e => e[0] === 'smash'); events(0); kip.play('Run', 0); mode = 'run'; slow = 1; chase = 0; show('over', false); show('hud'); snd.music(true, 1); countdown(); }
+function revive() { if (!reviveT) return; S.gold -= cost; cost *= 2; reviveT = 0; save(); kip.stand(); phys.clear(); sim.revive(); sim.ev = sim.ev.filter(e => e[0] === 'smash'); events(0); kip.play('Run', 0); mode = 'run'; slow = 1; chase = 0; gz = 9; show('over', false); show('hud'); snd.music(true, 1); countdown(); }
 function countdown() { hold = 3; $('count').textContent = 3; snd.play('beep'); }
 
 // ---------- camera ----------
@@ -87,12 +91,18 @@ function camera(dt) {
   front = damp(front, mode === 'menu' ? 1 : 0, 3.6, dt); const p = kip.root.position, tall = innerHeight > innerWidth, y = p.y; shake = Math.max(0, shake - dt * 1.4); const j = calm ? 0 : shake * shake * .5, a = front;
   camY = damp(camY, y, sim.p.ground ? 9 : 4.5, dt); const back = tall ? 6.1 : 5.6, run = [p.x * .74, 3.75 + camY * .82, back], men = [Math.sin(t * .25) * .5 + (tall ? 0 : .5), 1.35, tall ? -4.4 : -4], ang = a * Math.PI; // swing round from his face to his back
   const r = lerp(run[2], -men[2], a), sx = Math.sin(ang) * r * .9; cam.position.set(lerp(run[0], men[0], a) + sx, lerp(run[1], men[1], a), Math.cos(ang) * r); let tx = p.x * .8, ty = lerp(1.35 + camY * .82, tall ? .98 : .82, a), tz = lerp(-6, 0, a);
-  if (doll && mode !== 'run') { tx = damp(lookAt.x, doll.x, 5, dt); ty = damp(lookAt.y, Math.max(.6, doll.y), 5, dt); tz = damp(lookAt.z, doll.z - .8, 5, dt); const k = clamp(overT * .8); cam.position.x = lerp(cam.position.x, doll.x * .5 + 1.6, k * .7); cam.position.y = lerp(cam.position.y, 2.9 + doll.y * .5, k * .7); cam.position.z = lerp(cam.position.z, doll.z + 5, k * .7); }
+  if (doll && mode !== 'run') { tx = damp(lookAt.x, doll.x, 5, dt); ty = damp(lookAt.y, Math.max(.6, doll.y), 5, dt); tz = damp(lookAt.z, doll.z - .8, 5, dt); const q = clamp(overT / 1.05), k = q * q * (3 - 2 * q), a = k * Math.PI, hx = doll.x, far = tall ? 3.6 : 4.6; /* round and over to see what is coming */ cam.position.set(hx * .7 + Math.sin(a) * 2.6, lerp(cam.position.y, tall ? 5.1 : 4.9, k), lerp(cam.position.z, doll.z - far, k)); tx = lerp(tx, hx * .7, k); ty = lerp(ty, tall ? 1.9 : 2.1, k); tz = lerp(tz, doll.z + 2.6, k); }
   lookAt.set(tx, ty, tz); cam.position.x += (Math.random() - .5) * j; cam.position.y += (Math.random() - .5) * j; cam.lookAt(lookAt);
 }
 let doll = null, camY = 0;
-function guard(dt) { const near = clamp(chase / 1.2), on = chase > 0 && (mode === 'run' || mode === 'dead' || mode === 'over'); botN = damp(botN, on ? near : 0, 4, dt); bot.visible = botN > .02 && front < .6; if (!bot.visible) return; const d = mode === 'run' ? kip.root.position : doll || kip.root.position; const caught = sim.dead === 'caught', side = d.x > 1 ? -1 : 1; bot.scale.setScalar(.62); bot.position.set(damp(bot.position.x, d.x + side * (sim.dead ? 1.25 : 1.05), 5, dt), .95 + Math.sin(t * 5) * .1 + Math.min(d.y, 3) * (sim.dead ? .3 : .95), sim.dead ? damp(bot.position.z, caught ? d.z + .5 : d.z + 1.5, 4, dt) : lerp(6, 1.7, botN)); bot.tick(t); }
-let botN = 0;
+// the Grinder: always just out of sight; a stumble lets it catch up, a crash lets it arrive
+function chaser(dt) {
+  let z = 15, whole = front > .12, busy = 1; const near = chase > 0 && mode === 'run';
+  if (mode === 'menu') { z = 19 + Math.sin(t * .6) * .4; busy = .22; } else if (mode === 'run' || mode === 'stop') { z = near ? 3.5 + Math.sin(t * 5) * .22 : 12; busy = hold > 0 ? .2 : 1; } else { const kz = (doll || kip.root.position).z; whole = true; z = Math.max(kz + (sim.dead === 'caught' ? 1.9 : 2.7), 15 - overT * 7.5); busy = clamp(2.6 - overT, .3, 1); }
+  gz = mode === 'run' || mode === 'menu' ? damp(gz, z, z < gz ? 4 : 1.5, dt) : z; gx = damp(gx, mode === 'menu' ? 0 : kip.root.position.x * .3, 3, dt); track.root.visible = true;
+  grind.tick(t, dt, gx, gz, whole, busy); const vis = whole || gz < 8; grind.root.visible = vis; const k = clamp((9 - gz) / 5.4); $('danger').style.opacity = mode === 'run' ? k * (.75 + .25 * Math.sin(t * 9)) : 0; if (mode === 'run' && !calm) shake = Math.max(shake, k * .3); snd.ambient(world.wx.rain, mode === 'stop' ? 0 : mode === 'menu' ? .16 : .12 + k * .5, world.wx.fog);
+}
+let gz = 30, gx = 0;
 
 // ---------- loop ----------
 let then = 0, frames = 0, spent = 0;
@@ -106,7 +116,7 @@ function frame(dt, raw = 16) {
   else if (mode === 'run') { play(dt); doll = null; }
   else if (mode === 'menu') { kip.pose(dt); kip.root.position.set(0, 0, 0); kip.root.rotation.set(0, 0, 0); kip.turn.rotation.y = Math.PI; if (kip.cur === 'Idle' && t % 9 < dt) kip.play('Wave', .25, true); if (kip.cur === 'Wave' && !kip.act.Wave.isRunning()) kip.play('Idle', .3); }
   else { slow = damp(slow, 1, 1.6, dt); overT += dt; phys.step(dt * slow); doll = kip.ragdoll(dt)?.clone() || doll; if (mode === 'dead' && overT > 1.9) over(); if (mode === 'over' && reviveT > 0) { reviveT -= dt; const i = $('again').firstChild; i.style.transform = `scaleX(${clamp(1 - reviveT / 5)})`; if (reviveT <= 0) bank(); } }
-  if (mode === 'run') phys.step(dt); world.update(sim.dist, dt, mode === 'menu' || front > .3 ? 4 : 1, front); track.sync(sim, t); track.update(dt, mode === 'run' && !hold ? sim.speed : 0); camera(dt); guard(dt); R.render(scene, cam);
+  if (mode === 'run') phys.step(dt); world.update(sim.dist, dt, mode === 'menu' || front > .3 || mode === 'dead' || mode === 'over' ? 3 : 1, mode === 'dead' || mode === 'over' ? clamp(overT) : front, mode === 'run' ? sim.speed : 0); track.sync(sim, t); track.update(dt, mode === 'run' && !hold ? sim.speed : 0); camera(dt); chaser(dt); R.render(scene, cam);
 }
 let shown = {};
 function hud() { const s = fmt(sim.score); if (shown.s !== s) $('score').textContent = shown.s = s; if (shown.c !== sim.coins) $('coins').textContent = shown.c = sim.coins; const m = 'x' + sim.mult * (sim.on.double > 0 ? 2 : 1); if (shown.m !== m) $('mult').textContent = shown.m = m; const k = POWERS.filter(k => sim.on[k] > 0); if (shown.k !== k.join()) { shown.k = k.join(); $('powers').innerHTML = k.map(k => `<div>${icon(k)}<u><i></i></u></div>`).join(''); } k.forEach((k, i) => $('powers').children[i].querySelector('i').style.transform = `scaleX(${sim.on[k] / sim.max[k]})`); }
@@ -133,5 +143,5 @@ $('shop').addEventListener('click', e => { const o = e.target.closest('[data-o]'
 const jobRows = js => js.map((j, i) => { const v = Math.min(S.prog[i], j.goal), ok = v >= j.goal; return `<div class="job ${ok ? 'ok' : ''}"><p><span>${j.text}</span>${ok ? icon('check') : `<span>${fmt(v)}</span>`}</p><u><i style="width:${v / j.goal * 100}%"></i></u></div>`; }).join('');
 document.querySelectorAll('[data-open]').forEach(b => b.addEventListener('click', () => { snd.wake(); snd.play('click'); const id = b.dataset.open; if (id === 'shop') shop(); if (id === 'jobs') { $('joblist').innerHTML = jobRows(jobs()); $('jobmult').textContent = 'Score x' + mult(); } show(id); })); document.querySelectorAll('.close').forEach(b => b.addEventListener('click', () => { snd.play('click'); b.closest('.sheet').hidden = true; purse(); }));
 
-window.kipRun = { frame, get sim() { return sim; }, get mode() { return mode; }, start, get world() { return world; }, get R() { return R; }, get kip() { return kip; }, S }; // for the tests
+window.kipRun = { frame, get sim() { return sim; }, get mode() { return mode; }, start, get world() { return world; }, get R() { return R; }, get cam() { return cam; }, get track() { return track; }, get kip() { return kip; }, S }; // for the tests
 boot().catch(e => { console.error(e); $('tip').textContent = 'Could not load the game. Check your connection and reload.'; });

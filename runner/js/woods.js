@@ -1,6 +1,6 @@
-// The forest from Rust Bowl's rally stage: its scanned bark, leaves, leaf litter and gravel, and its way of growing trees (Grow, pine, broad),
+// The forest from Rust Bowl's rally stage: its scanned bark, leaves and leaf litter, and its way of growing trees (Grow, pine, broad),
 // changed here to pour whole stretches of wood into a few merged meshes that bend with this game's curved world.
-import { THREE, patch, clamp, lerp } from './util.js';
+import { THREE, U, patch, wrap, clamp, lerp } from './util.js';
 import { rng } from './sim.js';
 const V3 = THREE.Vector3, CELL = { oak: [0, .5], pine: [.5, .5], birch: [0, 0], fern: [.5, 0] };
 export class Grow {
@@ -42,16 +42,32 @@ let KIT; const kinds = () => KIT ||= (() => { const both = f => [f(0), f(1)], fe
 export class Wood {
   constructor(r) { this.r = r; this.oak = new Grow(); this.pine = new Grow(); this.leaf = new Grow('oak'); }
   tree(kind, x, y, z, s = 1, far = false) { const r = this.r, t = kinds()[kind][far ? 1 : 0], b = .85 + r() * .4, a = r() * 6.28; (/pine|fir/.test(kind) ? this.pine : this.oak).put(t.bark, x, y, z, a, s, /birch/.test(kind) ? [2.6, 2.5, 2.3] : [1, 1, 1]); this.leaf.put(t.leaf, x, y, z, a, s, /oak/.test(kind) ? [b * (.95 + r() * .5), b, b * .75] : /birch/.test(kind) ? [b * .95, b, b * .6] : [b * .9, b * 1.05, b * .9]); }
+  // a dead tree: trunk and limbs only, burnt dark or bleached
+  snag(kind, x, y, z, s = 1, far = false, c = [.5, .45, .42]) { (/pine|fir/.test(kind) ? this.pine : this.oak).put(kinds()[kind][far ? 1 : 0].bark, x, y, z, this.r() * 6.28, s, c); }
   fern(x, y, z, s) { const b = .8 + this.r() * .6; this.leaf.put(kinds().fern, x, y, z, this.r() * 6.28, s, [b * 1.5, b * 1.7, b]); }
   log(x, y, z, a, l, R) { const P = [], Q = []; for (let i = 0; i <= 5; i++) { const t = i / 5; P.push(new V3(x + Math.cos(a) * l * (t - .5), y + R * .7, z + Math.sin(a) * l * (t - .5))); Q.push(R * (1 - t * .3)); } P.unshift(P[0].clone().addScalar(.001)); Q.unshift(.01); P.push(P[6].clone().addScalar(.001)); Q.push(.01); this.oak.tube(P, Q, 10, 1.4, 1.15); }
 }
-// Colours in the mesh multiply the scan, so each place can tint the same gravel.
-export const GRAVEL = new THREE.Color(.13, .105, .055);
 export async function materials() {
-  const L = new THREE.TextureLoader(), get = async (n, rep) => { const t = await L.loadAsync('assets/wood/' + n); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; if (rep) t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; };
-  const [oak, pine, leaves, litter, gravel] = await Promise.all([get('bark-oak.jpg', 1), get('bark-pine.jpg', 1), get('leaves.webp'), get('litter.jpg', 1), get('gravel.jpg', 1)]), solid = (map, c = 0xffffff) => { const m = patch(new THREE.MeshLambertMaterial({ map, vertexColors: true }), { grain: .4 }); m.color.set(c); return m; };
+  const L = new THREE.TextureLoader(), get = async (n, rep, data) => { const t = await L.loadAsync('assets/' + n); if (!data) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; if (rep) t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; };
+  const [oak, pine, leaves, litter, dirt, dirtN, rock, wall, rust, clouds] = await Promise.all([get('wood/bark-oak.jpg', 1), get('wood/bark-pine.jpg', 1), get('wood/leaves.webp'), get('wood/litter.jpg', 1), get('land/dirt.jpg', 1), get('land/dirt-n.jpg', 1, 1), get('land/rock.jpg', 1), get('land/wall.jpg', 1), get('cars/ripper.jpg', 1), get('land/clouds.jpg', 1)]);
+  const bark = (map, k) => { const m = patch(new THREE.MeshLambertMaterial({ map, vertexColors: true }), { grain: .4, wet: .8 }); m.color.setScalar(k); return m; }, solid = (t, scale, mean, k, wet) => patch(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), { grain: .3, wet, ...wrap(t, scale, mean, k) });
   const leaf = patch(new THREE.MeshLambertMaterial({ map: leaves, vertexColors: true, alphaTest: .45, side: THREE.DoubleSide }), { extra: s => { s.fragmentShader = s.fragmentShader
-    .replace('#include <map_fragment>', 'vec4 t_=texture2D(map,vMapUv);{vec2 q_=vMapUv*1024.;float l_=max(0.,.5*log2(max(dot(dFdx(q_),dFdx(q_)),dot(dFdy(q_),dFdy(q_)))));t_.a*=1.+l_*.3;}/* small copies of a cut-out grow thin: give them back their leaves */{float z_=length(vViewPosition);if(z_<5.&&fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))>smoothstep(1.6,5.,z_))discard;}/* branches right at the camera fade away */diffuseColor*=t_;diffuseColor.rgb*=1.75;')
+    .replace('#include <map_fragment>', 'vec4 t_=texture2D(map,vMapUv);{vec2 q_=vMapUv*1024.;float l_=max(0.,.5*log2(max(dot(dFdx(q_),dFdx(q_)),dot(dFdy(q_),dFdy(q_)))));t_.a*=1.+l_*.3;}/* small copies of a cut-out grow thin: give them back their leaves */{float z_=length(vViewPosition);if(z_<5.&&fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))>smoothstep(1.6,5.,z_))discard;}/* branches right at the camera fade away */diffuseColor*=t_;diffuseColor.rgb*=1.12*(1.-.22*uWet);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(dot(diffuseColor.rgb,vec3(.35,.5,.15)))*vec3(1.02,1.,.86),.38);')
     .replace('#include <normal_fragment_begin>', 'float faceDirection=1.;vec3 normal=normalize(vNormal);vec3 nonPerturbedNormal=normal;'); } }); leaf.shadowSide = THREE.DoubleSide;
-  const bark = solid(oak); bark.color.setScalar(2); const barkP = solid(pine); barkP.color.setScalar(2.1); return { oak: bark, pine: barkP, leaf, litter: solid(litter), bed: solid(gravel) };
+  return { oak: bark(oak, 1.9), pine: bark(pine, 2), leaf, ground: floor(litter, dirt, dirtN), rock: solid(rock, .3, '.170,.111,.067', .85, 1), wall: solid(wall, .5, '.276,.215,.155', .8, .8), scrap: solid(rust, .4, '.202,.144,.113', .9, 1), clouds, rust };
+}
+// The ground: leaf litter and moss under the trees, and a trail of trodden earth with three worn paths, after Rust Bowl's rally stage. In rain it darkens and water stands in the hollows.
+function floor(litter, dirt, dirtN) {
+  return patch(new THREE.MeshLambertMaterial({ map: litter, vertexColors: true }), { key: 'floor', extra: s => { Object.assign(s.uniforms, { uDirt: { value: dirt }, uDirtN: { value: dirtN } }); s.fragmentShader = ('uniform sampler2D uDirt,uDirtN;\n' + s.fragmentShader).replace('#include <color_fragment>', '').replace('#include <map_fragment>', `
+    vec2 u=vOp.xz;float ax=abs(u.x),n1=texture2D(uNoise,u/15.).r,n2=texture2D(uNoise,u.yx/30.+.37).r,n3=texture2D(uNoise,u/2.5).r,dst=length(vViewPosition);
+    vec3 l1=texture2D(map,u/3.75).rgb,l2=texture2D(map,u.yx/7.5+.3).rgb,lit=mix(l1,l2,smoothstep(.4,.6,n1))*mix(.6,1.3,n2),d1=texture2D(uDirt,u/3.75).rgb/vec3(.386,.309,.162),d2=texture2D(uDirt,u.yx/10.+.2).rgb/vec3(.386,.309,.162);
+    float moss=smoothstep(.5,.68,n2*.6+n1*.4+smoothstep(9.,4.5,ax)*.06);lit=mix(lit,vec3(.030,.040,.010)*mix(.5,1.6,n3)*d1,moss*.8);lit*=vColor;
+    float k=smoothstep(5.1,3.7,ax+(n1-.5)*3.2+(n3-.5)*.9),lx=u.x-2.4*clamp(floor(u.x/2.4+.5),-1.,1.),path=smoothstep(1.02,.45,abs(lx)+(n1-.5)*.7+(n3-.5)*.3);
+    vec3 mud=vec3(.150,.102,.060)*mix(d1,d2,.4)*mix(.75,1.2,n2)*mix(.72,1.35,path);float fallen=smoothstep(.10,.30,l1.r*1.3+n3*.12-.04)*(1.-path*.85);mud=mix(mud,l1*vec3(2.1,2.,2.),fallen*.8);
+    vec3 col=mix(lit,mud,k);vec3 dn=texture2D(uDirtN,u/3.75).rgb;
+    float pu=smoothstep(.50,.40,n1*.55+n2*.3+n3*.15)*k*smoothstep(.25,.85,uWet);col*=1.-uWet*.42;col=mix(col,vec3(.022,.019,.015),pu*.85);diffuseColor.rgb*=col;`)
+    .replace('#include <normal_fragment_maps>', `{vec2 g=(dn.xy*2.-1.)*mix(.5,1.1,k)*smoothstep(60.,6.,dst)*(1.-pu);
+      if(uRain>.02&&dst<26.){vec2 c=u*2.4,h=floor(c);float r=fract(sin(dot(h,vec2(12.98,78.2)))*43758.5),t=fract(uTime*1.4+r);vec2 f=fract(c)-.5-(vec2(r,fract(r*7.7))-.5)*.4;float d=length(f);g+=f/(d+.01)*sin((d-t*.5)*46.)*smoothstep(.1,0.,abs(d-t*.5))*(1.-t)*.6*pu*step(r,uRain);}
+      normal=normalize(normal+(viewMatrix*vec4(g.x,0.,-g.y,0.)).xyz);}`)
+    .replace('#include <opaque_fragment>', 'float fr=pow(1.-saturate(dot(normal,normalize(vViewPosition))),3.);outgoingLight=mix(outgoingLight,uAir*.8,pu*(.12+.75*fr));outgoingLight+=uAir*uWet*(1.-pu)*fr*.12*k;\n#include <opaque_fragment>'); } });
 }

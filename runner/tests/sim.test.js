@@ -27,14 +27,16 @@ const run = (s, t) => { for (let i = 0; i < t * 60; i++) s.step(1 / 60); return 
 { const s = blank(); s.hurdle(0, 20); run(s, 3); assert.equal(s.dead, 'crash'); }
 { const s = blank(); s.hurdle(0, 20); run(s, 1.25); s.jump(); run(s, 1); assert.equal(s.dead, ''); assert.equal(s.stats.jumps, 1); }
 { const s = blank(); s.gate(0, 20); run(s, 1.3); s.duck(); run(s, 1); assert.equal(s.dead, ''); }
-{ const s = blank(); s.wagon(0, 25, 2, true); run(s, 2.2); assert(s.p.onTop); run(s, 2); assert.equal(s.p.y, 0); assert.equal(s.dead, ''); }
-{ const s = blank(); s.wagon(1, 5, 4); run(s, .8); s.right(); run(s, .5); assert.equal(s.p.lane, 0); assert(s.p.chase > 0); assert.equal(s.dead, ''); run(s, .3); s.right(); run(s, .4); assert.equal(s.dead, 'caught'); }
+{ const s = blank(); s.wreck(0, 25, 2, true); run(s, 2.2); assert(s.p.onTop); run(s, 2); assert.equal(s.p.y, 0); assert.equal(s.dead, ''); }
+{ const s = blank(); s.wreck(1, 5, 4); run(s, .8); s.right(); run(s, .5); assert.equal(s.p.lane, 0); assert(s.p.chase > 0); assert.equal(s.dead, ''); run(s, .3); s.right(); run(s, .4); assert.equal(s.dead, 'caught'); }
 { const s = blank(); s.hurdle(0, 20); s.on.shield = 9; run(s, 3); assert.equal(s.dead, ''); assert.equal(s.on.shield, 0); }
 { const s = blank(); s.hurdle(0, 20); run(s, 3); s.revive(); run(s, 1); assert.equal(s.dead, ''); }
 { const s = blank(); s.item('coin', 1, 20, .85); s.on.magnet = 9; run(s, 3); assert.equal(s.coins, 1); }
-{ const s = blank(); s.item('glider', 0, 10, 1.2); s.wagon(0, 60, 3); run(s, 3); assert(s.p.y > 8); assert(s.items.length > 5 || s.coins > 5); run(s, 22); assert.equal(s.p.y, 0); assert.equal(s.dead, ''); }
-{ const s = blank(); s.train(0, 40, 1); run(s, 6); assert.equal(s.dead, 'crash'); }
-{ const s = blank(); assert(JUMP * JUMP / 2 / G < 2.5, 'cannot jump onto a wagon without boots'); s.steer(-1); s.steer(-1); run(s, 1); assert.equal(s.p.x, -LANE); }
+{ const s = blank(); s.item('glider', 0, 10, 1.2); s.wreck(0, 60, 3); run(s, 3); assert(s.p.y > 8); assert(s.items.length > 5 || s.coins > 5); run(s, 22); assert.equal(s.p.y, 0); assert.equal(s.dead, ''); }
+{ const s = blank(); s.raiders(0, 40, 1); run(s, 6); assert.equal(s.dead, 'crash'); }
+{ const s = blank(); s.car(0, 20); run(s, 3); assert.equal(s.dead, 'crash'); }
+{ const s = blank(); s.car(0, 20); run(s, 1.15); s.jump(); let top = 0; for (let i = 0; i < 90; i++) { s.step(1 / 60); if (s.p.ground) top = Math.max(top, s.p.y); } assert.equal(s.dead, ''); assert(top > 1.2, 'landed on the car'); assert.equal(s.p.y, 0); }
+{ const s = blank(); assert(JUMP * JUMP / 2 / G < 2.5, 'cannot jump onto a truck without boots'); s.steer(-1); s.steer(-1); run(s, 1); assert.equal(s.p.x, -LANE); }
 { const s = blank(); s.slider('hurdle', -1, 0, 60); assert.equal(s.shift(s.obs[0]), -1); s.dist = 60 - s.obs[0].v * .6; assert.equal(s.shift(s.obs[0]), 0); }
 { let a = 0; for (let d = 0; d < 6000; d += 100) { assert(speedAt(d) > a); a = speedAt(d); } }
 console.log('all rules hold');

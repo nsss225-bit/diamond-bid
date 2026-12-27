@@ -1,161 +1,137 @@
-// Scenery: three places, each built once as a few 30 m street sections that are then reused.
-import { THREE, U, patch, Kit, BOX, CUBE, CYL, BALL, BLOB, LEAF, canvas, lerp, clamp, damp, TAU } from './util.js';
+// The forest after the end of the world: three stretches of it, each built once as a few 30 m sections that are then reused; the sky, the light and the weather.
+import { THREE, U, patch, Kit, BOX, CUBE, CYL, BALL, BLOB, canvas, lerp, clamp, damp, TAU } from './util.js';
 import { rng } from './sim.js';
-import { Wood, GRAVEL } from './woods.js';
-export const LEN = 30, ZONE = 480, NAMES = ['Tag Town', 'Old Forest', 'Coconut Bay'];
+import { Wood } from './woods.js';
+import { vehicle } from './cars.js';
+export const LEN = 30, ZONE = 480, NAMES = ['Old Forest', 'Lost Town', 'Burnt Woods'];
 const VARIANTS = 4, VIEW = 7;
-// the light of each stretch: sky top, horizon (also the fog), sun, sun strength, sky fill, ground fill, fill strength, far hills
+// the clear-weather light of each stretch: sky top, horizon (also the haze), sun, sun strength, sky fill, ground fill, fill strength, far trees
 const MOODS = [
-  [0x2f8fe0, 0xbfe6f2, 0xfff0d0, 3.0, 0xcfeaff, 0x9a8468, 1.75, 0x7fb4cf], [0xe0683f, 0xffce8a, 0xffc27a, 3.1, 0xffd9b8, 0x7d6748, 1.6, 0xc9785a], [0x159fd8, 0xc4f3ee, 0xfff6dc, 3.2, 0xd8f5ff, 0xd0b487, 1.8, 0x6cc0c0],
-  [0x1a1c4e, 0x7a5a9c, 0xb9c4ff, 1.9, 0x8f98e8, 0x4b3f63, 1.75, 0x443a78], [0x3aa0a0, 0xd9efc0, 0xfff2c4, 2.8, 0xd9f5e2, 0x74804c, 1.7, 0x7fb58c], [0xf0708a, 0xffd3a0, 0xffcf9a, 3.0, 0xffdccc, 0xc79c74, 1.65, 0xc8788c],
+  [0x4d86bd, 0xc9d8da, 0xffefd2, 4.2, 0xbdd3e6, 0x5e5136, 1.7, 0x5d7568], [0x6c8fb0, 0xe8cfa6, 0xffd9a0, 4.1, 0xd6d3cc, 0x64543a, 1.6, 0x7f7763], [0x8b7a6c, 0xd0a478, 0xffc288, 3.7, 0xd3bda6, 0x55452f, 1.5, 0x6d5744],
+  [0x3a4668, 0xd09a78, 0xff9f62, 3.9, 0x98a2c4, 0x5a4636, 1.5, 0x56505c], [0x101a30, 0x33445c, 0xa9c4ff, 2.2, 0x6f8ab8, 0x2c3034, 1.45, 0x1d2836], [0x6d5a58, 0xc77f58, 0xff9a5c, 3.6, 0xc09a8a, 0x4d3a2c, 1.5, 0x5c4438],
 ];
 export const zoneAt = d => Math.floor(Math.max(0, d) / ZONE);
 
-// ---------- plants and things ----------
-const GREENS = [0x3f9a3c, 0x57ad3f, 0x2f8748, 0x74b83e];
-const pick = (r, a) => a[r() * a.length | 0];
-function palm(k, r, h = 6 + r() * 3) {
-  const lean = (r() - .5) * .8; for (let i = 0; i < 6; i++) k.add(CYL(.86, 7), i % 2 ? 0x9b7148 : 0x87603d, { at: [lean * (i / 6) ** 2 * 2, h * i / 6, 0], size: [.24 - i * .015, h / 6 + .04, .24 - i * .015], rot: [0, 0, -lean * i / 9] });
-  const x = lean * 2, a0 = r() * 6; for (let i = 0; i < 11; i++) k.add(LEAF(.17, i % 2 ? 1.05 : .55, .5), i % 2 ? 0x4a9f3a : 0x6cbb42, { at: [x, h, 0], rot: [0, a0 + i * TAU / 11, 0], size: [3, 2.6, 3], lo: 0x2c7a3a, sway: .8 });
-  for (let i = 0; i < 4; i++) k.add(BALL(7, 5), 0x7a5230, { at: [x + Math.cos(i * 1.6) * .3, h - .25, Math.sin(i * 1.6) * .3], size: .24 });
-}
-function flowers(k, r, c) { for (let i = 0; i < 5; i++) { const x = r() - .5, z = r() - .5; k.add(CYL(1, 4), 0x4b9a3e, { at: [x, 0, z], size: [.02, .4, .02] }); k.add(BALL(6, 4), c, { at: [x, .42, z], size: [.11, .08, .11] }); } }
-function grass(k, r) { for (let i = 0; i < 4; i++) k.add(CYL(.05, 4), 0x7cc04a, { at: [(r() - .5) * .5, 0, (r() - .5) * .5], rot: [(r() - .5) * .6, 0, (r() - .5) * .6], size: [.05, .35 + r() * .25, .05], lo: 0x3b8a3a, sway: .15 }); }
-const rock = (k, r, s, c = 0x9a978c) => k.add(BLOB(r() * 4 | 0), c, { rot: [r(), r() * 6, 0], size: [s, s * .7, s * .9], lo: 0x5f5c58 });
-function lamp(k) { k.add(CYL(.7, 8), 0x33414d, { size: [.1, 5, .1] }); k.add(CYL(.7, 8), 0x33414d, { size: [.2, .5, .2] }); k.add(BOX(), 0x33414d, { at: [.6, 5, 0], size: [1.4, .1, .12] }); k.add(BALL(8, 6), 0xfff0b8, { at: [1.2, 4.86, 0], size: [.24, .15, .24], lo: 0xffffff }); }
+// ---------- weather ----------
+// Every level starts clear and goes through one of these: [how far into the level, cloud, rain, fog]
+const FRONTS = [
+  [[0, .12, 0, .05], [.24, .2, 0, .05], [.38, .95, 0, .12], [.46, 1, .7, .2], [.7, 1, .85, .3], [.8, .85, .1, .75], [.93, .6, 0, 1], [1, .3, 0, .5]],
+  [[0, .3, 0, .5], [.1, .15, 0, .1], [.26, .5, 0, .5], [.38, .7, 0, 1], [.52, .85, .1, .7], [.62, 1, 1, .3], [.9, 1, 1, .3], [1, .6, .1, .3]],
+  [[0, .6, .1, .3], [.12, .2, 0, .08], [.3, .3, 0, .1], [.4, 1, .1, .15], [.48, 1, 1, .3], [.66, .9, .5, .6], [.78, .7, 0, 1], [.92, .4, 0, .7], [1, .12, 0, .05]],
+];
+export function weatherAt(d) { const z = zoneAt(d), f = clamp(d / ZONE - z), K = FRONTS[z % 3]; let i = 1; while (i < K.length - 1 && K[i][0] < f) i++; const a = K[i - 1], b = K[i], t = clamp((f - a[0]) / (b[0] - a[0])), s = t * t * (3 - 2 * t); return { cloud: lerp(a[1], b[1], s), rain: lerp(a[2], b[2], s), fog: lerp(a[3], b[3], s) }; }
 
-// ---------- buildings ----------
-function building(k, r, w, h, d) {
-  const wall = pick(r, [0xc9694a, 0xe0a458, 0x6f93a8, 0xd9c7a3, 0xa4544e, 0x5f8f86]), trim = pick(r, [0xf3e6c8, 0x3b4652, 0xe9d8b4]), dark = 0x24394c;
-  k.add(CUBE(), wall, { at: [0, h / 2, 0], size: [d, h, w], lo: new THREE.Color(wall).multiplyScalar(.55).getHex() }); k.add(CUBE(), trim, { at: [0, h + .1, 0], size: [d + .3, .3, w + .3] }); k.add(CUBE(), trim, { at: [d / 2 + .02, 3, 0], size: [.12, .22, w] });
-  const n = Math.max(2, w / 2.1 | 0), f = (h - 3.6) / 2.3 | 0;
-  for (let i = 0; i < f; i++) for (let j = 0; j < n; j++) {
-    const z = (j + .5) / n * w - w / 2, y = 4.3 + i * 2.3, lit = r() < .3; k.add(CUBE(), trim, { at: [d / 2 + .02, y, z], size: [.1, 1.45, 1.06] }); k.add(CUBE(), lit ? 0xffdf8a : dark, { at: [d / 2 + .06, y, z], size: [.1, 1.2, .82], lo: lit ? 0xffb84a : 0x6fa3bd });
-    if (r() < .28) k.add(CUBE(), 0xd8dbd6, { at: [d / 2 + .2, y - .45, z], size: [.4, .42, .6] }); else if (r() < .2) for (let q = 0; q < 3; q++) k.add(BLOB(q), pick(r, GREENS), { at: [d / 2 + .2, y - .65, z - .3 + q * .3], size: .2 });
+// ---------- things among the trees ----------
+const pick = (r, a) => a[r() * a.length | 0], DARK = 0x15130f, STEEL = 0xa9aaa6, CONC = 0xb9b3a6;
+function grass(k, r, dry) { const n = 9 + r() * 6 | 0; for (let i = 0; i < n; i++) { const a = r() * TAU, d = r() * .22, h = .22 + r() * .38; k.add(CYL(.05, 3), pick(r, dry ? [0x8a7a4a, 0x6f6238, 0x97875a] : [0x5f7030, 0x6f7d38, 0x4c5e28, 0x84804a]), { at: [Math.cos(a) * d, -.02, Math.sin(a) * d], rot: [Math.sin(a) * .5 * r(), 0, -Math.cos(a) * .5 * r()], size: [.013, h, .013], lo: 0x2c3218, sway: .12 }); } }
+const boulder = (k, r, s) => k.add(BLOB(r() * 4 | 0), pick(r, [0x8b8880, 0x7c7a70, 0x96907f]), { rot: [r(), r() * 6, r()], size: [s, s * (.55 + r() * .3), s * (.8 + r() * .3)], lo: 0x4a4a38 });
+function ruin(K, r, w, h, d) { // what is left of a building: concrete frame, empty windows, a broken top
+  const { wall, scrap, rock } = K, f = Math.max(1, Math.round(h / 3.1)), n = Math.max(2, Math.round(w / 2.6)), cw = w / n, tone = pick(r, [0xb9b0a0, 0xa39c8e, 0xb59f88, 0x9aa09a]); let top = Array.from({ length: n }, () => f - (r() * 2.4 | 0));
+  wall.add(CUBE(), 0x5b564d, { at: [-d * .25, (f - .8) * 1.55, 0], size: [d * .5, (f - .8) * 3.1, w * .94] });
+  for (let j = 0; j < n; j++) for (let i = 0; i < Math.max(1, top[j]); i++) {
+    const z = (j + .5) * cw - w / 2, y = i * 3.1; wall.add(CUBE(), tone, { at: [d / 2, y + .5, z], size: [.3, 1, cw], lo: 0x6c675a }); wall.add(CUBE(), tone, { at: [d / 2, y + 2.8, z], size: [.34, .6, cw] }); for (const s of [-1, 1]) wall.add(CUBE(), tone, { at: [d / 2, y + 1.55, z + s * cw * .4], size: [.3, 3.1, cw * .22] });
+    wall.add(CUBE(), DARK, { at: [d / 2 - .5, y + 1.7, z], size: [.1, 1.8, cw], lo: DARK }); if (r() < .3) scrap.add(CUBE(), pick(r, [0x9a8a70, 0x7d8a8c, 0xb06a44]), { at: [d / 2 + .06, y + 1.75, z], rot: [r() * .3 - .15, 0, 0], size: [.06, 1.5, cw * .7] });
+    if (i === top[j] - 1) for (let q = 0; q < 3; q++) scrap.add(CYL(1, 4), 0x9a6040, { at: [d / 2 - .05, y + 3, z + (r() - .5) * cw * .8], rot: [r() * .8 - .4, 0, r() * .8 - .4], size: [.025, .6 + r() * .9, .025] });
   }
-  const aw = pick(r, [0xe2513f, 0x1f9d8f, 0xf2b22c]), m = Math.round(w / .7); k.add(CUBE(), 0x2c4454, { at: [d / 2 + .03, 1.25, 0], size: [.1, 2.1, w * .86], lo: 0x8fc3cf });
-  for (let i = 0; i < m; i++) k.add(CUBE(), i % 2 ? 0xfaf1dd : aw, { at: [d / 2 + .6, 2.6, (i + .5) / m * w - w / 2], rot: [0, 0, -.38], size: [1.4, .08, w / m] });
-  if (r() < .5) { for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) k.add(CYL(1, 4), 0x5a4030, { at: [x * .7, h, z * .7], size: [.08, 1.5, .08] }); k.add(CYL(1, 12), 0xa8703f, { at: [0, h + 1.4, 0], size: [1.15, 1.9, 1.15] }); k.add(CYL(.05, 12), 0x5e4334, { at: [0, h + 3.3, 0], size: [1.3, .8, 1.3] }); }
-  else k.add(BOX(), 0xb9bdb8, { at: [0, h + .6, w * .2], size: [1.4, 1, 1.4] });
+  for (let i = 0; i < f - 1; i++) wall.add(CUBE(), CONC, { at: [0, i * 3.1 + 3.05, 0], size: [d, .28, w] }); for (const s of [-1, 1]) wall.add(CUBE(), tone, { at: [0, (f - 1) * 1.5, s * w / 2], size: [d, (f - 1) * 3, .3], lo: 0x6c675a });
+  for (let i = 0; i < 10; i++) { const s = .3 + r() * .7; (r() < .6 ? wall : rock).add(r() < .5 ? BOX(.1) : BLOB(i % 4), CONC, { at: [d / 2 + .4 + r() * 1.8, s * .3, (r() - .5) * w], rot: [r() * 3, r() * 3, r() * 3], size: [s, s * .6, s * .8], lo: 0x6c675a }); }
 }
-function fence(k, z0, z1, x) { for (let z = z0; z <= z1; z += 2.5) k.add(CYL(1, 5), 0x7d8a90, { at: [x, 0, z], size: [.05, 1.7, .05] }); for (const y of [.35, .85, 1.35, 1.68]) for (let z = z0; z < z1; z += 2.5) k.add(CUBE(), 0x93a1a6, { at: [x, y, z + 1.25], size: [.04, .05, 2.5] }); }
-function container(k, r, y = 1.3) { const c = pick(r, [0xe05a3c, 0x2b8fa3, 0xefb02e, 0x6a5aa8]); k.add(BOX(.03), c, { at: [0, y, 0], size: [2.4, 2.5, 6] }); for (let i = 0; i < 14; i++) for (const s of [-1, 1]) k.add(CUBE(), c, { at: [s * 1.22, y, -2.7 + i * .415], size: [.07, 2.2, .16] }); }
-
-// ---------- temple ----------
-const STONE = 0xb9ab88, STONE2 = 0x9c9276, MOSS = 0x6f9a48;
-function column(k, r, h = 4.5) { k.add(BOX(), STONE2, { at: [0, .3, 0], size: [1.5, .6, 1.5] }); const n = Math.ceil(h / 1.1); for (let i = 0; i < n; i++) k.add(CYL(.94, 10), i % 2 ? STONE : 0xc7ba98, { at: [0, .6 + i * 1.1, 0], rot: [0, r(), 0], size: [.56, 1.06, .56] }); if (r() < .6) k.add(BOX(), STONE, { at: [0, .85 + n * 1.1, 0], size: [1.5, .5, 1.5] }); for (let i = 0; i < 3; i++) k.add(BLOB(i), MOSS, { at: [(r() - .5) * .9, .7 + r() * h, .4 * (r() - .5)], size: [.4, .2, .4] }); }
-function idol(k, r, s = 1) { // a great stone monkey head
-  k.within([0, 0, 0], 0, s, k => {
-    k.add(BOX(), STONE2, { at: [0, .5, 0], size: [4.4, 1, 3.6] }); k.add(BOX(.16), STONE, { at: [0, 2.9, -.2], size: [3.3, 3.9, 2.8] }); k.add(BOX(.2), 0xcdbf9c, { at: [0, 2, 1.1], size: [2.5, 1.6, 1.4] }); k.add(CUBE(), 0x4a4234, { at: [0, 1.75, 1.82], size: [1.7, .14, .06] });
-    for (const s of [-1, 1]) { k.add(CYL(1, 14), STONE, { at: [s * 1.9, 3, -.2], rot: [Math.PI / 2, 0, 0], size: [.85, .5, .85] }); k.add(CYL(1, 14), 0x8a7f64, { at: [s * 1.95, 3, .2], rot: [Math.PI / 2, 0, 0], size: [.55, .15, .55] }); k.add(BALL(10, 8), 0x40382c, { at: [s * .75, 3.35, 1.1], size: [.42, .46, .2], lo: 0x2a241c }); k.add(BALL(8, 6), 0xffb93a, { at: [s * .75, 3.35, 1.27], size: [.17, .2, .08], lo: 0xff7a1a }); k.add(CUBE(), 0x7a6f56, { at: [s * .26, 2.45, 1.8], size: [.2, .14, .08] }); }
-    k.add(BOX(), STONE2, { at: [0, 4, 1], size: [2.8, .5, .7] }); for (let i = 0; i < 6; i++) k.add(BLOB(i % 4), MOSS, { at: [(r() - .5) * 3.4, 4.8, (r() - .5) * 2], size: [.7, .3, .6] });
-  });
-}
-function ziggurat(k, r) { for (let i = 0; i < 5; i++) { k.add(CUBE(), i % 2 ? STONE : STONE2, { at: [0, 1 + i * 2, 0], size: [15 - i * 2.7, 2, 15 - i * 2.7] }); for (let j = 0; j < 4; j++) k.add(BLOB(j), pick(r, [MOSS, 0x4f8a3e]), { at: [(r() - .5) * (13 - i * 2.7), 2 + i * 2, (7.3 - i * 1.35) * (r() < .5 ? 1 : .6)], size: [.9, .35, .7] }); } for (let i = 0; i < 14; i++) k.add(CUBE(), 0xcabd9b, { at: [7.6 - i * .5, .4 + i * .72, 0], size: [.9, .75, 3] }); k.add(CUBE(), 0x3a3226, { at: [1.55, 10.6, 0], size: [.4, 1.7, 1.4] }); k.add(CUBE(), STONE, { at: [0, 11, 0], size: [3, 2.6, 3] }); }
-function arch(k, r, c = STONE, c2 = STONE2) { for (const s of [-1, 1]) for (let i = 0; i < 5; i++) k.add(BOX(), i % 2 ? c : c2, { at: [s * 5.1, .75 + i * 1.5, 0], size: [1.7, 1.52, 1.7 + (i % 2) * .15] }); for (let i = -3; i <= 3; i++) k.add(BOX(), i % 2 ? c : c2, { at: [i * 1.75, 8.1, 0], size: [1.76, 1.3, 1.9] }); }
-function vines(k, r) { for (let i = 0; i < 9; i++) { const x = -4.2 + i * 1.05, l = .6 + r() * 1.5; k.add(CYL(.6, 4), 0x4f8f3c, { at: [x, 7.5 - l, .8], size: [.05, l, .05], sway: -.1 }); k.add(BLOB(i % 4), pick(r, GREENS), { at: [x, 7.5 - l, .8], size: .22 }); } }
-
-// ---------- bay ----------
-function hut(k, r) {
-  const c = pick(r, [0xf28f6b, 0x59c0b4, 0xf5cf5a, 0xf3a7b5]); for (const x of [-1.5, 1.5]) for (const z of [-1.8, 1.8]) k.add(CYL(1, 6), 0x7a5636, { at: [x, 0, z], size: [.13, 1.2, .13] }); k.add(BOX(.03), 0xa67a4c, { at: [.3, 1.1, 0], size: [4.6, .2, 4.8] }); k.add(BOX(.03), c, { at: [0, 2.5, 0], size: [3.3, 2.7, 4] });
-  k.add(CUBE(), 0x6b4a30, { at: [1.67, 2.2, .9], size: [.06, 1.9, 1] }); k.add(CUBE(), 0xfff3d6, { at: [1.67, 2.7, -.9], size: [.06, 1.1, 1.2] }); k.add(CUBE(), 0x2b5f74, { at: [1.7, 2.7, -.9], size: [.06, .85, .95] });
-  for (let i = 0; i < 4; i++) k.add(CYL(.82, 4), i % 2 ? 0xd9ab5f : 0xc79349, { at: [0, 3.7 + i * .42, 0], rot: [0, Math.PI / 4, 0], size: [3.7 - i * .85, .55, 3.7 - i * .85], lo: 0x9a6a34 });
-}
-function umbrella(k, r) { const c = pick(r, [0xe94f45, 0x1fa39a, 0xf7b62d, 0xef7fa0]); k.add(CYL(1, 6), 0xf6efe0, { size: [.05, 2.5, .05] }); for (let i = 0; i < 8; i++) { const g = memoWedge(); k.add(g, i % 2 ? 0xfff6e2 : c, { at: [0, 2.1, 0], rot: [0, i * TAU / 8, 0], size: [1.7, .7, 1.7] }); } k.add(BOX(), 0xf6efe0, { at: [1.1, .3, .3], rot: [0, .2, .06], size: [1.9, .12, .7] }); }
-let wedge; const memoWedge = () => wedge ||= new THREE.ConeGeometry(1, 1, 2, 1, true, 0, TAU / 8).translate(0, .5, 0);
-function boat(k, r) { const c = pick(r, [0xe94f45, 0x2374a8, 0xf7b62d]); k.add(BALL(12, 8), c, { at: [0, .1, 0], size: [1, .75, 2.9], lo: 0xfff3dc }); k.add(CYL(1, 12), 0x8f673f, { at: [0, .28, 0], size: [.84, .1, 2.5] }); k.add(CYL(.7, 5), 0x7a5636, { at: [0, .3, 0], size: [.07, 3.8, .07] }); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([0, .9, .1, 0, 4, .1, 0, .9, 2.2], 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute([1, 0, 0, 1, 0, 0, 1, 0, 0], 3)); k.add(g, 0xfff6e2); }
-function board(k, r) { k.add(BALL(10, 8), pick(r, [0xf25c54, 0x25b0a6, 0xffc93c]), { at: [0, 1.15, 0], size: [.36, 1.25, .07], lo: 0xfff1d0 }); }
+function pole(k, r, lean) { const c = Math.cos(lean), s = Math.sin(lean); k.add(CYL(.75, 7), 0x5a4a3a, { at: [0, -.2, 0], rot: [0, 0, lean], size: [.15, 8.4, .15] }); for (const h of [7.3, 6.6]) { k.add(CUBE(), 0x55463a, { at: [-s * h, c * h, 0], rot: [.05, 0, lean], size: [.12, .14, 2.3] }); for (const z of [-1, -.5, .5, 1]) k.add(CYL(.7, 6), 0x8fa39c, { at: [-s * h, c * h + .05, z], size: [.05, .16, .05] }); } for (let i = 0; i < 6; i++) k.add(CYL(1, 3), 0x1c1a18, { at: [-s * 7.2 + .25 * i, 7 - i * 1.15, 1 + i * .12], rot: [.1, 0, Math.PI + .2], size: [.018, 1.2, .018] }); }
+function roadSign(K, r, word) { const { scrap } = K, a = (r() - .5) * .35; for (const s of [-1, 1]) scrap.add(CYL(1, 6), STEEL, { at: [0, 0, s * .7], rot: [0, 0, a], size: [.05, 3, .05] }); scrap.add(CUBE(), word, { at: [-a * 2.5, 2.5, 0], rot: [0, 0, a], size: [.06, 1.1, 2.1] }); }
+function tyres(k, r, n) { const g = tyreG(); for (let i = 0; i < n; i++) k.add(g, 0x24211e, { at: [(r() - .5) * .16, .14 + i * .27, (r() - .5) * .16], rot: [Math.PI / 2, 0, 0], size: [.42, .42, .5], lo: 0x191613 }); }
+let tg; export const tyreG = () => tg ||= new THREE.TorusGeometry(.72, .28, 8, 18);
+function pylon(k, r) { const h = 24, at = (t, s, q) => [s * lerp(2.6, .5, t), h * t, q * lerp(2.6, .5, t)], bar = (a, b, w) => { const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), D = B.clone().sub(A), e = new THREE.Euler().setFromQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), D.clone().normalize())); k.add(CYL(1, 4), STEEL, { at: a, rot: [e.x, e.y, e.z], size: [w, D.length(), w] }); }; for (const [s, q] of [[1, 1], [1, -1], [-1, -1], [-1, 1]]) bar(at(0, s, q), at(1, s, q), .13); const C = [[1, 1], [1, -1], [-1, -1], [-1, 1]]; for (let i = 0; i < 7; i++) for (let j = 0; j < 4; j++) { const a = C[j], b = C[(j + 1) % 4]; bar(at(i / 7, ...a), at((i + 1) / 7, ...b), .06); bar(at(i / 7, ...b), at((i + 1) / 7, ...a), .06); } for (const y of [.72, .88]) k.add(CUBE(), STEEL, { at: [0, h * y, 0], size: [.3, .3, 11] }); }
 
 // ---------- a 30 m section: d runs from 0 (near) to 30 (far), which is z = 0 to -30 ----------
-const GROUND = [[0x8b8580, 0x9aa0a0, 0x7c8a78], [0x9c8a66, 0x5c9b42, 0x3b7f3c], [0xd6bb86, 0xf0d9a0, 0xe9cf94]];
+const LITTER = [[[3, 2.75, 2.3], [1.7, 3.1, 1.2]], [[2.8, 2.7, 2.5], [2.2, 2.6, 1.7]], [[1.5, 1.35, 1.35], [.8, .72, .75]]]; // leaf litter's two tints; ash grey in the burnt woods
 function section(zone, v) {
-  const r = rng(zone * 100 + v * 7 + 5), k = new Kit(), w = new Wood(r), [bed, near, far] = GROUND[zone].map(c => new THREE.Color(c)), sea = zone === 2 ? (v % 2 ? 1 : -1) : 0, W = TAU / LEN;
-  const height = (x, z) => { const a = Math.abs(x); if (a < 4.4) return 0; if (sea && Math.sign(x) === sea) return a < 9 ? .1 : -(a - 9) * .32 + .1; const t = clamp((a - 4.4) / 9); return zone === 0 ? .16 : t * t * (zone === 1 ? 2.4 : 1.2) + (Math.sin(z * W * 2 + x) + Math.sin(z * W * 3 - x * .7)) * .16 * t + Math.max(0, a - 16) * (zone === 1 ? .34 : .2); };
-  // ground sheet
-  const xs = [-60, -44, -32, -24, -18, -14, -11.5, -9.5, -7.6, -6, -5, -4.4, -4.1, -2, 0, 2, 4.1, 4.4, 5, 6, 7.6, 9.5, 11.5, 14, 18, 24, 32, 44, 60], zs = 15, p = [], c = [], idx = [], q = new THREE.Color();
-  for (let i = 0; i <= zs; i++) for (const x of xs) { const z = -i / zs * LEN, a = Math.abs(x), wet = sea && Math.sign(x) === sea ? clamp((a - 12) / 2) : 0; p.push(x, height(x, z), z); q.copy(bed); if (a > 4.2) q.copy(near).lerp(far, clamp((a - 5) / 12 + Math.sin(z * W * 3 + x) * .2)); if (wet) q.lerp(new THREE.Color(0xb99a63), wet); if (a > 4.05 && a < 4.45) q.multiplyScalar(.7); c.push(q.r, q.g, q.b); }
+  const r = rng(zone * 100 + v * 7 + 5), w = new Wood(r), K = { kit: new Kit(), rock: new Kit(), wall: new Kit(), scrap: new Kit() }, W = TAU / LEN, cars = [];
+  const height = (x, z) => { const a = Math.abs(x); if (a < 4.2) return 0; const t = clamp((a - 4.2) / 9); return t * t * (zone === 1 ? 1 : 2.2) + (Math.sin(z * W * 2 + x) + Math.sin(z * W * 3 - x * .7)) * .18 * t + Math.max(0, a - 15) * (zone === 1 ? .14 : .3); };
+  const xs = [-60, -44, -32, -24, -18, -14, -11.5, -9.5, -7.6, -6, -5, -4.2, -2, 0, 2, 4.2, 5, 6, 7.6, 9.5, 11.5, 14, 18, 24, 32, 44, 60], zs = 15, p = [], c = [], uv = [], idx = [];
+  for (let i = 0; i <= zs; i++) for (const x of xs) { const z = -i / zs * LEN, m = clamp(.5 + Math.sin(z * W * 2 + x * .9) * .4 + Math.sin(z * W * 5 - x * .5) * .35), [a, b] = LITTER[zone]; p.push(x, height(x, z), z); uv.push(x / 3.75, z / 3.75); c.push(lerp(a[0], b[0], m), lerp(a[1], b[1], m), lerp(a[2], b[2], m)); }
   for (let i = 0; i < zs; i++) for (let j = 0; j < xs.length - 1; j++) { const a = i * xs.length + j, b = a + xs.length; idx.push(a, a + 1, b, b, a + 1, b + 1); }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setIndex(idx); g.computeVertexNormals(); const N = g.attributes.normal.array; for (let i = 0; i < p.length; i += 3) if (i / 3 < xs.length || i / 3 >= zs * xs.length) N.set([0, 1, 0], i);
-  // the ground is cut into the gravel bed, the forest's leaf litter, and plain painted earth
-  const sheet = (keep, rep, tint) => { const o = new THREE.BufferGeometry(), C = new Float32Array(c.length), uv = []; for (let i = 0; i < c.length; i += 3) { const t = tint(p[i], p[i + 2], c.slice(i, i + 3)); C.set(t, i); uv.push(p[i] / rep, p[i + 2] / rep); } o.setAttribute('position', g.attributes.position); o.setAttribute('normal', g.attributes.normal); o.setAttribute('color', new THREE.BufferAttribute(C, 3)); o.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); const ix = []; for (let i = 0; i < idx.length; i += 3) if (keep(Math.abs(p[idx[i] * 3] + p[idx[i + 1] * 3] + p[idx[i + 2] * 3]) / 3)) ix.push(idx[i], idx[i + 1], idx[i + 2]); o.setIndex(ix); return o; };
-  const parts = { bed: sheet(a => a < 4.42, 3.75, (x, z, c) => [c[0] / GRAVEL.r, c[1] / GRAVEL.g, c[2] / GRAVEL.b]) };
-  if (zone === 1) parts.litter = sheet(a => a >= 4.42, 3.75, (x, z) => { const m = clamp(.5 + Math.sin(z * W * 2 + x * .9) * .4 + Math.sin(z * W * 5 - x * .5) * .35); return [lerp(4.6, 2.2, m), lerp(4.2, 5.4, m), lerp(3.4, 1.7, m)]; });
-  else { const n0 = k.p.length / 3; k.p.push(...p); k.c.push(...c); k.n.push(...N); for (let i = 0; i < p.length; i += 3) k.s.push(0); for (let i = 0; i < idx.length; i += 3) if (Math.abs(p[idx[i] * 3] + p[idx[i + 1] * 3] + p[idx[i + 2] * 3]) / 3 >= 4.42) k.i.push(n0 + idx[i], n0 + idx[i + 1], n0 + idx[i + 2]); }
-  const grow = (kind, x, d, s, far) => w.tree(kind, x, height(x, -d) - .06, -d, s, far);
-  // rails
-  const tie = [0x6d5646, 0x7a5c3e, 0x9b7a55][zone];
-  for (let i = 0; i < 30; i++) for (const l of [-1, 0, 1]) k.add(CUBE(), tie, { at: [l * 2.4, .03, -i - .5], rot: [0, (r() - .5) * .05, 0], size: [2, .1, .34] });
-  for (const l of [-1, 0, 1]) for (const s of [-1, 1]) for (let i = 0; i < 15; i++) k.add(CUBE(), 0xcfd6da, { at: [l * 2.4 + s * .68, .13, -1 - i * 2], size: [.1, .14, 2], lo: 0x6a5a52 }); // short pieces, so they follow the curve of the world
-  const put = (x, d, ry, s, fn) => k.within([x, height(x, -d) - .03, -d], ry, s, fn), both = f => { for (const s of [-1, 1]) f(s); };
-  if (zone === 0) {
-    both(s => {
-      let d = 0; while (d < 29) { const w = Math.min(30 - d, 7 + r() * 3); if (30 - d - w < 5) d = 30 - w - (30 - d - w); const ww = 30 - d - w < 5 ? 30 - d : w, h = 8 + (r() * 5 | 0) * 2.3; put(s * 13.5, d + ww / 2, s > 0 ? Math.PI : 0, 1, k => building(k, r, ww - .25, h, 7)); d += ww; }
-      fence(k, -30, 0, s * 5.2); put(s * 6.2, 8 + v, s > 0 ? Math.PI : 0, 1, lamp); grow(r() < .55 ? 'birch' : 'oak', s * 7.2, 22 - v, .62); if (v % 2) grow('birch', s * 7.3, 3, .6);
-      if (r() < .8) put(s * 7.4, 15, .1, .8, k => container(k, r)); for (let i = 0; i < 4; i++) put(s * (6 + r() * 1.2), r() * 28, r(), 1, k => k.add(BOX(), pick(r, [0xb8834a, 0x3f7f8f, 0xd9ae62]), { at: [0, .4, 0], size: [.8, .8, .8] }));
-      for (let i = 0; i < 2; i++) put(s * (5.9 + r()), r() * 28, 0, 1, k => { k.add(CYL(1, 10), 0x4f7f6a, { size: [.34, 1, .34] }); k.add(CYL(.9, 10), 0x7d8a90, { at: [0, 1, 0], size: [.38, .1, .38] }); });
-    });
-    if (v === 1) { for (const s of [-1, 1]) k.add(CYL(1, 8), 0x33414d, { at: [s * 5, 0, -15], size: [.14, 8.4, .14] }); k.add(BOX(.02), 0x33414d, { at: [0, 8.2, -15], size: [10.4, .25, .3] }); for (const l of [-1, 0, 1]) { k.add(BOX(), 0x1d2730, { at: [l * 2.4, 7.5, -14.9], size: [.6, 1.3, .3] }); k.add(BALL(8, 6), l ? 0xff5340 : 0x4fe07a, { at: [l * 2.4, l ? 7.8 : 7.25, -14.72], size: [.18, .18, .08], lo: 0xffffff }); } }
-    if (v === 3) for (let j = 0; j < 2; j++) for (let i = -9; i <= 9; i++) k.add(LEAF(.6, 0, 0), pick(r, [0xe94f45, 0xf7b62d, 0x25b0a6, 0xef7fa0]), { at: [i * .82, 8.6 - (1 - (i / 9) ** 2) * 1.2, -8 - j * 14], rot: [Math.PI / 2, 0, 0], size: [.4, .2, .7], sway: .1 });
-  } else if (zone === 1) {
-    both(s => {
-      const K = ['oak', 'pine', 'oak2', 'pine2', 'birch', 'oak', 'pine'];
-      for (let i = 0; i < 4; i++) grow(K[(i + v * 2 + (s > 0 ? 3 : 0)) % 7], s * (8.4 + r() * 2.6), i * 7.5 + r() * 4, .8 + r() * .3); for (let i = 0; i < 8; i++) grow(K[r() * 7 | 0], s * (13 + r() * 7), i * 3.75 + r() * 2, .95 + r() * .35, true); for (let i = 0; i < 7; i++) grow(K[r() * 4 | 0], s * (22 + r() * 13), i * 4.3 + r() * 2, 1.2 + r() * .4, true);
-      for (let i = 0; i < 2; i++) grow('fir', s * (6.8 + r() * 2), r() * 30, .4 + r() * .4); for (let i = 0; i < 15; i++) { const x = s * (5.3 + r() * r() * 9), d = r() * 30; w.fern(x, height(x, -d) - .04, -d, .7 + r() * .7); } { const x = s * (7.2 + r() * 2), d = 4 + r() * 22; w.log(x, height(x, -d), -d, 1.2 + r() * .7, 3 + r() * 2, .22 + r() * .14); }
-      for (let i = 0; i < 12; i++) put(s * (4.7 + r() * 2.5), r() * 30, 0, 1, k => grass(k, r)); for (let i = 0; i < 3; i++) put(s * (5.4 + r() * 2), r() * 30, 0, 1, k => flowers(k, r, pick(r, [0xff6f91, 0xffc93c, 0xffffff]))); for (let i = 0; i < 4; i++) put(s * (5.6 + r() * 5), r() * 30, 0, 1, k => rock(k, r, .4 + r() * .7));
-      if (v !== 1) for (let i = 0; i < 2; i++) put(s * 6.6, 6 + i * 15 + r() * 3, 0, 1, k => column(k, r, 2.2 + r() * 3.5));
-    });
-    if (v === 0) both(s => put(s * 9.5, 15, s > 0 ? -.7 : .7, 1.05, k => idol(k, r))); if (v === 2) put(-22, 15, 0, 1.2, k => ziggurat(k, r)); if (v === 1) k.within([0, 0, -15], 0, 1, k => { arch(k, r); vines(k, r); });
-  } else {
-    const land = -sea; k.add(CUBE(), 0x2cb7c4, { at: [sea * 38, -.75, -15], size: [50, .1, 30], lo: 0x2cb7c4 }); for (let i = 0; i < 3; i++) k.add(CUBE(), [0xffffff, 0xd8f7f2, 0x7fe0dc][i], { at: [sea * (12.1 + i * 1.3), -.72 + i * .015, -15], size: [[.5, .3, 1][i], .1, 30] });
-    for (let i = 0; i < 5; i++) put(land * (8 + r() * 12), i * 6 + r() * 3, r() * 6, 1, k => palm(k, r)); put(land * 11, 8, land > 0 ? Math.PI : 0, 1.1, k => hut(k, r)); if (v % 2) put(land * 12, 22, land > 0 ? Math.PI : 0, 1, k => hut(k, r)); for (let i = 0; i < 3; i++) put(land * 6.4, 14 + i * .8, land * .3, 1, k => board(k, r));
-    for (let i = 0; i < 2; i++) put(sea * (7 + r() * 1.5), 5 + i * 14 + r() * 4, r(), 1, k => umbrella(k, r)); put(sea * 7.6, 27, 0, .9, k => palm(k, r, 6)); k.within([sea * (19 + r() * 12), -.5, -8 - r() * 14], r() * 2, 1.4, k => boat(k, r)); both(s => { for (let i = 0; i < 6; i++) put(s * (4.9 + r() * 3), r() * 30, 0, 1, k => grass(k, r)); for (let i = 0; i < 3; i++) put(s * (5.2 + r() * 3), r() * 30, 0, 1, k => rock(k, r, .25 + r() * .3, 0xc9b28c)); });
-    for (let i = 0; i < 6; i++) grow(i % 2 ? 'oak2' : 'oak', land * (18 + r() * 14), i * 5 + r() * 3, 1.1, true);
-    if (v === 2) { for (const s of [-1, 1]) k.add(CYL(.9, 8), 0x8f673f, { at: [s * 4.9, 0, -15], size: [.22, 7.6, .22] }); k.add(CYL(1, 8), 0x8f673f, { at: [5.6, 7.3, -15], rot: [0, 0, Math.PI / 2], size: [.18, 11.2, .18] }); for (let i = -8; i <= 8; i++) k.add(LEAF(.2, .9, .3), i % 2 ? 0x6cbb42 : 0x4a9f3a, { at: [i * .6, 7.3, -15], rot: [.9, i % 2 ? .2 : -.2, 0], size: 1.3, sway: .4 }); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); g.setIndex(idx); g.computeVertexNormals(); { const N = g.attributes.normal.array, n = xs.length; for (let j = 0; j < n; j++) for (let q = 0; q < 3; q++) { const e = zs * n + j, m = (N[j * 3 + q] + N[e * 3 + q]) / 2; N[j * 3 + q] = N[e * 3 + q] = m; } }
+  const parts = { ground: g }, both = f => { for (const s of [-1, 1]) f(s); }, grow = (kind, x, d, s, far) => w.tree(kind, x, height(x, -d) - .08, -d, s, far), snag = (kind, x, d, s, far) => w.snag(kind, x, height(x, -d) - .08, -d, s, far, r() < .7 ? [.3, .26, .25] : [1, .95, .9]);
+  const put = (k, x, d, ry, s, fn) => k.within([x, height(x, -d) - .03, -d], ry, s, fn), all = (x, d, ry, s, fn) => { const at = [x, height(x, -d) - .05, -d], M = Object.values(K), old = M.map(k => k.m.clone()); for (const k of M) k.m.multiply(new THREE.Matrix4().compose(new THREE.Vector3(...at), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, ry, 0)), new THREE.Vector3(s, s, s))); fn(K); M.forEach((k, i) => k.m.copy(old[i])); };
+  const wreck = (n, x, d, ry, roll = 0) => cars.push([n, x, height(x, -d) - .12, -d, ry, roll]);
+  // whatever has settled on the trail itself: grass between the paths, small stones
+  for (let i = 0; i < 16; i++) put(K.kit, (r() < .5 ? -1 : 1) * (1.2 + (r() - .5) * .34), r() * 30, 0, .55 + r() * .3, k => grass(k, r, zone === 2)); for (let i = 0; i < 9; i++) K.rock.within([(r() - .5) * 8, 0, -r() * 30], 0, 1, k => boulder(k, r, .05 + r() * .08));
+  const KINDS = ['oak', 'pine', 'oak2', 'pine2', 'birch', 'oak', 'pine'];
+  both(s => {
+    const side = s > 0 ? 3 : 0, tree = (k, x, d, z, far) => zone === 2 && r() < .86 ? snag(k, x, d, z, far) : grow(k, x, d, z, far);
+    if (zone !== 1) for (let i = 0; i < 4; i++) tree(KINDS[(i + v * 2 + side) % 7], s * (7 + r() * 3.2), i * 7.5 + r() * 4, .95 + r() * .35); else for (let i = 0; i < 2; i++) grow(KINDS[(i + v + side) % 7], s * (6.6 + r() * 1.4), 4 + i * 15 + r() * 6, .8 + r() * .3);
+    for (let i = 0; i < 8; i++) tree(KINDS[r() * 7 | 0], s * ((zone === 1 ? 19 : 12.5) + r() * 7), i * 3.75 + r() * 2, 1.05 + r() * .4, true); for (let i = 0; i < 8; i++) tree(KINDS[r() * 4 | 0], s * (23 + r() * 14), i * 3.75 + r() * 2, 1.35 + r() * .45, true);
+    for (let i = 0; i < (zone === 2 ? 0 : 2); i++) grow('fir', s * (6.2 + r() * 2.5), r() * 30, .4 + r() * .45); for (let i = 0; i < [18, 12, 5][zone]; i++) { const x = s * (4.7 + r() * r() * 9), d = r() * 30; w.fern(x, height(x, -d) - .04, -d, .6 + r() * .7); }
+    for (let i = 0; i < (zone === 2 ? 2 : 1); i++) { const x = s * (6 + r() * 3), d = 4 + r() * 22; w.log(x, height(x, -d), -d, 1.1 + r() * .8, 3.5 + r() * 3, .2 + r() * .16); }
+    for (let i = 0; i < 16; i++) put(K.kit, s * (4 + r() * 3.4), r() * 30, 0, 1 + r() * .5, k => grass(k, r, zone === 2 || r() < .3)); for (let i = 0; i < 5; i++) put(K.rock, s * (4.8 + r() * 6), r() * 30, 0, 1, k => boulder(k, r, .2 + r() * r() * .9));
+  });
+  const C = ['ripper', 'scout', 'quill', 'fang', 'hauler'], sd = v % 2 ? 1 : -1;
+  if (zone === 0) { wreck(C[v], sd * 6.5, 11, sd * (.5 + r() * .8), sd * .14); if (v === 1) all(-sd * 5.6, 20, 0, 1, K => roadSign(K, r, 0xc7a32c)); if (v === 3) put(K.scrap, -24, 14, .3, 1, k => pylon(k, r)); if (v === 2) put(K.kit, -5.7, 14, 0, 1, k => pole(k, r, .16)); }
+  if (zone === 1) {
+    both(s => { let d = 0; for (const ww of s > 0 ? [13, 10] : [10, 14]) { all(s * (13.4 + r()), d + ww / 2 + 1, s > 0 ? Math.PI : 0, 1, K => ruin(K, r, ww - 1, 6.2 + (r() * 3 | 0) * 3.1, 7)); d += ww + 2; } });
+    wreck(C[(v + 2) % 5], sd * 6.3, 7, sd * .3 + (r() < .5 ? Math.PI : 0), 0); wreck(C[(v + 1) % 4], -sd * 6.7, 21, .2 - sd * .5, -sd * .08); put(K.kit, -sd * 5.4, 11, 0, 1, k => pole(k, r, sd * (.06 + r() * .12))); put(K.kit, sd * 5.4, 26, 0, 1, k => pole(k, r, -sd * .05)); all(sd * 5.3, 17, 0, 1, K => roadSign(K, r, v % 2 ? 0x3f7a55 : 0xb8b4a6)); put(K.kit, -sd * 5.2, 4, 0, 1, k => tyres(k, r, 3));
   }
-  parts.kit = k.build(); for (const n of ['oak', 'pine', 'leaf']) if (w[n].p.length) parts[n] = w[n].done(); return parts;
+  if (zone === 2) { wreck('hauler', sd * 7.2, 9, sd * .7, sd * .3); wreck(C[(v + 1) % 4], -sd * 6.4, 22, -sd * (.4 + r()), 0); put(K.kit, sd * 5.2, 19, 0, 1, k => tyres(k, r, 4)); put(K.kit, sd * 5.6, 20.3, 0, 1, k => tyres(k, r, 2)); if (v === 1) put(K.scrap, 21, 14, .2, 1, k => pylon(k, r)); if (v === 2) all(-5.3, 12, 0, 1, K => roadSign(K, r, 0xb5442c)); }
+  for (const n in K) if (K[n].p.length) parts[n] = K[n].build(); for (const n of ['oak', 'pine', 'leaf']) if (w[n].p.length) parts[n] = w[n].done(); if (zone === 2 && parts.leaf) { const c = parts.leaf.attributes.color; for (let i = 0; i < c.count; i++) { const l = c.getX(i) * .35 + c.getY(i) * .5 + c.getZ(i) * .15; c.setXYZ(i, l * .95, l * .52, l * .36); } } /* scorched brown */ return { parts, cars };
 }
-function gateway(zone) { // stands where one place ends and the next begins
-  const k = new Kit(), r = rng(9 + zone); const c = [[0x3f7f8f, 0x33687a], [STONE, STONE2], [0xc99a5e, 0xa97b45]][zone]; arch(k, r, ...c); for (const s of [-1, 1]) k.within([s * 9, 0, 0], 0, 1.3, k => { for (let i = 0; i < 6; i++) k.add(BLOB(i % 4), zone === 0 ? c[i % 2] : pick(r, GREENS), { at: [s * i * .9, .8 + (i % 3) * 1.3, (i % 2) * .8], size: 1.7 }); }); if (zone === 1) vines(k, r); return k.build();
+function gateway() { // a dead motorway gantry marks where one stretch ends
+  const k = new Kit(); for (const s of [-1, 1]) { k.add(CYL(1, 8), STEEL, { at: [s * 5.6, -.2, 0], size: [.2, 7.6, .2] }); k.add(BOX(), 0x8d8a82, { at: [s * 5.6, .3, 0], size: [1, .9, 1] }); } for (const [y, z] of [[7.2, .35], [7.2, -.35], [6.4, 0]]) k.add(CYL(1, 6), STEEL, { at: [5.8, y, z], rot: [0, 0, Math.PI / 2], size: [.08, 11.6, .08] }); for (let i = 0; i < 14; i++) k.add(CUBE(), STEEL, { at: [-5.2 + i * .8, 6.8, 0], rot: [0, 0, i % 2 ? .75 : -.75], size: [.05, 1.1, .05] }); return k.build();
 }
-function sign(zone) { return canvas(1024, 160, (g, w, h) => { g.fillStyle = ['#ffc62e', '#4b8f3f', '#f25c54'][zone]; g.beginPath(); g.roundRect(8, 8, w - 16, h - 16, 36); g.fill(); g.lineWidth = 10; g.strokeStyle = '#fff6df'; g.stroke(); g.font = '400 104px "Titan One",Impact,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = zone ? '#fff6df' : '#233044'; g.fillText(NAMES[zone], w / 2, h / 2 + 8); }); }
+function sign(zone) { return canvas(1024, 192, (g, w, h) => { g.fillStyle = '#2c5a41'; g.fillRect(0, 0, w, h); g.strokeStyle = '#cfcdbf'; g.lineWidth = 7; g.strokeRect(14, 14, w - 28, h - 28); g.font = '900 96px Nunito,Arial,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#d8d6c8'; g.fillText(NAMES[zone], w / 2, h / 2 + 6); let a = zone * 77 + 5; const r = () => (a = a * 16807 % 2147483647) / 2147483647; for (let i = 0; i < 150; i++) { const x = r() * w, y = r() < .5 ? r() * 30 : r() * h, s = 3 + r() * r() * 34; g.fillStyle = `rgba(${90 + r() * 50},${48 + r() * 20},25,${.25 + r() * .5})`; g.beginPath(); g.ellipse(x, y, s, s * (.5 + r()), 0, 0, 7); g.fill(); if (r() < .3) g.fillRect(x, y, 2 + r() * 3, 20 + r() * 80); } }); }
 
 export class World {
-  constructor(scene, wood) {
-    this.root = new THREE.Group(); scene.add(this.root); this.scene = scene; this.wood = wood; this.mat = patch(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), { grain: .34 });
-    this.hemi = new THREE.HemisphereLight(0xffffff, 0x888888, 1); this.sun = new THREE.DirectionalLight(0xffffff, 3); this.sun.castShadow = true; const s = this.sun.shadow; s.mapSize.set(1536, 1536); Object.assign(s.camera, { left: -15, right: 15, top: 30, bottom: -14, near: 1, far: 80 }); s.bias = -.0006; s.normalBias = .05; scene.add(this.hemi, this.sun, this.sun.target); scene.fog = new THREE.Fog(0xffffff, 55, 175);
-    this.geos = []; this.live = new Map(); this.pool = {}; this.now = null; this.sky(); this.motes();
+  constructor(scene, wood, cars) {
+    this.root = new THREE.Group(); scene.add(this.root); this.scene = scene; this.wood = wood; this.cars = cars; this.mat = patch(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), { grain: .4, wet: .8 });
+    this.hemi = new THREE.HemisphereLight(0xffffff, 0x888888, 1); this.sun = new THREE.DirectionalLight(0xffffff, 3); this.sun.castShadow = true; const s = this.sun.shadow; s.mapSize.set(1536, 1536); Object.assign(s.camera, { left: -15, right: 15, top: 30, bottom: -14, near: 1, far: 80 }); s.bias = -.0006; s.normalBias = .05; scene.add(this.hemi, this.sun, this.sun.target); scene.fog = new THREE.Fog(0xffffff, 40, 170);
+    this.geos = []; this.live = new Map(); this.pool = {}; this.now = null; this.wx = { cloud: .1, rain: 0, fog: 0 }; this.wet = 0; this.flash = 0; this.bolt = 6; this.sky(); this.motes(); this.rain();
   }
-  *load() { for (let z = 0; z < 3; z++) { for (let v = 0; v < VARIANTS; v++) { this.geos.push(section(z, v)); yield; } } this.gates = [0, 1, 2].map(z => { const m = new THREE.Mesh(gateway(z), this.mat), t = new THREE.Mesh(new THREE.PlaneGeometry(9.6, 1.5), patch(new THREE.MeshBasicMaterial({ map: sign(z), transparent: true }))); t.position.set(0, 8.1, 1.05); m.add(t); m.castShadow = true; m.visible = false; m.frustumCulled = t.frustumCulled = false; this.root.add(m); return m; }); }
-  make(kind) { const G = new THREE.Group(), P = this.geos[kind]; G.userData.kind = kind; for (const n in P) { const m = new THREE.Mesh(P[n], n === 'kit' ? this.mat : this.wood[n]); m.castShadow = n !== 'bed' && n !== 'litter' && !this.wood[n]?.castless; m.receiveShadow = true; m.frustumCulled = false; G.add(m); } this.root.add(G); return G; }
+  *load() { for (let z = 0; z < 3; z++) { for (let v = 0; v < VARIANTS; v++) { this.geos.push(section(z, v)); yield; } } const G = gateway(); this.gates = [0, 1, 2].map(z => { const m = new THREE.Mesh(G, this.wood.scrap), t = new THREE.Mesh(new THREE.PlaneGeometry(8.4, 1.6), patch(new THREE.MeshLambertMaterial({ map: sign(z), side: THREE.DoubleSide }), { wet: 1 })); t.position.set(0, 6.8, .45); t.rotation.z = -.025; m.add(t); m.castShadow = t.castShadow = true; m.visible = false; m.frustumCulled = t.frustumCulled = false; this.root.add(m); return m; }); }
+  make(kind) {
+    const G = new THREE.Group(), { parts: P, cars } = this.geos[kind]; G.userData.kind = kind; for (const n in P) { const m = new THREE.Mesh(P[n], n === 'kit' ? this.mat : this.wood[n]); m.castShadow = n !== 'ground' && !this.wood[n]?.castless; m.receiveShadow = true; m.frustumCulled = false; G.add(m); }
+    G.cars = cars.map(([n, x, y, z, ry, roll]) => { const c = vehicle(this.cars, n, true); c.position.set(x, y, z); c.rotation.set(0, ry, roll); c.z = z; G.add(c); return c; }); this.root.add(G); return G;
+  }
   sky() {
-    this.sk = { top: { value: new THREE.Color() }, hor: { value: new THREE.Color() }, sun: { value: new THREE.Color() }, hill: { value: new THREE.Color() }, night: { value: 0 }, shift: { value: 0 }, uTime: U.uTime, uNoise: U.uNoise };
+    this.sk = { top: { value: new THREE.Color() }, hor: { value: new THREE.Color() }, sun: { value: new THREE.Color() }, hill: { value: new THREE.Color() }, night: { value: 0 }, cloud: { value: 0 }, haze: { value: 0 }, flash: { value: 0 }, shift: { value: 0 }, uTime: U.uTime, uNoise: U.uNoise, uClouds: { value: this.wood.clouds } };
     const m = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: this.sk, vertexShader: 'varying vec3 d;void main(){d=position;gl_Position=projectionMatrix*vec4(mat3(modelViewMatrix)*position,1.);}',
-      fragmentShader: `uniform vec3 top,hor,sun,hill;uniform float night,shift,uTime;uniform sampler2D uNoise;varying vec3 d;
-      float ridge(float a,float f,float s){return sin(a*f+s)*.5+sin(a*f*2.3+s*2.)*.28+sin(a*f*5.1+s)*.12;}
-      void main(){vec3 n=normalize(d);float y=n.y+.1,a=atan(n.x,-n.z);vec3 c=mix(hor,top,pow(clamp(y*1.5,0.,1.),.62));
-      vec3 sd=normalize(vec3(-.32,.27,-1.));float s=max(dot(n,sd),0.);c+=sun*(smoothstep(.9988,.9992,s)*.9+pow(s,60.)*.35+pow(s,8.)*.16);
-      if(y>.0){vec2 q=n.xz/(y+.18)*.055+vec2(uTime*.0012,0.);float k=texture2D(uNoise,q).r*.7+texture2D(uNoise,q*3.1).r*.3;float w=smoothstep(.5,.66,k)*smoothstep(.02,.3,y);c=mix(c,mix(hor,vec3(1.),.65*(1.-night*.8)),w*.8*(1.-night*.4));c=mix(c,mix(hor,top,.35),smoothstep(.6,.78,k)*w*.3);
-      if(night>.0){vec2 g=vec2(a*46.,y*60.);vec2 f=fract(g)-.5;vec2 h=floor(g);float r=fract(sin(dot(h,vec2(12.9,78.2)))*43758.5);c+=night*smoothstep(.12,.0,length(f))*step(.93,r)*(1.-w)*(.6+.4*sin(uTime*2.+r*90.));}}
-      for(int i=0;i<3;i++){float f=float(i),e=.17-f*.045+ridge(a+shift*(.2+f*.3),3.+f*2.,f*2.1)*.045;c=mix(c,mix(hor,hill,.28+f*.3),smoothstep(.004,-.004,y-e));}
-      c=mix(c,hor,smoothstep(.09,-.02,y));gl_FragColor=vec4(c,1.);
+      fragmentShader: `uniform vec3 top,hor,sun,hill;uniform float night,cloud,haze,flash,shift,uTime;uniform sampler2D uNoise,uClouds;varying vec3 d;
+      void main(){vec3 n=normalize(d);float y=n.y+.1,a=atan(n.x,-n.z),up=clamp(y*1.25,0.,1.);vec3 c=mix(hor,top,pow(up,.6));float grey=dot(mix(hor,top,.4),vec3(.33));
+      vec3 sd=normalize(vec3(-.32,.27,-1.));float s=max(dot(n,sd),0.),clear=1.-smoothstep(.3,.9,cloud);c+=sun*clear*(smoothstep(.9990,.9995,s)*2.+pow(s,220.)*.5+pow(s,14.)*.22);
+      vec2 q=vec2(a/6.2832+.47+uTime*.0004,clamp(asin(clamp(n.y+.06,0.,1.))/1.5708,0.02,.98));float k=texture2D(uClouds,q).r,k2=texture2D(uClouds,vec2(q.x*2.+.31,q.y)).r;k=k*.7+k2*.3;
+      float w=smoothstep(mix(.62,.0,cloud),mix(.95,.35,cloud),k);vec3 cl=mix(mix(vec3(grey)*1.05,hor,.35)*(.5+.95*k),mix(hor,vec3(1.),.5)*(.65+.5*k)+sun*pow(s,6.)*.2,clear*(1.-night*.85));c=mix(c,cl,w*mix(.75,1.,cloud));
+      if(night>.0){vec2 g=vec2(a*46.,y*60.);vec2 f=fract(g)-.5;vec2 h=floor(g);float r=fract(sin(dot(h,vec2(12.9,78.2)))*43758.5);c+=night*smoothstep(.10,.0,length(f))*step(.93,r)*(1.-w)*(1.-cloud)*(.5+.4*sin(uTime*2.+r*90.));}
+      for(int i=0;i<3;i++){float f=float(i),b=a+shift*(.2+f*.3),e=.155-f*.036+(texture2D(uNoise,vec2(b*.35+f*.3,.2)).r-.5)*.10+(texture2D(uNoise,vec2(b*3.1+f*.7,.6)).r-.5)*.045+(texture2D(uNoise,vec2(b*14.,.1+f*.3)).r-.5)*.03;c=mix(c,mix(hor,hill,(.3+f*.3)*(1.-haze*.85)),smoothstep(.003,-.003,y-e));}
+      c=mix(c,hor,max(smoothstep(.10,-.02,y),haze*smoothstep(.75,.1,y)));c+=flash*vec3(.5,.56,.66);gl_FragColor=vec4(c,1.);
       #include <colorspace_fragment>
       }` });
     this.dome = new THREE.Mesh(new THREE.SphereGeometry(10, 32, 20), m); this.dome.frustumCulled = false; this.dome.renderOrder = -1; this.scene.add(this.dome);
   }
-  motes() { // drifting pollen by day, fireflies by night
+  motes() { // drifting leaves of dust by day, embers in the burnt woods, fireflies at night
     const n = 90, p = new Float32Array(n * 3), r = rng(3); for (let i = 0; i < n; i++) { p[i * 3] = (r() - .5) * 26; p[i * 3 + 1] = .5 + r() * 7; p[i * 3 + 2] = -r() * 60; } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3));
-    this.moteU = { uTime: U.uTime, uD: { value: 0 }, uC: { value: new THREE.Color() }, uS: { value: 1 } }; const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: this.moteU, vertexShader: 'uniform float uTime,uD,uS;varying float a;void main(){vec3 p=position;p.z=mod(p.z+uD,60.)-55.;p.x+=sin(uTime*.7+position.y*3.)*.8;p.y+=sin(uTime+position.x*2.)*.4;vec4 q=modelViewMatrix*vec4(p,1.);a=(.5+.5*sin(uTime*2.+position.x*9.))*smoothstep(-55.,-35.,p.z);gl_Position=projectionMatrix*q;gl_PointSize=uS*90./-q.z;}', fragmentShader: 'uniform vec3 uC;varying float a;void main(){float d=length(gl_PointCoord-.5);gl_FragColor=vec4(uC,a*smoothstep(.5,.0,d)*.7);}' }); this.dots = new THREE.Points(g, m); this.dots.frustumCulled = false; this.scene.add(this.dots);
+    this.moteU = { uTime: U.uTime, uD: { value: 0 }, uC: { value: new THREE.Color() }, uS: { value: 1 } }; const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: this.moteU, vertexShader: 'uniform float uTime,uD,uS;varying float a;void main(){vec3 p=position;p.z=mod(p.z+uD,60.)-55.;p.x+=sin(uTime*.7+position.y*3.)*.8;p.y+=sin(uTime+position.x*2.)*.4;vec4 q=modelViewMatrix*vec4(p,1.);a=(.5+.5*sin(uTime*2.+position.x*9.))*smoothstep(-55.,-35.,p.z);gl_Position=projectionMatrix*q;gl_PointSize=uS*70./-q.z;}', fragmentShader: 'uniform vec3 uC;varying float a;void main(){float d=length(gl_PointCoord-.5);gl_FragColor=vec4(uC,a*smoothstep(.5,.0,d)*.7);}' }); this.dots = new THREE.Points(g, m); this.dots.frustumCulled = false; this.scene.add(this.dots);
   }
-  update(dist, dt, back = 1, front = 0) { // back: sections kept behind; front: 1 while the camera looks at Kip's face
+  rain() { // streaks that fall round the camera, and drops bursting on the ground
+    const n = 1300, p = new Float32Array(n * 6), e = new Float32Array(n * 2), r = rng(8); for (let i = 0; i < n; i++) { const x = r(), y = r(), z = r(); p.set([x, y, z, x, y, z], i * 6); e[i * 2] = r(); e[i * 2 + 1] = e[i * 2] + 2; }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('e', new THREE.BufferAttribute(e, 1)); this.rainU = { uTime: U.uTime, uD: { value: 0 }, uRain: U.uRain, uV: { value: 13 }, uC: { value: new THREE.Color(0xc4d2dc) } };
+    this.drops = new THREE.LineSegments(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: this.rainU, vertexShader: 'attribute float e;uniform float uTime,uD,uRain,uV;varying float a;void main(){float k=mod(e,2.),t=floor(e/2.);vec3 p=vec3((position.x-.5)*24.,mod(position.y*13.-uTime*(17.+5.*k),13.),mod(position.z*34.+uD,34.)-28.);p+=t*vec3(.05,.62,-uV*.018);p.x+=p.y*.08;a=step(k,uRain)*(.16+.3*t)*smoothstep(7.,2.,p.z);gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);}', fragmentShader: 'uniform vec3 uC;varying float a;void main(){if(a<.01)discard;gl_FragColor=vec4(uC,a);}' })); this.drops.frustumCulled = false; this.scene.add(this.drops);
+    const m = 150, q = new Float32Array(m * 3); for (let i = 0; i < m; i++) q.set([(r() - .5) * 13, r(), r()], i * 3); const h = new THREE.BufferGeometry(); h.setAttribute('position', new THREE.BufferAttribute(q, 3));
+    this.splash = new THREE.Points(h, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: this.rainU, vertexShader: 'uniform float uTime,uD,uRain;varying float a,t;void main(){t=fract(uTime*2.6+position.y*7.);float j=floor(uTime*2.6+position.y*7.);vec3 p=vec3(position.x+sin(j*91.7+position.z*50.)*2.,.05,mod((position.z+fract(sin(j*12.9+position.y*78.)*437.))*26.+uD,26.)-22.);a=step(position.y,uRain)*(1.-t);vec4 v=modelViewMatrix*vec4(p,1.);gl_Position=projectionMatrix*v;gl_PointSize=(60.+130.*t)/-v.z;}', fragmentShader: 'uniform vec3 uC;varying float a,t;void main(){vec2 q=gl_PointCoord-.5;q.y*=1.9;float d=length(q),b=smoothstep(.09,.0,abs(d-t*.42));gl_FragColor=vec4(uC,a*b*.5);}' })); this.splash.frustumCulled = false; this.scene.add(this.splash);
+  }
+  update(dist, dt, back = 1, front = 0, speed = 13) { // back: sections kept behind; front: 1 while the camera looks at Kip's face
     const i0 = Math.floor(dist / LEN) - back, i1 = Math.floor(dist / LEN) + VIEW - 1; this.root.position.z = dist;
     for (const [i, m] of this.live) if (i < i0 || i > i1) { m.visible = false; (this.pool[m.userData.kind] ||= []).push(m); this.live.delete(i); }
-    for (let i = i0; i <= i1; i++) if (!this.live.has(i)) { const z = zoneAt(i * LEN + 1) % 3, kind = z * VARIANTS + ((i * 7 + (i >> 2)) % VARIANTS + VARIANTS) % VARIANTS, m = this.pool[kind]?.pop() || this.make(kind); m.position.z = -i * LEN; m.visible = true; this.live.set(i, m); }
+    for (let i = i0; i <= i1; i++) { if (!this.live.has(i)) { const z = zoneAt(i * LEN + 1) % 3, kind = z * VARIANTS + ((i * 7 + (i >> 2)) % VARIANTS + VARIANTS) % VARIANTS, m = this.pool[kind]?.pop() || this.make(kind); m.position.z = -i * LEN; m.visible = true; this.live.set(i, m); } for (const c of this.live.get(i).cars) c.far(i * LEN - c.z - dist > 38); }
     const nz = zoneAt(dist - 20) + 1; this.gates.forEach((g, z) => { g.visible = nz % 3 === z; if (g.visible) g.position.z = -nz * ZONE; });
-    const m = MOODS[zoneAt(dist + 30) % MOODS.length], t = this.now ? 1 - Math.exp(-dt * .9) : 1, n = this.now ||= m.map((v, i) => i === 3 || i === 6 ? v : new THREE.Color(v)); m.forEach((v, i) => { if (i === 3 || i === 6) n[i] = lerp(n[i], v, t); else n[i].lerp(tmp.set(v), t); });
-    const night = this.sk.night.value = damp(this.sk.night.value, zoneAt(dist + 30) % MOODS.length === 3 ? 1 : 0, .9, dt); this.night = night;
-    this.sk.top.value.copy(n[0]); this.sk.hor.value.copy(n[1]); this.sk.sun.value.copy(n[2]); this.sk.hill.value.copy(n[7]); this.sk.shift.value = Math.sin(dist * .0011) * .6; this.scene.fog.color.copy(n[1]); this.sun.color.copy(n[2]); this.sun.intensity = n[3]; this.hemi.color.copy(n[4]); this.hemi.groundColor.copy(n[5]); this.hemi.intensity = n[6];
+    const m = MOODS[zoneAt(dist + 30) % MOODS.length], first = !this.now, t = first ? 1 : 1 - Math.exp(-dt * .9), n = this.now ||= m.map((v, i) => i === 3 || i === 6 ? v : new THREE.Color(v)); m.forEach((v, i) => { if (i === 3 || i === 6) n[i] = lerp(n[i], v, t); else n[i].lerp(tmp.set(v), t); });
+    const night = this.sk.night.value = damp(this.sk.night.value, zoneAt(dist + 30) % MOODS.length === 4 ? 1 : 0, .9, dt), W = this.wx, w = weatherAt(dist), e = first ? 1 : 1 - Math.exp(-dt * 1.6); for (const k in W) W[k] = lerp(W[k], w[k], e); const { cloud, rain, fog } = W; this.wet = first ? 0 : damp(this.wet, rain > .15 ? 1 : 0, rain > .15 ? .7 : .11, dt);
+    // lightning when it pours
+    this.flash = Math.max(0, this.flash - dt * 4.5); if (rain > .75 && (this.bolt -= dt) < 0) { this.bolt = 5 + Math.random() * 7; this.flash = 1; this.onBolt?.(); } if (this.flash > .5 && this.flash < .6) this.flash = .85 * (Math.random() < .5) + .4;
+    const fl = this.flash > 0 ? this.flash : 0, S = this.sk, grey = tmp2.copy(n[1]).lerp(n[0], .3), l = (grey.r + grey.g + grey.b) / 3; grey.lerp(tmp.setRGB(l * .92, l, l * 1.06), .75).multiplyScalar(lerp(1, .62, rain) * .9); air.copy(n[1]).lerp(grey, cloud * .85).lerp(tmp.setRGB(l * .98, l * 1.03, l * 1.04), fog * .5);
+    S.top.value.copy(n[0]).lerp(grey, cloud * .8); S.hor.value.copy(air); S.sun.value.copy(n[2]); S.hill.value.copy(n[7]).lerp(air, .2 + .3 * cloud); S.cloud.value = cloud; S.haze.value = clamp(fog * .9 + rain * .25); S.flash.value = fl * .5; S.shift.value = Math.sin(dist * .0011) * .6;
+    const F = this.scene.fog; F.color.copy(air); F.color.r += fl * .16; F.color.g += fl * .18; F.color.b += fl * .22; F.near = lerp(lerp(34, 14, rain), 5, fog); F.far = lerp(lerp(182, 130, rain), 78, fog);
+    this.sun.color.copy(n[2]).lerp(tmp.setRGB(.8, .88, 1), cloud * .6); this.sun.intensity = n[3] * lerp(1, .26, clamp(cloud * .85 + fog * .3)); this.hemi.color.copy(n[4]).lerp(tmp.setRGB(.72, .78, .84), cloud * .5); this.hemi.groundColor.copy(n[5]); this.hemi.intensity = n[6] * lerp(1, 1.12, cloud) * lerp(1, .85, rain) + fl * 3;
     this.sun.position.set(-9, 17, lerp(9, -11, front)); this.sun.target.position.set(0, 0, lerp(-9, 0, front)); this.sun.target.updateMatrixWorld();
-    U.uBend.value.set(Math.sin(dist * .0042) * .0009 * (1 - front), -.0012 * (1 - front * .7)); this.moteU.uD.value = dist; this.moteU.uC.value.set(night > .5 ? 0xd8ff6a : 0xfff2c0); this.moteU.uS.value = 1 + night;
+    U.uBend.value.set(Math.sin(dist * .0042) * .0009 * (1 - front), -.0009 * (1 - front * .7)); U.uWet.value = this.wet; U.uRain.value = rain; U.uAir.value.copy(air); this.rainU.uD.value = this.moteU.uD.value = dist; this.rainU.uV.value = speed; this.drops.visible = this.splash.visible = rain > .02; this.dots.visible = rain < .3;
+    const burnt = zoneAt(dist + 10) % 3 === 2; this.moteU.uC.value.set(burnt ? 0xff7a2a : night > .5 ? 0xd8ff6a : 0xfff2c0).multiplyScalar((1 - rain) * (burnt || night > .5 ? 1 : .5 * (1 - cloud))); this.moteU.uS.value = burnt || night > .5 ? 1.6 : 1;
   }
 }
-const tmp = new THREE.Color();
+const tmp = new THREE.Color(), tmp2 = new THREE.Color(), air = new THREE.Color();

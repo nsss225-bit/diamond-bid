@@ -1,6 +1,6 @@
 # Kip Run
 
-A 3D endless runner for phones and computers: Kip the monkey runs the railway, collects banana coins and dodges trains. It is separate from the other games here and shares no code with them.
+A 3D endless runner for phones and computers: after the end of the world, Kip the monkey runs down a forest trail from the Grinder, a giant scrap machine, collecting banana coins and dodging wrecks and raiders. It is separate from the other games here and shares no code with them.
 
 Run it: serve this folder (`npx serve runner`) and open it. No build step. three.js 0.160.0 and cannon-es 0.20.0 load from jsDelivr.
 
@@ -10,13 +10,15 @@ Swipe or use the arrow keys to change lane, jump and roll. Coins, upgrades and o
 | --- | --- |
 | `js/sim.js` | The rules at a fixed 120 steps a second: gravity, jumps, collisions, power-ups and the track generator. No graphics |
 | `js/kip.js` | Kip: animation driven by the rules (stride follows ground speed, jump pose follows vertical speed), tail, outfits, and the cannon-es crash physics |
-| `js/world.js`, `js/woods.js` | Tag Town, Old Forest and Coconut Bay; sky and light; trees |
-| `js/track.js` | Trains, barriers, coins, power-ups, sparks, the guard robot |
+| `js/world.js`, `js/woods.js` | Old Forest, Lost Town and Burnt Woods; sky, light and the weather, which turns from clear to rain and fog within each level; trees; the trail's surface |
+| `js/track.js` | Wrecks, raiders, barriers, coins, power-ups, sparks, the Grinder |
+| `js/cars.js` | Loads the five vehicles |
 | `js/util.js` | Curved-world shader and mesh helpers |
 | `js/audio.js` | All sound and music, made in code |
 | `js/main.js` | Loop, camera, controls, menus, shop, missions, automatic quality |
 | `assets/kip.json` | The character (a GLB as base64, because some hosts do not serve `.glb`), made by the scripts in `blender/` |
-| `assets/wood/` | Bark, leaves, litter and gravel, packed from the Rust Bowl forest |
+| `assets/wood/`, `assets/land/` | Bark, leaves, litter, earth, rock, wall and clouds, packed from Rust Bowl |
+| `assets/cars/` | Rust Bowl's vehicles, each whole and as a wreck, near and far, made smaller by `blender/cars.py` |
 
 ## Checks
 
@@ -32,4 +34,6 @@ Needs Python 3.11 with `bpy` 4.5 and `pillow`. From `blender/`:
 
 ## Credits
 
-Rust Bowl lists its forest scans as coming from ez-tree, Poly Haven and TextureCan.
+- Scout: made from [Light Utility 4x4](https://vinish.dev/free-3d-models/) by vinish.dev, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), changed.
+- Ripper: Wasteland Interceptor "Rustfang", made with WillItBlender, CC0.
+- Rust Bowl lists its surface and forest scans as coming from ez-tree, Poly Haven (CC0) and TextureCan.

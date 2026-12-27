@@ -1,5 +1,5 @@
 // Game rules only: no drawing, no DOM. Distances are metres along the track, lanes are -1, 0, 1.
-export const LANE = 2.4, TOP = 3, WL = 12, RAMP = 5.5, G = 40, JUMP = 13.6, BOOT_JUMP = 18.2, ROLL = .62, SKY = 8.6, AHEAD = 185;
+export const LANE = 2.4, TOP = 3, CAR = 1.5, WL = 12, RAMP = 5.5, G = 40, JUMP = 13.6, BOOT_JUMP = 18.2, ROLL = .62, SKY = 8.6, AHEAD = 185;
 export const POWERS = ['magnet', 'boots', 'double', 'glider', 'shield'];
 export const powerTime = (k, lv) => k === 'glider' ? 190 + 45 * lv : k === 'shield' ? 14 + 5 * lv : 8 + 2.5 * lv; // glider is in metres, the rest in seconds
 export const speedAt = d => 13 + 21 * (1 - Math.exp(-((Math.max(0, d) / 1900) ** 1.2))); // 13 m/s at the start, 17 at 500 m, 21 at 1 km, 27 at 2 km, never past 34
@@ -20,7 +20,7 @@ export class Sim {
     this.dist = 0; this.score = 0; this.coins = 0; this.gold = 0; this.time = 0;
     this.p = newPlayer(); this.dead = ''; this.ev = [];
     this.on = { magnet: 0, boots: 0, double: 0, glider: 0, shield: 0 }; this.max = { ...this.on };
-    this.stats = { jumps: 0, rolls: 0, powers: 0, roof: 0, trains: 0 };
+    this.stats = { jumps: 0, rolls: 0, powers: 0, roof: 0, raiders: 0 };
     this.obs = []; this.items = []; this.id = 1; this.cursor = 48; this.clear = null; this.last = -1;
     this.nextPower = 170; this.nextGold = 500 + this.r() * 500; this.tutorial = tutorial;
     if (tutorial) this.lesson();
@@ -31,15 +31,16 @@ export class Sim {
   // ---------- track ----------
   add(k, l, z, len, o = {}) {
     const c = this.clear;
-    if (c && z - (o.ramp || 0) < c[1] && z + len + (k === 'train' ? 42 : 0) > c[0]) return;
+    if (c && z - (o.ramp || 0) < c[1] && z + len + (k === 'raider' ? 42 : 0) > c[0]) return;
     this.obs.push({ id: this.id++, k, l, z, len, ramp: 0, ...o });
   }
   hurdle(l, z) { this.add('hurdle', l, z, .4); }
   gate(l, z) { this.add('gate', l, z, .4); }
   slider(k, from, l, z) { this.add(k, l, z, .4, { from, v: speedAt(z) }); } // starts in one lane and cuts across to another as you close in
   wall(z, k) { for (const l of [-1, 0, 1]) k === 'hurdle' ? this.hurdle(l, z) : this.gate(l, z); }
-  wagon(l, z, n, ramp) { this.add('wagon', l, z, n * WL, { n, ramp: ramp ? RAMP : 0, tint: this.r() * 4 | 0 }); }
-  train(l, z, n) { this.add('train', l, z, n * WL, { n, tint: this.r() * 4 | 0 }); }
+  wreck(l, z, n, ramp) { this.add('wreck', l, z, n * WL, { n, h: TOP, ramp: ramp ? RAMP : 0, tint: this.r() * 4 | 0 }); }
+  car(l, z) { this.add('car', l, z, 4.6, { h: CAR, v: this.r() * 4 | 0, flip: this.r() < .5 }); } // low enough to jump on
+  raiders(l, z, n) { for (let i = 0; i < n + 1; i++) { const big = this.r() < .3; this.add('raider', l, z + i * 10.5, big ? 5.8 : 4.6, { h: big ? TOP : CAR, v: big ? 4 : this.r() * 4 | 0 }); } }
   item(k, l, z, y) { this.items.push({ id: this.id++, k, x: l * LANE, y, z }); }
   row(l, z0, z1, y = .85) { const s = Math.max(2, speedAt(z0) * .115); for (let z = z0; z <= z1; z += s) this.item('coin', l, z, y); }
   arc(l, z) { // coins that follow a well-timed jump over z
@@ -52,7 +53,7 @@ export class Sim {
     this.row(0, 16, 32);
     for (const l of [-1, 0, 1]) this.hurdle(l, z); this.arc(0, z);
     z += 30; for (const l of [-1, 0, 1]) this.gate(l, z); this.row(0, z - 6, z + 8, .5);
-    z += 28; this.wagon(0, z, 1); this.wagon(-1, z, 1); this.row(1, z, z + WL);
+    z += 28; this.wreck(0, z, 1); this.wreck(-1, z, 1); this.row(1, z, z + WL);
     this.cursor = z + WL + 24;
   }
   mix() { // the three lanes in random order
@@ -79,44 +80,54 @@ export class Sim {
         return q - gap - z + 1;
       },
       () => { // two lanes shut
-        const n = 1 + (r() * 2 | 0); this.wagon(a, z, n); this.wagon(b, z + r() * 5, n);
+        const n = 1 + (r() * 2 | 0); this.wreck(a, z, n); this.wreck(b, z + r() * 5, n);
         const len = n * WL + 5; this.row(c, z, z + len - 2);
         if (r() < hard) this.small(c, z + len * .35); if (r() < hard && len > v * 1.1) this.small(c, z + len * .35 + v * .8);
         return len;
       },
       () => { // a ramp to the roofs
-        const n = 2 + (r() * 2 | 0), len = n * WL; this.wagon(a, z + RAMP, n, true); this.slope(a, z + RAMP); this.row(a, z + RAMP + 1, z + RAMP + len - 2, TOP + .85);
-        this.wagon(b, z + RAMP + 3, n - 1); this.small(c, z + RAMP + len * .6);
+        const n = 2 + (r() * 2 | 0), len = n * WL;
+        if (r() < .25 + hard * .4) { // no ramp: hop on the cars, then up onto the roofs
+          const m = v > 24 ? 3 : 2, e = z + m * 4.9 + 1; for (let i = 0; i < m; i++) this.car(a, z + i * 4.9); this.row(a, z + 1.5, e - 2, CAR + .85); this.wreck(a, e, n); this.row(a, e + 3, e + len - 2, TOP + .85); this.wreck(b, e, n - 1); this.small(c, e + len * .4);
+          return e + len - z;
+        }
+        this.wreck(a, z + RAMP, n, true); this.slope(a, z + RAMP); this.row(a, z + RAMP + 1, z + RAMP + len - 2, TOP + .85);
+        this.wreck(b, z + RAMP + 3, n - 1); this.small(c, z + RAMP + len * .6);
         return RAMP + len;
       },
       () => { // slalom
         const k = 2 + (r() * (1 + 1.5 * hard) | 0); let q = z, free = c;
         for (let i = 0; i < k; i++) {
-          for (const l of [-1, 0, 1]) if (l !== free) this.wagon(l, q, 1);
+          for (const l of [-1, 0, 1]) if (l !== free) this.wreck(l, q, 1);
           this.row(free, q, q + WL - 1); q += WL + v * (1.15 - .3 * hard);
           free = free === 0 ? (r() < .5 ? -1 : 1) : 0;
         }
         return q - z - v * (1.15 - .3 * hard);
       },
       () => { // something is coming the other way
-        const n = 2 + (r() * 2 | 0), t = z + 12, len = 54 + n * WL; this.train(a, t, n);
-        if (r() < hard * .8) this.train(b, t + 4, n); else this.row(b, z + 4, z + 26);
+        const n = 2 + (r() * 2 | 0), t = z + 12, len = 54 + n * WL; this.raiders(a, t, n);
+        if (r() < hard * .8) this.raiders(b, t + 4, n); else this.row(b, z + 4, z + 26);
         this.row(c, z + 2, z + 18); this.small(c, z + 24 + v * .5, true); if (len > 24 + v * 1.9) this.small(c, z + 24 + v * 1.8, r() < .5);
         return len + 4;
       },
       () => { // hop from roof to roof
         const s = a === 0 ? b : a, o = -s, q = z + RAMP;
-        this.wagon(s, q, 2, true); this.slope(s, q); this.row(s, q + 1, q + 13, TOP + .85);
-        this.wagon(0, q + 8, 4); this.row(0, q + 20, q + 36, TOP + .85);
-        this.wagon(o, q + 36, 2); this.row(o, q + 43, q + 57, TOP + .85);
+        this.wreck(s, q, 2, true); this.slope(s, q); this.row(s, q + 1, q + 13, TOP + .85);
+        this.wreck(0, q + 8, 4); this.row(0, q + 20, q + 36, TOP + .85);
+        this.wreck(o, q + 36, 2); this.row(o, q + 43, q + 57, TOP + .85);
         this.small(o, q + 10); this.small(s, q + 24 + v * .9, true);
         return RAMP + 60;
       },
       () => { // all lanes shut, one has a ramp
         const n = 2 + (r() * 2 | 0); this.row(a, z - 2, z + 4);
-        for (const l of [-1, 0, 1]) this.wagon(l, z + 6 + RAMP + (l === a ? 0 : 2), n, l === a);
+        for (const l of [-1, 0, 1]) this.wreck(l, z + 6 + RAMP + (l === a ? 0 : 2), n, l === a);
         this.slope(a, z + 6 + RAMP); const t = z + 6 + RAMP; this.row(a, t + 1, t + 12, TOP + .85); this.row(a === 0 ? b : 0, t + 16, t + n * WL - 2, TOP + .85);
         return 8 + RAMP + n * WL;
+      },
+      () => { // a graveyard of cars: weave through or hop over them
+        const n = 2 + (r() * (1.5 + 2 * hard) | 0), gap = 4.6 + v * (1.15 - .35 * hard); let q = z;
+        for (let i = 0; i < n; i++, q += gap) { const [d, e, f] = this.mix(); this.car(d, q); if (r() < .5 + hard * .5) this.car(e, q + r() * 2); if (r() < hard * .55) this.car(f, q); else if (r() < .5) this.row(f, q, q + 5); if (r() < .5) this.row(d, q + 1.2, q + 3.6, CAR + .85); }
+        return q - gap - z + 5;
       },
       () => { // barriers that change lane at the last moment
         const n = 1 + (r() * (1 + 2 * hard) | 0), gap = v * (1.5 - .5 * hard - .1 * wild); let q = z + 6;
@@ -129,7 +140,7 @@ export class Sim {
         return q - gap - z + 1;
       },
     ];
-    const w = [1.1 - .7 * hard, 1.8, 1.4 - .5 * hard, 1.3, .3 + hard, .5 + 1.2 * hard, .3 + hard, .2 + .7 * hard, z > 450 ? .6 + 1.1 * hard : 0, z > 930 ? .4 + 1.1 * hard : 0]; // sliding barriers join in level 2, walls in level 3
+    const w = [1.1 - .7 * hard, 1.8, 1.4 - .5 * hard, 1.3, .3 + hard, .5 + 1.2 * hard, .3 + hard, .2 + .7 * hard, 1.3, z > 450 ? .6 + 1.1 * hard : 0, z > 930 ? .4 + 1.1 * hard : 0]; // sliding barriers join in level 2, walls in level 3
     if (this.last >= 0) w[this.last] *= .25;
     let t = r() * w.reduce((x, y) => x + y), i = 0; while ((t -= w[i]) > 0 && i < w.length - 1) i++;
     this.last = i; return list[i]();
@@ -142,7 +153,7 @@ export class Sim {
       this.cursor = end + gap;
     }
   }
-  front(o, d = this.dist) { return o.k === 'train' ? o.z + Math.min(40, (o.z - d) * .6) : o.z; } // trains wait, then roll towards you
+  front(o, d = this.dist) { return o.k === 'raider' ? o.z + Math.min(40, (o.z - d) * .6) : o.z; } // raiders wait, then drive at you
 
   // ---------- input ----------
   left() { this.steer(-1); }
@@ -152,10 +163,11 @@ export class Sim {
   duck() { const p = this.p; if (this.on.glider > 0) return; p.wantJump = 0; if (p.ground) { p.roll = ROLL; this.stats.rolls++; this.emit('roll'); } else { p.vy = Math.min(p.vy, -26); p.wantRoll = true; } }
 
   // ---------- motion ----------
-  height(o, d) { const f = this.front(o, d); return d >= f ? (d <= f + o.len ? TOP : 0) : d > f - o.ramp ? TOP * (d - f + o.ramp) / o.ramp : 0; }
+  height(o, d) { const f = this.front(o, d); if (d < f) return d > f - o.ramp ? TOP * (d - f + o.ramp) / o.ramp : 0; if (d > f + o.len) return 0; if (o.h !== CAR) return o.h;
+    const t = (d - f) / o.len; return CAR - (t < .36 ? (.36 - t) / .36 : t > .72 ? (t - .72) / .28 : 0) * .6; } // cars: up over the bonnet, along the roof, down the boot
   floor(p, d) {
     let h = 0;
-    for (const o of this.obs) if ((o.k === 'wagon' || o.k === 'train') && Math.abs(p.x - o.l * LANE) < 1.35) { const t = this.height(o, d); if (t > h && t <= p.y + .5) h = t; }
+    for (const o of this.obs) if (o.h && Math.abs(p.x - o.l * LANE) < 1.35) { const t = this.height(o, d); if (t > h && t <= p.y + .5) h = t; }
     return h;
   }
   move(dt, d0, d1) { // moves this.p from distance d0 to d1; returns '', 'bump', 'trip' or 'crash'
@@ -170,14 +182,14 @@ export class Sim {
       p.air += dt; p.vy = Math.max(p.vy - G * dt, p.wantRoll ? -30 : p.float ? -8 : -24); p.y += p.vy * dt;
       if (p.y <= f && p.vy <= 0) { p.y = f; p.vy = 0; p.ground = true; p.float = false; this.emit('land'); if (p.wantRoll) { p.wantRoll = false; p.roll = ROLL; this.stats.rolls++; this.emit('roll'); } }
     }
-    p.onTop = p.ground && p.y > 2;
+    p.onTop = p.ground && p.y > .8;
     if (p.safe > 0) return '';
     const tall = p.roll > 0 ? .8 : 1.65;
     for (const o of this.obs) {
       if (o.gone === p) continue;
       const f1 = this.front(o, d1), f0 = this.front(o, d0), dx = p.x - o.l * LANE;
       if (d1 < f1 - o.ramp - .3 || d1 > f1 + o.len || Math.abs(dx) >= HALF) continue;
-      if (o.k === 'hurdle' ? p.y > .82 : o.k === 'gate' ? p.y + tall < 1.2 || p.y > 3 : p.y > Math.max(this.height(o, d1), d1 > f1 - .3 && d1 < f1 && !o.ramp ? TOP : 0) - .5) continue;
+      if (o.k === 'hurdle' ? p.y > .82 : o.k === 'gate' ? p.y + tall < 1.2 || p.y > 3 : p.y > Math.max(this.height(o, d1), d1 > f1 - .3 && d1 < f1 && !o.ramp ? (o.h === CAR ? .9 : TOP) : 0) - .5) continue;
       const side = Math.sign(dx) || 1, moving = Math.abs(p.x - p.lane * LANE) > .01, head = d0 < f0 - o.ramp - .3 || o.k === 'hurdle' || o.k === 'gate';
       if (head && !(moving && Math.abs(dx) > .8)) { this.hit = o; return 'crash'; }
       if (o.k === 'hurdle' || o.k === 'gate') { o.gone = p; return 'trip'; }
@@ -191,7 +203,7 @@ export class Sim {
     if (this.dead) return;
     for (let left = dt; left > 1e-6 && !this.dead; left -= 1 / 120) this.tick(Math.min(left, 1 / 120));
     const back = this.dist - 14;
-    this.obs = this.obs.filter(o => { const alive = this.front(o) + o.len > back; if (!alive && o.k === 'train') this.stats.trains++; return alive; });
+    this.obs = this.obs.filter(o => { const alive = this.front(o) + o.len > back; if (!alive && o.k === 'raider') this.stats.raiders++; return alive; });
     this.items = this.items.filter(i => !i.got && i.z > back);
     this.gen();
   }
@@ -215,7 +227,7 @@ export class Sim {
     const t = powerTime(i.k, this.up[i.k] || 0); this.on[i.k] = this.max[i.k] = t; this.stats.powers++; this.emit('power', i.k);
     if (i.k === 'glider') {
       const d = this.dist, e = d + t, v = speedAt(e); this.p.roll = 0; this.clear = [e - 6, e + v * 2.6];
-      const [c0, c1] = this.clear; this.obs = this.obs.filter(o => o.z - o.ramp > c1 || o.z + o.len + (o.k === 'train' ? 42 : 0) < c0);
+      const [c0, c1] = this.clear; this.obs = this.obs.filter(o => o.z - o.ramp > c1 || o.z + o.len + (o.k === 'raider' ? 42 : 0) < c0);
       let l = this.p.lane; for (let z = d + 26; z < e - 8; z += 26) { this.row(l, z, z + 20, SKY + .85); l = l === 0 ? (this.r() < .5 ? -1 : 1) : 0; }
     }
   }

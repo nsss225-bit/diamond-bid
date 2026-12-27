@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Kip Run</title>
-<meta name="claude:search" content="Kip Run is a 3D endless runner game in the style of Subway Surfers. A monkey in a backwards cap and graffiti jacket runs along railway tracks; the player swipes or uses arrow keys to change lanes, jump and roll, collects banana coins, grabs power-ups and dodges trains. Bright cartoon town, jungle temple and beach scenes, with a shop for outfits and upgrades, missions and a best score.">
+<meta name="claude:search" content="Kip Run is a 3D post-apocalyptic endless runner game. A monkey in a backwards cap runs down a forest trail from the Grinder, a giant scrap machine; the player swipes or uses arrow keys to change lanes, jump and roll, collects banana coins, climbs wrecked cars and trucks and dodges raiders. Old forest, lost town and burnt woods, with weather that turns from clear sky to rain and fog, a shop, missions and a best score.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@700;900&family=Titan+One&display=swap">
@@ -35,6 +35,7 @@
 </section>
 
 <section id="hud" hidden>
+  <i id="danger"></i>
   <button id="pause" aria-label="Pause"><svg><use href="#i-pause"/></svg></button>
   <div class="tally"><div id="score">0</div><div class="row"><span id="mult">x1</span><span class="coins"><svg><use href="#i-coin"/></svg><span id="coins">0</span></span></div></div>
   <div id="powers"></div><div id="say" role="status"></div><div id="count"></div>
@@ -44,8 +45,8 @@
 <section class="sheet" id="jobs" hidden><div class="card"><header><h2>Missions</h2><span class="tag" id="jobmult"></span></header><p>Finish all three and every metre is worth more, for good.</p><div id="joblist"></div><button class="close">Done</button></div></section>
 <section class="sheet" id="how" hidden><div class="card"><header><h2>How to play</h2></header>
   <ul class="moves"><li><b>Change lane</b><span>Swipe sideways, or <kbd>←</kbd> <kbd>→</kbd></span></li><li><b>Jump</b><span>Swipe up, or <kbd>↑</kbd></span></li><li><b>Roll</b><span>Swipe down, or <kbd>↓</kbd>. In the air it drops you fast.</span></li><li><b>Pause</b><span><kbd>P</kbd> or the corner button</span></li></ul>
-  <ul class="items"><li><svg><use href="#i-magnet"/></svg>Magnet pulls coins from every lane</li><li><svg><use href="#i-boots"/></svg>Spring boots jump right onto trains</li><li><svg><use href="#i-double"/></svg>Double score</li><li><svg><use href="#i-glider"/></svg>Leaf wings fly you over everything</li><li><svg><use href="#i-shield"/></svg>Coconut shield survives one crash</li><li><svg><use href="#i-gold"/></svg>Golden bananas bring you back after a crash</li></ul>
-  <p>Barriers on wheels, in yellow and black or purple, switch lane as you get close. Every level is faster than the last.</p><p>Clip the side of something and the guard robot wakes up. Do it twice and he has you.</p><button class="close">Got it</button></div></section>
+  <ul class="items"><li><svg><use href="#i-magnet"/></svg>Magnet pulls coins from every lane</li><li><svg><use href="#i-boots"/></svg>Spring boots jump right onto trucks</li><li><svg><use href="#i-double"/></svg>Double score</li><li><svg><use href="#i-glider"/></svg>Leaf wings fly you over everything</li><li><svg><use href="#i-shield"/></svg>Coconut shield survives one crash</li><li><svg><use href="#i-gold"/></svg>Golden bananas bring you back after a crash</li></ul>
+  <p>Rolling drums and swinging spiked logs, striped yellow, switch lane as you get close. Cars are low enough to jump on, and from a car you can reach a truck roof. Every level is faster than the last.</p><p>Something is eating the forest behind you. Clip the side of a wreck and the Grinder catches up. Do it twice and it has you.</p><p class="credit">Forest and vehicles from Rust Bowl. Scout is made from <a href="https://vinish.dev/free-3d-models/" target="_blank" rel="noopener">Light Utility 4x4</a> by vinish.dev, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, changed. Surface scans: Poly Haven, CC0.</p><button class="close">Got it</button></div></section>
 <section class="sheet" id="stop" hidden><div class="card small"><h2>Paused</h2><button id="resume" class="big">Keep running</button><button id="quit">End run</button></div></section>
 <section class="sheet" id="over" hidden><div class="card small"><h2 id="why">Crash!</h2><button id="again"></button><div class="total"><span>Score</span><b id="o-score">0</b><em id="o-best" hidden>New best!</em></div><dl><div><dt>Distance</dt><dd id="o-dist"></dd></div><div><dt>Coins</dt><dd id="o-coins"></dd></div><div><dt>Best</dt><dd id="o-top"></dd></div></dl><div id="o-jobs"></div><button id="retry" class="big">Run again</button><button id="home">Menu</button></div></section>
 <script type="module" src="js/main.js"></script>

@@ -25,3 +25,5 @@ header{display:flex;justify-content:space-between;align-items:center;gap:10px;wi
 @media(max-height:560px){#menu>.logo{top:16px;font-size:64px}#menu footer{gap:8px}#play{min-height:56px;font-size:28px}}
 @media(prefers-reduced-motion:reduce){#say,#pct{transition:none}}
 @media(min-aspect-ratio:1/1){#menu>.logo{left:6vw;top:28vh;flex-direction:column;align-items:flex-start;font-size:min(21vh,11vw)}}
+#danger{position:absolute;inset:0;opacity:0;pointer-events:none;background:radial-gradient(ellipse 75% 70% at 50% 42%,transparent 55%,rgba(214,58,12,.62))}
+.credit{font-size:.78rem;opacity:.75}.credit a{color:inherit}

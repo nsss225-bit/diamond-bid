@@ -4,7 +4,7 @@ export const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)), lerp = (a
 export const TAU = Math.PI * 2;
 
 // Shared by every material: time for swaying leaves, and how much the world curves away.
-export const U = { uTime: { value: 0 }, uBend: { value: new THREE.Vector2(0, -.0012) }, uNoise: { value: null } };
+export const U = { uTime: { value: 0 }, uBend: { value: new THREE.Vector2(0, -.0012) }, uNoise: { value: null }, uWet: { value: 0 }, uRain: { value: 0 }, uAir: { value: new THREE.Color(0xcfd9d6) } }; // uAir: the colour of the horizon, mirrored in wet things
 export function makeNoise(size = 128) {
   const d = new Uint8Array(size * size * 4), grid = (n, s) => { const a = Array.from({ length: n * n }, (_, i) => { const x = Math.sin(i * 127.1 + s) * 43758.5; return x - Math.floor(x); }); return (u, v) => { const x = u * n, y = v * n, i = Math.floor(x), j = Math.floor(y), f = (x - i) ** 2 * (3 - 2 * (x - i)), g = (y - j) ** 2 * (3 - 2 * (y - j)), q = (a1, b1) => a[(b1 % n) * n + a1 % n]; return lerp(lerp(q(i, j), q(i + 1, j), f), lerp(q(i, j + 1), q(i + 1, j + 1), f), g); }; };
   const o = [grid(8, 1), grid(16, 2), grid(32, 3), grid(64, 4)];
@@ -12,19 +12,25 @@ export function makeNoise(size = 128) {
   const t = new THREE.DataTexture(d, size, size); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; return U.uNoise.value = t;
 }
 // Adds the curved world, swaying, a grainy surface and a soft light edge to a built-in material.
-export function patch(mat, { grain = 0, rim = 0, extra } = {}) {
+// wet: how much rain darkens it and makes it shine
+export function patch(mat, { grain = 0, rim = 0, wet = 0, extra, key = '' } = {}) {
   mat.onBeforeCompile = s => {
     Object.assign(s.uniforms, U);
     s.vertexShader = 'uniform float uTime;uniform vec2 uBend;attribute float sway;varying vec3 vOp,vOn;\n' + s.vertexShader
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvOp=position;vOn=abs(normal);\nif(sway>0.)transformed.xz+=sway*vec2(sin(uTime*1.7+position.x+position.z*.6),cos(uTime*1.3+position.z*.8))*.16;')
       .replace('#include <project_vertex>', '#include <project_vertex>\nmvPosition.xy+=uBend*mvPosition.z*mvPosition.z;gl_Position=projectionMatrix*mvPosition;');
-    let f = 'uniform sampler2D uNoise;varying vec3 vOp,vOn;\n' + s.fragmentShader;
+    let f = 'uniform sampler2D uNoise;uniform float uTime,uWet,uRain;uniform vec3 uAir;varying vec3 vOp,vOn;\n' + s.fragmentShader;
     if (grain) f = f.replace('#include <color_fragment>', `#include <color_fragment>\n{vec2 q=vOn.y>.6?vOp.xz:vOn.x>.6?vOp.zy:vOp.xy;diffuseColor.rgb*=1.+${grain.toFixed(2)}*((texture2D(uNoise,q*.1).r-.5)*1.3+(texture2D(uNoise,q*.7).r-.5));}`);
+    if (wet) f = f.replace('#include <opaque_fragment>', `{float w_=uWet*${wet.toFixed(2)};outgoingLight*=1.-w_*(.16+.2*vOn.y);outgoingLight+=uAir*w_*(.03+.5*pow(1.-saturate(dot(normal,normalize(vViewPosition))),4.))*(.4+.6*vOn.y);}\n#include <opaque_fragment>`);
     if (rim) f = f.replace('#include <opaque_fragment>', `outgoingLight+=vec3(1.,.93,.8)*${rim.toFixed(2)}*pow(1.-saturate(dot(normal,normalize(vViewPosition))),3.);\n#include <opaque_fragment>`);
     s.fragmentShader = f; if (extra) extra(s);
   };
-  mat.customProgramCacheKey = () => `${grain}|${rim}|${extra ? extra.toString().length : 0}`; return mat;
+  mat.customProgramCacheKey = () => `${grain}|${rim}|${wet}|${key || (extra ? extra.toString().length : 0)}`; return mat;
 }
+
+// Wraps a photographed surface round any shape, from three sides, over its painted colours. mean: the photo's average colour, so paint keeps its own.
+export const wrap = (tex, scale, mean, k = 1) => ({ key: 'wrap' + scale + k + mean, extra: s => { s.uniforms.uWrap = { value: tex }; s.fragmentShader = 'uniform sampler2D uWrap;\n' + s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+  {vec3 w=vOn*vOn*vOn;w/=w.x+w.y+w.z;vec3 t=(texture2D(uWrap,vOp.zy*${scale.toFixed(3)}).rgb*w.x+texture2D(uWrap,vOp.xz*${scale.toFixed(3)}).rgb*w.y+texture2D(uWrap,vOp.xy*${scale.toFixed(3)}).rgb*w.z)/vec3(${mean});diffuseColor.rgb*=mix(vec3(1.),t,${k.toFixed(2)});}`); } });
 
 // Collects coloured shapes and melts them into one geometry, so a whole street is a single draw call.
 const col = new THREE.Color(), col2 = new THREE.Color(), v3 = new THREE.Vector3(), n3 = new THREE.Vector3(), mat4 = new THREE.Matrix4(), nm = new THREE.Matrix3(), eul = new THREE.Euler(), quat = new THREE.Quaternion(), one = new THREE.Vector3(1, 1, 1);

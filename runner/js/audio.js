@@ -10,14 +10,22 @@ const S = {
   coin(t) { ladder = t - lastCoin < .45 ? Math.min(ladder + 1, 14) : 0; lastCoin = t; const f = 880 * 2 ** ([0, 2, 4, 7, 9][ladder % 5] / 12 + (ladder / 5 | 0) * .5); tone(f, t, .12, { type: 'triangle', g: .2 }); tone(f * 1.5, t + .045, .2, { type: 'triangle', g: .17 }); },
   jump(t) { hiss(t, .22, 500, { to: 1900, g: .22 }); tone(260, t, .16, { to: 560, g: .14 }); }, land(t) { tone(140, t, .1, { to: 60, g: .4 }); hiss(t, .07, 900, { g: .13 }); }, roll(t) { hiss(t, .35, 1500, { to: 300, g: .28 }); }, steer(t) { hiss(t, .13, 1100, { to: 2300, g: .1 }); }, foot(t) { hiss(t, .035, 1800 + Math.random() * 700, { g: .05, q: 2 }); },
   power(t) { [0, 4, 7, 12, 16].forEach((n, i) => tone(523 * 2 ** (n / 12), t + i * .06, .25, { type: 'square', g: .09 })); }, gold(t) { [0, 7, 12, 19, 24].forEach((n, i) => tone(660 * 2 ** (n / 12), t + i * .07, .5, { type: 'triangle', g: .2 })); }, end(t) { tone(500, t, .25, { to: 250, type: 'triangle', g: .15 }); },
-  trip(t) { hiss(t, .18, 300, { g: .7 }); tone(180, t, .2, { to: 70, type: 'square', g: .16 }); siren(t); }, crash(t) { hiss(t, .5, 900, { to: 90, g: 1, q: .5 }); tone(120, t, .45, { to: 35, g: .8 }); [9, 7, 5, 2].forEach((n, i) => tone(330 * 2 ** (n / 12), t + .45 + i * .16, .2, { type: 'triangle', g: .22 })); }, smash(t) { hiss(t, .4, 2200, { to: 200, g: .8, q: .6 }); tone(90, t, .3, { to: 40, g: .7 }); },
-  horn(t) { for (const f of [311, 392, 466]) tone(f, t, .7, { type: 'sawtooth', g: .07, a: .04 }); }, click(t) { tone(700, t, .06, { type: 'triangle', g: .16 }); }, buy(t) { [0, 5, 9, 12].forEach((n, i) => tone(587 * 2 ** (n / 12), t + i * .05, .3, { type: 'triangle', g: .2 })); }, beep(t) { tone(660, t, .12, { type: 'square', g: .08 }); }, go(t) { tone(990, t, .3, { type: 'square', g: .1 }); },
+  trip(t) { hiss(t, .18, 300, { g: .7 }); tone(180, t, .2, { to: 70, type: 'square', g: .16 }); }, crash(t) { hiss(t, .5, 900, { to: 90, g: 1, q: .5 }); tone(120, t, .45, { to: 35, g: .8 }); [9, 7, 5, 2].forEach((n, i) => tone(330 * 2 ** (n / 12), t + .45 + i * .16, .2, { type: 'triangle', g: .22 })); }, smash(t) { hiss(t, .4, 2200, { to: 200, g: .8, q: .6 }); tone(90, t, .3, { to: 40, g: .7 }); },
+  roar(t) { for (const [f, g] of [[58, .5], [87, .3], [61.5, .4]]) tone(f, t, 1.5, { to: f * .62, type: 'sawtooth', g: g * .5, a: .12 }); hiss(t, 1.3, 420, { to: 120, g: .5, q: .7 }); hiss(t + .1, .5, 2600, { to: 1500, g: .06, q: 9 }); },
+  thunder(t) { hiss(t, .25, 1400, { to: 200, g: .7, q: .4 }); hiss(t + .12, 2.6, 160, { to: 45, g: 1.3, q: .5, type: 'lowpass' }); tone(52, t + .1, 1.6, { to: 28, g: .4 }); },
+  horn(t) { tone(70, t, 1.1, { to: 118, type: 'sawtooth', g: .16, a: .2 }); hiss(t, 1, 300, { to: 700, g: .2 }); for (const f of [233, 277, 349]) tone(f, t, .7, { type: 'sawtooth', g: .07, a: .04 }); }, click(t) { tone(700, t, .06, { type: 'triangle', g: .16 }); }, buy(t) { [0, 5, 9, 12].forEach((n, i) => tone(587 * 2 ** (n / 12), t + i * .05, .3, { type: 'triangle', g: .2 })); }, beep(t) { tone(660, t, .12, { type: 'square', g: .08 }); }, go(t) { tone(990, t, .3, { type: 'square', g: .1 }); },
 };
-const siren = t => { for (let i = 0; i < 3; i++) { tone(620, t + i * .3, .15, { type: 'square', g: .04 }); tone(830, t + .15 + i * .3, .15, { type: 'square', g: .04 }); } };
 export const play = n => { if (A && A.state === 'running' && vol.fx) S[n]?.(A.currentTime + .001); };
 export const music = (v, speed = 0) => { on = v; run = speed; if (!v) nextT = 0; };
-// a small marimba-and-drums loop; the band gets busier while he runs
-const CH = [[0, 4, 7], [9, 12, 16], [5, 9, 12], [7, 11, 14]], MEL = [12, 0, 16, 0, 19, 16, 0, 14, 12, 0, 9, 12, 0, 7, 9, 0, 17, 0, 16, 0, 12, 14, 0, 16, 14, 0, 11, 7, 0, 11, 14, 0];
+// the weather and the machine: two loops whose loudness follows the game
+let amb;
+export function ambient(rain, engine, fog) {
+  if (!A || A.state !== 'running') return;
+  if (!amb) { const loop = (type, f, q) => { const s = A.createBufferSource(), b = A.createBiquadFilter(), g = A.createGain(); s.buffer = noiseB; s.loop = true; b.type = type; b.frequency.value = f; b.Q.value = q; g.gain.value = 0; s.connect(b).connect(g).connect(fx); s.start(); return g.gain; }, saw = f => { const o = A.createOscillator(), b = A.createBiquadFilter(), g = A.createGain(), l = A.createOscillator(), lg = A.createGain(); o.type = 'sawtooth'; o.frequency.value = f; b.type = 'lowpass'; b.frequency.value = 170; g.gain.value = 0; l.frequency.value = 11; lg.gain.value = 5; l.connect(lg).connect(o.frequency); o.connect(b).connect(g).connect(fx); o.start(); l.start(); return g.gain; }; amb = { rain: loop('highpass', 1700, .3), low: loop('lowpass', 480, .4), wind: loop('bandpass', 330, 1.6), eng: saw(43), eng2: saw(64.7) }; }
+  const T = A.currentTime, to = (p, v) => p.setTargetAtTime(v, T, .25); to(amb.rain, rain * .13); to(amb.low, rain * .18); to(amb.wind, .05 + fog * .1); to(amb.eng, engine * .55); to(amb.eng2, engine * .32);
+}
+// a dark marimba-and-drums loop; the band gets busier while he runs
+const CH = [[0, 3, 7], [8, 12, 15], [3, 7, 10], [-2, 2, 5]], MEL = [12, 0, 15, 0, 19, 15, 0, 14, 12, 0, 8, 12, 0, 7, 8, 0, 15, 0, 14, 0, 10, 12, 0, 15, 14, 0, 10, 5, 0, 10, 14, 0];
 function tick() {
   if (!on || !vol.music || A.state !== 'running') return; const s = 60 / (104 + run * 26) / 4; if (nextT < A.currentTime) nextT = A.currentTime + .05;
   while (nextT < A.currentTime + .2) {
