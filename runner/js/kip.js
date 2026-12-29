@@ -1,7 +1,7 @@
 // Kip on screen. Blender's clips give the poses; physics decides how they play:
 // his stride follows the ground covered, landings push his knees down by the speed he hits with,
 // he leans into sideways acceleration, his tail is a chain of springs, and a crash hands every limb to the rigid-body engine.
-import { THREE, U, patch, clamp, damp, lerp } from './util.js';
+import { THREE, U, patch, shiny, clamp, damp, lerp } from './util.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as CANNON from 'cannon-es';
 
@@ -16,7 +16,7 @@ const LIMBS = [ // bone, body half-size, mass, parent body, how far the joint ma
   ['hips', [.16, .1, .12], 9, null, 0], ['chest', [.18, .15, .13], 10, 'hips', .5], ['head', [.2, .22, .2], 5, 'chest', .6],
   ...['L', 'R'].flatMap(s => [['upperarm' + s, [.055, .11, .055], 1.8, 'chest', 1.4], ['forearm' + s, [.05, .13, .05], 1.4, 'upperarm' + s, 1.1], ['thigh' + s, [.085, .12, .085], 4, 'hips', .9], ['shin' + s, [.08, .16, .1], 3, 'thigh' + s, 1]]),
 ];
-const X = new THREE.Vector3(1, 0, 0), Z = new THREE.Vector3(0, 0, 1), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), q3 = new THREE.Quaternion(), v1 = new THREE.Vector3(), v2 = new THREE.Vector3();
+const Y = new THREE.Vector3(0, 1, 0), X = new THREE.Vector3(1, 0, 0), Z = new THREE.Vector3(0, 0, 1), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), q3 = new THREE.Quaternion(), v1 = new THREE.Vector3(), v2 = new THREE.Vector3();
 class Spring { constructor(k, c) { this.k = k; this.c = c; this.x = this.v = 0; } to(t, dt) { for (let i = 0; i < 4; i++) { const h = dt / 4; this.v += (this.k * (t - this.x) - this.c * this.v) * h; this.x += this.v * h; } return this.x; } }
 
 export class Kip {
@@ -29,11 +29,18 @@ export class Kip {
       if (o.isSkinnedMesh) {
         const map = o.material.map; map.anisotropy = 8; o.castShadow = o.receiveShadow = true; o.frustumCulled = false;
         if (id !== 'kip') { const hair = /hair/.test(o.material.name); return o.material = patch(new THREE.MeshLambertMaterial({ map, alphaTest: hair ? .4 : 0, side: hair ? THREE.DoubleSide : THREE.FrontSide }), { rim: .1, wet: .4 }); }
-        o.material = patch(new THREE.MeshLambertMaterial({ map }), { rim: .5, extra: s => { Object.assign(s.uniforms, this.dye); s.fragmentShader = 'uniform float uDye;uniform vec3 uA,uB,uC;\n' + s.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+        const dye = s => { Object.assign(s.uniforms, this.dye); s.fragmentShader = 'uniform float uDye;uniform vec3 uA,uB,uC;\n' + s.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
           if(uDye>.5){vec3 g=pow(max(diffuseColor.rgb,0.),vec3(.4545));float hi=max(g.r,max(g.g,g.b)),lo=min(g.r,min(g.g,g.b)),d=max(hi-lo,1e-4),s=d/max(hi,1e-4);
-          float h=(hi==g.r?mod((g.g-g.b)/d,6.):hi==g.g?(g.b-g.r)/d+2.:(g.r-g.g)/d+4.)/6.;float k=smoothstep(.56,.68,s);
+          float h=(hi==g.r?mod((g.g-g.b)/d,6.):hi==g.g?(g.b-g.r)/d+2.:(g.r-g.g)/d+4.)/6.;float k=smoothstep(.51,.58,s);
+          #ifdef USE_ROUGHNESSMAP
+          k*=step(.2,texture2D(roughnessMap,vMapUv).g); // not his eyes
+          #endif
+         
           float a=k*smoothstep(.09,.105,h)*smoothstep(.17,.15,h),b=k*smoothstep(.53,.545,h)*smoothstep(.65,.62,h),c=k*smoothstep(.42,.45,h)*smoothstep(.53,.515,h);
-          diffuseColor.rgb=mix(diffuseColor.rgb,uA*pow(hi/.98,2.2),a);diffuseColor.rgb=mix(diffuseColor.rgb,uB*pow(hi/.74,2.2),b);diffuseColor.rgb=mix(diffuseColor.rgb,uC*pow(hi/.64,2.2),c);}`); } });
+          diffuseColor.rgb=mix(diffuseColor.rgb,uA*pow(hi/.84,2.2),a);diffuseColor.rgb=mix(diffuseColor.rgb,uB*pow(hi/.58,2.2),b);diffuseColor.rgb=mix(diffuseColor.rgb,uC*pow(hi/.50,2.2),c);}`); }, src = o.material, body = shiny(new THREE.MeshStandardMaterial({ map, roughnessMap: src.roughnessMap, metalnessMap: src.roughnessMap, metalness: 1, bumpMap: src.roughnessMap, bumpScale: .005 }), 1); if (src.roughnessMap) src.roughnessMap.anisotropy = 4;
+        // skin lets a little light through; everything he wears gets darker and glossier in the rain
+        o.material = patch(body, { rim: .1, wet: .35, key: 'kip', extra: s => { dye(s); s.fragmentShader = s.fragmentShader.replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nif(roughnessFactor>.2)roughnessFactor=mix(roughnessFactor,.34,uWet*.6);').replace('#include <opaque_fragment>', 'float sk_=smoothstep(.12,.3,diffuseColor.r-diffuseColor.b)*smoothstep(.75,.5,roughnessFactor)*step(.3,roughnessFactor);outgoingLight+=diffuseColor.rgb*vec3(.55,.16,.08)*sk_*pow(1.-saturate(dot(normal,normalize(vViewPosition))),2.);\n#include <opaque_fragment>'); } });
+        this.face = o; this.fur = this.coat(o, dye, map);
       }
     });
     for (const k in R.bones) R.rest[k] = { q: R.bones[k].quaternion.clone(), p: R.bones[k].position.clone() };
@@ -50,7 +57,7 @@ export class Kip {
 
   // p: the player in the rules; s: seconds of game time
   run(sim, dt, slope) {
-    const p = sim.p, v = sim.speed || 13, B = this.bones; if (this.doll) this.stand();
+    const p = sim.p, v = sim.speed || 13, B = this.bones; if (this.doll) this.stand(); this.undo();
     const ax = (p.x - this.px) / Math.max(dt, 1e-3); this.px = p.x; const gx = clamp((ax - this.vx) * .5, -20, 20); this.vx = lerp(this.vx, ax, 1 - Math.exp(-14 * dt));
     if (sim.on.glider > 0) this.play('Glide', .2); else if (p.roll > 0) { this.play('Roll', .06); } else if (!p.ground) { if (this.cur !== 'Jump' && (p.vy > 2 || p.air > .12)) this.play('Jump', .09); } else if (!(this.cur === 'Trip' && this.act.Trip.isRunning())) this.play('Run', .1);
     const sk = this.sk = lerp(this.sk || 0, sim.on.skates > 0 && p.ground ? 1 : 0, 1 - Math.exp(-6 * dt)); // long gliding strides, crouched and swaying from foot to foot
@@ -66,11 +73,46 @@ export class Kip {
   lace(geo, mat) { this.skate = [geo, mat]; for (const k in this.rigs) this.fit(this.rigs[k]); this.wheels = this.rig.wheels; }
   fit(R) { R.model.updateMatrixWorld(true); const big = R === this.rigs.kip ? 1 : .8; R.wheels = ['L', 'R'].map(s => { const b = R.bones['foot' + s], m = new THREE.Mesh(...this.skate); b.getWorldPosition(v1); m.position.set(v1.x, 0, v1.z); m.scale.set(big, 1, big); m.castShadow = true; m.frustumCulled = false; m.visible = false; m.updateMatrixWorld(true); b.attach(m); return m; }); } // skates, fitted in the rest pose
   hit(vy) { this.squash.v += clamp(-vy * .55, 0, 13); } // landing: momentum goes into the knees
-  wag(dt, side, up) { this.model.updateMatrixWorld(true); let s = side, u = up; this.tail.forEach(([a, b], i) => { const bone = this.bones['tail' + i]; if (!bone) return; s = a.to(s, dt); u = b.to(u, dt); q2.setFromEuler(new THREE.Euler(u * .55, 0, s * .8)); bone.quaternion.multiply(q2); }); }
-  pose(dt) { this.mix.update(dt); this.wag(dt, 0, 0); } // menus
+  // Fur: the same skin drawn again and again, each time a little further out and with fewer strands left.
+  coat(o, dye, map, N = 11) {
+    const G = o.geometry, F = G.attributes.color, I = G.index.array, keep = [], len = new Float32Array(F.count); for (let i = 0; i < F.count; i++) len[i] = F.getX(i); for (let i = 0; i < I.length; i += 3) if (len[I[i]] + len[I[i + 1]] + len[I[i + 2]] > .6) keep.push(I[i], I[i + 1], I[i + 2]);
+    const g = new THREE.BufferGeometry(); for (const k in G.attributes) if (k !== 'color') g.setAttribute(k, G.attributes[k]); g.setAttribute('furry', new THREE.BufferAttribute(len, 1)); g.morphAttributes = G.morphAttributes; g.morphTargetsRelative = G.morphTargetsRelative; g.setIndex(keep); const out = [];
+    for (let i = 1; i <= N; i++) {
+      const h = { value: i / N }, m = patch(new THREE.MeshLambertMaterial({ map }), { rim: .1, wet: .3, key: 'fur', extra: s => { s.uniforms.uShell = h; dye(s); s.vertexShader = 'attribute float furry;uniform float uShell,uWet;varying float vFur;\n' + s.vertexShader.replace('vOp=position;', 'vOp=position;vFur=furry;transformed+=(normal*.024+vec3(0.,-.015*uShell,0.)+.004*sin(vec3(position.yzx*60.+uTime*3.)))*uShell*smoothstep(.2,.9,furry)*(1.-.35*uWet);');
+        s.fragmentShader = 'uniform float uShell;varying float vFur;\n' + s.fragmentShader.replace('#include <map_fragment>', `
+          vec2 c_=vMapUv*760.;float lv=max(0.,ceil(log2(max(length(dFdx(c_)),length(dFdy(c_)))*1.1)));c_/=exp2(lv);c_+=(texture2D(uNoise,vMapUv*14.).rg-.5)*2.2*uShell;vec2 id_=floor(c_);float h_=fract(sin(dot(id_,vec2(12.9898,78.233)))*43758.5453),h2_=fract(h_*57.3);
+          float r_=length(fract(c_)-.5-(vec2(h2_,fract(h_*91.7))-.5)*.4);if(vFur<.25+.5*h2_||h_*1.08<uShell*.96||r_>mix(.62,.16,uShell/max(h_,.05)))discard;
+          #include <map_fragment>
+          diffuseColor.rgb*=mix(.8,2.15,uShell)*(.7+.6*h2_);diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(1.35,1.12,.8),uShell*h_*.6);`); } });
+      const M = new THREE.SkinnedMesh(g, m); M.bind(o.skeleton, o.bindMatrix); M.morphTargetInfluences = o.morphTargetInfluences; M.morphTargetDictionary = o.morphTargetDictionary; M.frustumCulled = false; M.receiveShadow = true; M.position.copy(o.position); M.quaternion.copy(o.quaternion); M.scale.copy(o.scale); out.push(M);
+    }
+    queueMicrotask(() => out.forEach(M => o.parent.add(M))); return out;
+  }
+  wince(t, dt) { const D = this.face?.morphTargetDictionary, M = this.face?.morphTargetInfluences; if (!D) return; const hit = clamp(1.2 - t); M[D.blink] = hit > .3 ? 1 : damp(M[D.blink], .3, 6, dt); M[D.worry] = 1; M[D.open] = damp(M[D.open], .55 * hit + .1, 9, dt); M[D.smile] = 0; } // eyes screwed shut, then dazed
+  thin() { this.fur.forEach((m, i) => { if (i % 2 === 0) m.visible = false; }); } // for slower phones
+
+  // ---------- his face ----------
+  // c: { fear, joy, effort, pain } 0 to 1, back: look over his shoulder, look: [x, y] what he is looking at, -1 to 1
+  feel(dt, c = {}) {
+    const f = this.mind ||= { blink: 0, next: 1, dart: 0, gx: 0, gy: 0, ty: 0, tx: 0, pant: 0, v: {}, yaw: new Spring(70, 14), nod: new Spring(70, 14), tilt: new Spring(40, 11) }, { fear = 0, joy = 0, effort = 0, pain = 0, back = 0, look } = c, V = f.v;
+    f.next -= dt; if (f.next < 0) { f.blink = 1; f.next = Math.random() < .18 ? .22 : (1.2 + Math.random() * 3.6) * (fear > .5 ? .6 : 1); } f.blink = Math.max(0, f.blink - dt / .17); const lid = Math.sin(Math.PI * clamp(f.blink)) ** .7;
+    f.dart -= dt; if (f.dart < 0) { f.dart = .4 + Math.random() * (fear > .5 ? .7 : 2.2); f.tx = (Math.random() - .5) * .7; f.ty = (Math.random() - .6) * .5; } const wx = clamp((look ? look[0] : 0) + f.tx * (look ? .25 : 1) + back * .5, -1, 1), wy = clamp((look ? look[1] : 0) + f.ty * (look ? .25 : 1), -1, 1); f.gx = damp(f.gx, wx, 28, dt); f.gy = damp(f.gy, wy, 28, dt);
+    f.pant += dt * (5 + 5 * effort + 4 * fear); const puff = .5 + .5 * Math.sin(f.pant), goal = { blink: 0, wide: clamp(.1 + fear * .9 - pain), open: clamp(effort * (.12 + .34 * puff) + fear * (.35 + .25 * puff) + joy * .35 + pain * .5), smile: clamp(joy + .12 - fear), worry: clamp(fear + pain - joy * .4 + effort * .15) };
+    for (const k in goal) V[k] = damp(V[k] || 0, goal[k], 11, dt); const D = this.face?.morphTargetDictionary, M = this.face?.morphTargetInfluences; if (D) { const shut = Math.max(lid, pain * .9, .17 * (1 - fear) * (1 - back)); for (const k of ['wide', 'open', 'smile', 'worry']) M[D[k]] = V[k]; M[D.blink] = shut; M[D.wide] *= 1 - shut; M[D.lookX] = f.gx * .75; M[D.lookY] = f.gy; }
+    // the head follows the eyes, a moment later
+    const B = this.bones, yaw = f.yaw.to(back * 1.95 + (look ? look[0] * .5 : f.gx * .12), dt), nod = f.nod.to((look ? -look[1] * .3 : 0) - back * .1 + (c.nod || 0), dt), tilt = f.tilt.to(c.tilt || 0, dt);
+    this.keep(['chest', 'neck', 'head']); this.model.updateMatrixWorld(true); this.world(B.chest, Y, yaw * .3); this.world(B.neck, Y, yaw * .3); B.chest.updateMatrixWorld(true); this.world(B.head, Y, yaw * .4); this.root.getWorldQuaternion(q3); q3.multiply(this.turn.quaternion); const side = v2.set(1, 0, 0).applyQuaternion(q3); this.world(B.head, side, nod); this.world(B.head, v2.set(0, 0, 1).applyQuaternion(q3), tilt);
+    return puff;
+  }
+  // Whatever is added on top of a clip is taken off again before the next frame, or it would pile up.
+  keep(names) { const K = this.kept ||= new Map(); for (const n of names) if (this.bones[n] && !K.has(n)) K.set(n, this.bones[n].quaternion.clone()); }
+  undo() { if (this.kept) { for (const [n, q] of this.kept) this.bones[n].quaternion.copy(q); this.kept.clear(); } }
+  wag(dt, side, up) { this.keep([0, 1, 2, 3, 4, 5].map(i => 'tail' + i)); this.model.updateMatrixWorld(true); let s = side, u = up; this.tail.forEach(([a, b], i) => { const bone = this.bones['tail' + i]; if (!bone) return; s = a.to(s, dt); u = b.to(u, dt); q2.setFromEuler(new THREE.Euler(u * .55, 0, s * .8)); bone.quaternion.multiply(q2); }); }
+  pose(dt) { this.undo(); this.mix.update(dt); this.wag(dt, 0, 0); } // menus
 
   // ---------- rigid bodies ----------
   fall(phys, v, blocks) { // v: his velocity at the moment of impact
+    this.kept?.clear();
     this.act[this.cur].paused = true; this.mix.update(0); for (const k in this.rest) if (!/hips/.test(k)) this.bones[k].position.copy(this.rest[k].p); this.root.updateMatrixWorld(true);
     const d = this.doll = { phys, bodies: {}, joints: [], t: 0 }, w = phys.world;
     const next = { hips: 'spine', chest: 'neck', upperarmL: 'forearmL', upperarmR: 'forearmR', forearmL: 'handL', forearmR: 'handR', thighL: 'shinL', thighR: 'shinR', shinL: 'footL', shinR: 'footR' };
@@ -92,7 +134,7 @@ export class Kip {
     }
     return v1.set(d.bodies.chest.position.x, d.bodies.chest.position.y, d.bodies.chest.position.z + d.phys.shift);
   }
-  stand() { const d = this.doll; if (!d) return; for (const j of d.joints) d.phys.world.removeConstraint(j); for (const n in d.bodies) d.phys.world.removeBody(d.bodies[n]); this.doll = null; for (const k in this.rest) { this.bones[k].position.copy(this.rest[k].p); this.bones[k].quaternion.copy(this.rest[k].q); } for (const n in this.act) { this.act[n].paused = false; this.act[n].stop(); } const c = this.cur; this.cur = null; this.play(c === 'Idle' ? 'Idle' : 'Run', 0); }
+  stand() { const d = this.doll; if (!d) return; this.kept?.clear(); for (const j of d.joints) d.phys.world.removeConstraint(j); for (const n in d.bodies) d.phys.world.removeBody(d.bodies[n]); this.doll = null; for (const k in this.rest) { this.bones[k].position.copy(this.rest[k].p); this.bones[k].quaternion.copy(this.rest[k].q); } for (const n in this.act) { this.act[n].paused = false; this.act[n].stop(); } const c = this.cur; this.cur = null; this.play(c === 'Idle' ? 'Idle' : 'Run', 0); }
 }
 
 // The rigid-body world: gravity, a floor, whatever Kip crashes into, and flying wreckage. It lives in track space; shift moves it to screen space.

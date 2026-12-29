@@ -127,14 +127,15 @@ def face(p):
     if y < -.2:
         for sx in (-.175, .175): p.y += .035 * gauss(math.hypot(x - sx, (z - 4.13) * .9), .13)   # eye sockets
         p.y -= .03 * gauss(z - 4.31, .05) * gauss(ax - .18, .16)                              # brow ridge
-        smile = 3.77 + 1.5 * x * x; p.y += .028 * gauss(z - smile, .018) * (ax < .27)          # mouth line
+        smile = kip_paint.lip(x); p.y += .028 * gauss(z - smile, .018) * (ax < .27)          # mouth line
         for sx in (-.04, .04): p.y += .03 * gauss(math.hypot(x - sx, z - 4.02), .022)          # nostrils
     return p
-fuse('head', skull, H, .028, 5200, 7, 1.75, face)
+fuse('head', skull, H, .022, 11000, 9, 1.75, face)
+LID = {}
 def eye(s, side):
     ball('eye.' + side, (s * .175, -.475, 4.13), (.14, .09, .165), H, 22, 14, 2.2, rot=Euler((.05, 0, s * .16)))
     lid = loft('lid.' + side, [(0, 0, .52, .855, .855), (0, 0, .72, .7, .7), (0, 0, .92, .4, .4), (0, 0, 1, .05, .05)], H, 7, 22, scale=1.3)
-    M = Matrix.Translation((s * .175, -.472, 4.13)) @ Euler((-.08, s * .1, s * .16)).to_matrix().to_4x4() @ Matrix.Diagonal((.156, .108, .18, 1)); lid.data.transform(M)
+    M = Matrix.Translation((s * .175, -.472, 4.13)) @ Euler((-.08, s * .1, s * .16)).to_matrix().to_4x4() @ Matrix.Diagonal((.156, .108, .18, 1)); lid.data.transform(M); LID[s] = M
     tube('brow.' + side, [(s * .07, -.57, 4.365), (s * .19, -.57, 4.435), (s * .33, -.47, 4.37)], [.026, .042, .014], H, 9, 8, 1.2)
     def dish(p):  # an ear: a thick saucer with a hollow facing forward
         x, y, z = p; d = math.hypot(x, z); return (x, y + (1.25 * gauss(d, .62) if y < 0 else 0) + .25 * gauss(d - .1, .2), z)
@@ -291,7 +292,9 @@ for ob in parts:
     if vol < 0: me.flip_normals()  # everything faces outwards
     me.polygons.foreach_set('use_smooth', [True] * len(me.polygons))
 
-# ---------------------------------------------------------------- texture space: parts seen up close get more of it
+# ---------------------------------------------------------------- texture space: parts seen up close get more of it; everything furry gets the same, so the strands match
+for ob in parts:
+    if ob.name.split('.')[0] in ('fur', 'tuft', 'brow', 'neck', 'arm', 'ankle', 'tail'): ob['uvscale'] = 1.75
 for ob in parts:
     bpy.ops.object.select_all(action='DESELECT'); ob.select_set(True); C.view_layer.objects.active = ob; ob.data.uv_layers.new(name='UVMap')
     bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.uv.smart_project(angle_limit=1.25, island_margin=.0); bpy.ops.uv.average_islands_scale(); bpy.ops.object.mode_set(mode='OBJECT')
@@ -318,12 +321,38 @@ def bake(kind, attr=None, samples=1):
 bpy.ops.object.select_all(action='DESELECT'); body.select_set(True); C.view_layer.objects.active = body
 pos, par = bake('EMIT', 'pos'), bake('EMIT', 'par')
 sc.world = D.worlds.new('w'); sc.world.light_settings.distance = .5; ao = bake('AO', samples=48 if S >= 1024 else 16)
-rgb = kip_paint.paint(pos[..., :3], par[..., :3], ao[..., 0], PID, np.array(CAP.inverted()))
+rgb, fx = kip_paint.paint(pos[..., :3], par[..., :3], ao[..., 0], PID, np.array(CAP.inverted()))
 img = D.images.new('kip', S, S, alpha=False); px = np.ones((S, S, 4), 'f'); px[..., :3] = rgb; img.pixels.foreach_set(px.ravel()); img.update()
 img.filepath_raw = os.path.join(args.preview or '/tmp', 'kip_atlas.png'); img.file_format = 'PNG'; img.save(); img.pack()
+imf = D.images.new('kip_fx', S, S, alpha=False); imf.colorspace_settings.name = 'Non-Color'; px[..., :3] = fx[..., :3]; imf.pixels.foreach_set(px.ravel()); imf.update(); imf.filepath_raw = os.path.join(args.preview or '/tmp', 'kip_fx.png'); imf.file_format = 'PNG'; imf.save(); imf.pack()  # relief, roughness, metal
 nt.nodes.clear(); outn = nt.nodes.new('ShaderNodeOutputMaterial'); bs = nt.nodes.new('ShaderNodeBsdfPrincipled'); tx = nt.nodes.new('ShaderNodeTexImage'); tx.image = img
-bs.inputs['Roughness'].default_value = .8; bs.inputs['Metallic'].default_value = 0; nt.links.new(tx.outputs[0], bs.inputs['Base Color']); nt.links.new(bs.outputs[0], outn.inputs[0])
-for n in ('pos', 'par'): body.data.attributes.remove(body.data.attributes[n])
+tf = nt.nodes.new('ShaderNodeTexImage'); tf.image = imf; sp = nt.nodes.new('ShaderNodeSeparateColor'); nt.links.new(tf.outputs[0], sp.inputs[0]); nt.links.new(sp.outputs['Green'], bs.inputs['Roughness']); nt.links.new(sp.outputs['Blue'], bs.inputs['Metallic']); nt.links.new(tx.outputs[0], bs.inputs['Base Color']); nt.links.new(bs.outputs[0], outn.inputs[0])
+
+# ---------------------------------------------------------------- how much fur grows at each vertex, and the faces he can pull
+me = body.data; nv = len(me.vertices); li = np.zeros(len(me.loops), int); me.loops.foreach_get('vertex_index', li); uv = np.zeros(len(me.loops) * 2, 'f'); me.uv_layers[0].data.foreach_get('uv', uv); uv = (uv.reshape(-1, 2) * S).astype(int).clip(0, S - 1)
+fur = np.ones(nv, 'f'); np.minimum.at(fur, li, fx[uv[:, 1], uv[:, 0], 3]); a = me.color_attributes.new('fur', 'FLOAT_COLOR', 'POINT'); q = np.ones((nv, 4), 'f'); q[:, 0] = q[:, 1] = q[:, 2] = fur; a.data.foreach_set('color', q.ravel()); me.color_attributes.active_color = a
+buf = np.zeros(nv * 4, 'f'); me.attributes['par'].data.foreach_get('color', buf); part = np.rint(buf.reshape(-1, 4)[:, 0] * 64).astype(int)
+co = np.array([v.co[:] for v in me.vertices]); st = lambda a, b, x: (lambda t: t * t * (3 - 2 * t))(np.clip((x - a) / (b - a), 0, 1)); is_ = lambda n: part == PID[n]
+def key(name, new):
+    if not me.shape_keys: body.shape_key_add(name='Basis')
+    k = body.shape_key_add(name=name, from_mix=False); k.data.foreach_set('co', new.astype('f').ravel())
+def lids(lo):  # the lower edge of the upper lid, from 1 (open wide) to -1 (shut)
+    out = co.copy()
+    for s, M in LID.items():
+        m = is_('lid') & (co[:, 0] * s > 0); I = np.array(M.inverted()); q = co[m] @ I[:3, :3].T + I[:3, 3]; z = np.clip(q[:, 2], .3, 1); z2 = lo + (z - .52) / .48 * (1 - lo); r = np.sqrt(np.clip(1 - z2 ** 2, 0, 1)); h = np.hypot(q[:, 0], q[:, 1]) + 1e-6
+        q = np.stack([q[:, 0] / h * r, q[:, 1] / h * r, z2], 1); A = np.array(M); out[m] = q @ A[:3, :3].T + A[:3, 3]
+    return out
+def gaze(ax, ang):
+    out = co.copy()
+    for s in (1, -1):
+        m = is_('eye') & (co[:, 0] * s > 0); M = Matrix.Translation((s * .175, -.475, 4.13)) @ Euler((.05, 0, s * .16)).to_matrix().to_4x4() @ Matrix.Diagonal((.14, .09, .165, 1)); I = np.array(M.inverted()); q = co[m] @ I[:3, :3].T + I[:3, 3]; q = q @ np.array(Matrix.Rotation(ang, 3, ax)).T; A = np.array(M); out[m] = q @ A[:3, :3].T + A[:3, 3]
+    return out
+key('blink', lids(-.8)); w = lids(.74); b = is_('brow'); w[b, 2] += .045; key('wide', w); key('lookX', gaze('Z', .5)); key('lookY', gaze('X', -.4))
+X, Y, Z = co.T; aX = np.abs(X); d = Z - kip_paint.lip(X); front = st(-.18, -.36, Y); hd = is_('head') | is_('fur')
+o = co.copy(); low = st(.012, -.03, d) * st(.36, .2, aX) * front * hd; o[:, 2] -= .105 * low * st(3.42, 3.6, Z + .1); o[:, 1] += .035 * low; band = np.exp(-(d / .03) ** 2) * st(.25, .14, aX) * front * is_('head'); o[:, 1] += .1 * band; o[:, 2] += .012 * st(-.01, .03, d) * st(.12, .04, d) * st(.25, .1, aX) * front * is_('head'); key('open', o)
+o = co.copy(); c = np.exp(-((aX - .25) / .09) ** 2 - (d / .11) ** 2) * front * is_('head'); o[:, 2] += .065 * c; o[:, 0] += np.sign(X) * .03 * c; ck = np.exp(-((aX - .3) / .1) ** 2 - ((Z - 3.98) / .09) ** 2) * front * is_('head'); o[:, 1] -= .028 * ck; o[:, 2] += .02 * ck; key('smile', o)
+o = co.copy(); t = st(.05, .33, aX); o[b, 2] += (.06 - .1 * t[b]); o[b, 1] -= .008; o[:, 2] -= .035 * c; key('worry', o)
+for n in ('pos', 'par'): me.attributes.remove(me.attributes[n])
 
 # ---------------------------------------------------------------- bind, scale, animate, export
 md = body.modifiers.new('Armature', 'ARMATURE'); md.object = rig; body.parent = rig
@@ -337,7 +366,7 @@ if args.out:
     rig.animation_data.action = None
     for b in rig.pose.bones: b.matrix_basis.identity()
     bpy.ops.object.select_all(action='DESELECT'); rig.select_set(True); body.select_set(True)
-    bpy.ops.export_scene.gltf(filepath=glb, export_format='GLB', use_selection=True, export_animation_mode='ACTIONS', export_image_format='JPEG', export_jpeg_quality=88, export_yup=True, export_force_sampling=True, export_optimize_animation_size=True)
+    bpy.ops.export_scene.gltf(filepath=glb, export_format='GLB', use_selection=True, export_animation_mode='ACTIONS', export_image_format='JPEG', export_jpeg_quality=88, export_vertex_color='ACTIVE', export_morph=True, export_morph_normal=True, export_try_sparse_sk=True, export_yup=True, export_force_sampling=True, export_optimize_animation_size=True)
     if args.out.endswith('.json'):   # base64 in JSON: some hosts will not serve .glb
         import base64; open(args.out, 'w').write('{"glb":"' + base64.b64encode(open(glb, 'rb').read()).decode() + '"}'); os.remove(glb)
     print('OUT', os.path.getsize(args.out) // 1024, 'KB; set KIP_BYTES in js/main.js to', os.path.getsize(args.out))

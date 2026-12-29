@@ -24,6 +24,12 @@ Swipe or use the arrow keys to change lane, jump and roll. Coins, upgrades and o
 
 Kip is the only runner. To add another, `python mixamo.py character.fbx ../assets/name.json` (in `blender/`, needs `numpy` too) turns a Mixamo character into a runner with Kip's skeleton and moves. Then give it a line in `OUTFITS` (`js/kip.js`) with `file: 'assets/name.json'`. Keep the file out of this public repository: Mixamo's licence does not let the character itself be passed on.
 
+## Look
+
+- `js/film.js` draws the scene in high range, then adds contact shadows, focus, sun shafts, glow, colour grading, grain and drops on the lens. It also holds the soft dust and breath (`Smoke`) and what metal reflects.
+- Kip's fur is his own skin drawn in shells (`coat` in `js/kip.js`). His face is seven shape keys made in `blender/kip.py`: blink, wide, lookX, lookY, open, smile and worry; `feel` moves them, and `alive` in `js/main.js` decides what he is feeling.
+- If frames take longer than 24 ms, the game drops contact shadows first, then sharpness, then sun shafts and half the fur, then leaf shadows.
+
 ## Checks
 
 `node runner/tests/sim.test.js [how many tracks] [first track]` tests the rules, then searches each generated track for a safe way through at human input speed (one move every 0.3 s). Default is 3 tracks, about 10 seconds each.

@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 export { THREE };
 export const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)), lerp = (a, b, t) => a + (b - a) * t, damp = (a, b, k, dt) => lerp(a, b, 1 - Math.exp(-k * dt));
+export const SHINY = []; // materials that mirror their surroundings; the weather dims them all together
+export const shiny = (m, k = 1) => { m.userData.k = k; SHINY.push(m); return m; };
 export const TAU = Math.PI * 2;
 
 // Shared by every material: time for swaying leaves, and how much the world curves away.

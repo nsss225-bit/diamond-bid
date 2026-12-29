@@ -2,9 +2,10 @@
 import numpy as np, math
 from PIL import Image, ImageDraw, ImageFilter
 
+lip = lambda x: 3.77 + .85 * x * x  # the line his mouth follows
 hexc = lambda h: np.array([int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)], 'f')
-FUR, FUR2, SKIN, SKIN2 = hexc('7a452b'), hexc('4c2918'), hexc('efb58c'), hexc('d98f68')
-TEAL, RED, YEL, BLUE, NAVY = hexc('2fa39d'), hexc('d9474a'), hexc('fbbd1c'), hexc('2f7fbd'), hexc('235f93')
+FUR, FUR2, SKIN, SKIN2 = hexc('7a4a2c'), hexc('452819'), hexc('d9a181'), hexc('b67a5c')
+TEAL, RED, YEL, BLUE, NAVY = hexc('2b8481'), hexc('b83c3a'), hexc('dfa220'), hexc('30699a'), hexc('224e76')
 CREAM, DENIM, DENIM2, LEATH, BLACK = hexc('f6efdc'), hexc('4d7ba3'), hexc('9dbdd3'), hexc('75553a'), hexc('2b2a30')
 
 def noise(p, f, seed=0):
@@ -67,11 +68,13 @@ def paint(pos, par, ao, PID, capinv):
     j = (strand - .5) * .09 + (n2 - .5) * .06; e = np.minimum(np.hypot((ax - .165) / .215, (z - 4.14) / .235), np.hypot(ax / .355, (z - 3.85) / .33)); e = np.where((ax < .16) & (z > 3.9) & (z < 4.2), np.minimum(e, .8), e)
     face = (1 - step(.95, 1.03, e + j * 1.6)) * (y < -.12); c = mix(fur, skin, face)
     c = mix(c, hexc('ee8f74'), .42 * np.exp(-((ax - .27) ** 2 + (z - 3.95) ** 2) / .008) * face); c = mix(c, hexc('f8cda8'), .45 * np.exp(-(ax ** 2 / .05 + (z - 3.9) ** 2 / .012)) * face)
-    smile = np.exp(-((z - (3.77 + 1.5 * ax * ax)) / .0125) ** 2) * step(.285, .25, ax) * (y < -.3); c = mix(c, hexc('5b2a1c'), .92 * smile)
+    wr = np.exp(-((np.sin(np.hypot((ax - .165) * .9, z - 4.12) * 95 + n1 * 5)) / .35) ** 2) * np.exp(-((np.hypot((ax - .165) * .9, z - 4.12) - .235) / .055) ** 2) * (z < 4.16)  # creases round the eyes
+    c = mix(c, SKIN2 * .62, .28 * wr * face); c = mix(c, SKIN2 * .7, .5 * step(.6, .78, noise(pos, 60, 11)) * face * np.exp(-((ax - .24) ** 2 + (z - 3.93) ** 2) / .02)); c = c * (1 - .16 * face * (noise(pos, 120, 12) - .5) * 2)[..., None]  # freckles, pores
+    smile = np.exp(-((z - lip(x)) / .0125) ** 2) * step(.285, .25, ax) * (y < -.3); lips = np.exp(-((z - lip(x)) / .035) ** 2) * step(.27, .2, ax) * (y < -.3); c = mix(c, hexc('a45f4e'), .4 * lips); c = mix(c, hexc('2a0f0c'), .95 * smile)
     c = mix(c, SKIN2 * .8, .45 * np.exp(-((z - 3.755) / .014) ** 2) * step(.1, .05, ax) * (y < -.3)); c = mix(c, hexc('4a2318'), np.exp(-(np.hypot(ax - .04, (z - 4.02) * 1.3) / .021) ** 4) * (y < -.5)); c = mix(c, SKIN2 * .85, .5 * face * np.exp(-((z - 4.305) / .02) ** 2))
     put(is_('head'), c); put(is_('lid'), mix(SKIN2 * .98, SKIN, V)); put(is_('brow'), mix(FUR2 * .75, FUR2, strand))
-    ex, ez = ax - .162, z - 4.125; r = np.hypot(ex, ez * .93); c = np.broadcast_to(hexc('fffdf6'), col.shape).copy(); c = mix(c, hexc('b9b4bd'), step(4.2, 4.28, z) * .6); c = mix(c, hexc('2c150c'), step(.1, .094, r)); c = mix(c, hexc('8a4b22'), step(.086, .08, r) * (.35 + .6 * step(.03, -.05, ez))); c = mix(c, hexc('120806'), step(.056, .051, r))
-    c = mix(c, 1.0, step(.026, .021, np.hypot(x - np.sign(x) * .162 + .03, ez - .035))); c = mix(c, 1.0, .8 * step(.012, .008, np.hypot(x - np.sign(x) * .162 - .03, ez + .036))); put(is_('eye'), c)
+    sd = np.sign(x); ex, ez = ax - .162, z - 4.125; r = np.hypot(ex, ez * .93); th = np.arctan2(ez, ex); fib = noise(np.stack([np.cos(th) * 3, np.sin(th) * 3, r * 9], -1), 6, 13) * .6 + noise(np.stack([np.cos(th) * 3, np.sin(th) * 3, r * 4], -1), 15, 14) * .4
+    c = np.broadcast_to(hexc('cdbba6'), col.shape).copy(); c = mix(c, hexc('7d5444'), .75 * step(.09, .145, np.abs(ex))); c = mix(c, hexc('8c7d78'), step(4.17, 4.27, z) * .65); c = mix(c, hexc('1d0f09'), step(.12, .106, r)); c = mix(c, mix(hexc('5a2c10'), hexc('c8802f'), np.clip(fib * 1.7 - .35, 0, 1)), step(.105, .092, r)); c = mix(c, hexc('dc9c45'), .45 * step(.066, .05, r) * (ez < .02)); c = mix(c, hexc('070303'), step(.05, .045, r)); put(is_('eye'), c)
     d = np.hypot((ax - .585) / .2, (z - 4.06) / .26); put(is_('ear'), mix(skin, SKIN2 * .82, (1 - step(.25, .72, d)) * step(.1, -.04, y) * .85))
     # cap: six panels, stitched, with a banana patch and scuffs
     q = np.concatenate([pos, np.ones((H, W, 1), 'f')], -1) @ capinv.T.astype('f'); th = np.degrees(np.arctan2(q[..., 1], q[..., 0])) % 360; k = np.floor((th + 90) % 360 / 60).astype(int); c = np.where((k % 2 == 0)[..., None], TEAL, RED)
@@ -105,5 +108,16 @@ def paint(pos, par, ao, PID, capinv):
     sm = np.minimum.reduce([np.abs(V - .2375) + (z < .245), np.abs(np.abs(V - .47 - (z - .3) * .5) - .085), np.abs(V - .625), np.abs(V - .765)]); c = c * (1 - .45 * np.exp(-(sm / .006) ** 2))[..., None]; top = np.abs(U - .25) < .075; c = np.where((top & (V > .3) & (V < .72))[..., None], TEAL * .8, c); put(is_('shoe'), c * (.92 + .14 * n2)[..., None])
     put(is_('sole'), mix(mix(np.broadcast_to(hexc('f3ecdd'), col.shape), hexc('c9b9a4'), .7 * step(.5, .75, n2)), hexc('b7a894') * (.75 + .35 * (np.sin(y * 70) > 0))[..., None], (z < .02).astype('f')) * (1 - .3 * np.exp(-((z - .085) / .008) ** 2))[..., None])
     put(is_('collar'), mix(np.broadcast_to(TEAL, col.shape), RED, step(.62, .635, z))); put(is_('tongue'), YEL); put(is_('lace'), hexc('fbf7ea'))
+    # a hard life: dust that climbs from his shoes, dirt in patches, colours the sun has taken, edges rubbed pale
+    cloth = is_('tee', 'jacket', 'sleeve', 'hood', 'jeans', 'cuff', 'cap', 'bill', 'strap', 'collar', 'shoe', 'sole', 'tongue', 'lace', 'trim', 'packstrap', 'string', 'belt', 'pouch', 'flap').astype('f'); grime = step(.52, .8, n1 * .45 + noise(pos, 11, 21) * .35 + n3 * .2); dusty = step(1.15, .0, z) * (.35 + .6 * n2)
+    g = col @ np.array([.3, .55, .15], 'f'); col = mix(col, g[..., None] * np.array([1.05, 1, .92], 'f'), .14 * cloth); col = mix(col, col * hexc('8a735a'), .62 * grime * cloth); col = mix(col, hexc('8b7355') * (.75 + .4 * n3)[..., None], np.clip(dusty * .62, 0, .7) * cloth)
+    streak = step(.62, .8, noise(pos, (34, 34, 5), 22)) * cloth * step(1.8, 3.2, z); col = mix(col, col * .72, .5 * streak)
+    # relief, roughness, metal, and how much fur grows
+    H1 = np.full((H, W), .5, 'f'); R1 = np.full((H, W), .85, 'f'); M1 = np.zeros((H, W), 'f'); furry = is_('fur', 'tuft', 'brow', 'neck', 'arm', 'ankle', 'tail').astype('f'); hd = is_('head'); furry = np.where(hd, 1 - face, furry); ears = is_('ear'); bare = np.where(hd, face, 0) + ears + is_('lid')
+    knit = .5 + .5 * np.sin(x * 210) * np.sin((y + z) * 210); twill = .5 + .5 * np.sin((x + y + z * 1.0) * 190); fold = noise(pos, (9, 9, 14), 23)
+    H1 = np.where(cloth > 0, .35 + .22 * weave + .16 * knit + .5 * (fold - .5), H1); H1 = np.where(is_('jeans', 'cuff'), .35 + .3 * twill + .5 * (fold - .5) + .15 * n3, H1); H1 = np.where(is_('belt', 'pouch', 'flap'), .4 + .35 * n3, H1); H1 = np.where(is_('sole'), .5 + .1 * n3, H1)
+    H1 = np.where(bare > .5, .5 + .22 * (noise(pos, 120, 12) - .5) - .28 * wr - .3 * smile + .12 * (n3 - .5), H1); H1 = np.where(furry > .5, .3 + .5 * strand, H1)
+    lum = col @ np.array([.3, .55, .15], 'f'); R1 = np.where(cloth > 0, .88 - .1 * grime, R1); R1 = np.where(is_('belt', 'pouch', 'flap'), .5 + .25 * n2, R1); R1 = np.where(bare > .5, .56 + .2 * n3 - .16 * np.where(hd, lips, 0), R1); R1 = np.where(furry > .5, .78, R1); R1 = np.where(is_('hand', 'cuffglove', 'wriststrap'), .62, R1); R1 = np.where(is_('sole'), .7, R1); R1 = np.where(is_('eye'), .05, R1)
+    metal = is_('buckle', 'stud', 'button'); R1 = np.where(metal, .32 + .3 * n2, R1); M1 = np.where(is_('buckle', 'stud'), 1., M1); fx = np.clip(np.stack([H1, R1, M1, furry], -1), 0, 1).astype('f')
     # baked-in soft shade, tinted warm so it never goes grey
-    a = np.clip(ao, 0, 1) ** .85; a = np.where(is_('eye'), .75 + .25 * a, a); return np.clip(col * (hexc('6e4450') * (1 - a[..., None]) + a[..., None]), 0, 1).astype('f')
+    a = np.clip(ao, 0, 1) ** .85; a = np.where(is_('eye'), .75 + .25 * a, a); return np.clip(col * (hexc('5a3c40') * (1 - a[..., None]) + a[..., None]), 0, 1).astype('f'), fx

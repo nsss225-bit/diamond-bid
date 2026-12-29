@@ -14,5 +14,9 @@ def render(rig, body, out, clips, only=None):
         sc.frame_set(round(t * clips[act]) if act else 0); a = math.radians(ang); d = Vector((math.sin(a) * math.cos(up), -math.cos(a) * math.cos(up), math.sin(up))); cam.data.ortho_scale = scale; cam.location = Vector((0, 0, z)) + d * 6; cam.rotation_euler = (-d).to_track_quat('-Z', 'Y').to_euler()
         l.rotation_euler = (-(d + Vector((math.cos(a) * -.6, math.sin(a) * -.6, .9)))).to_track_quat('-Z', 'Y').to_euler(); sc.render.filepath = os.path.join(out, name + '.png'); bpy.ops.render.render(write_still=True)
     for n, a in (('a_front', 0), ('b_front34', 35), ('c_side', 90), ('d_back', 180), ('e_back34', 145)): shot(n, a)
-    shot('f_face', 12, scale=.75, z=1.48)
+    K = body.data.shape_keys.key_blocks
+    for n, v in (('neutral', {}), ('blink', {'blink': 1}), ('smile', {'smile': 1, 'open': .35}), ('fear', {'wide': 1, 'worry': 1, 'open': .8}), ('look', {'lookX': 1}), ('up', {'lookY': 1})):
+        for k in K: k.value = v.get(k.name, 0)
+        shot('f_%s_face' % n, 14, scale=.75, z=1.48)
+    for k in K: k.value = 0
     for i, (n, a, act, t) in enumerate([('run0', 90, 'Run', .0), ('run1', 90, 'Run', .25), ('run2', 40, 'Run', .75), ('jump', 60, 'Jump', .45), ('roll', 90, 'Roll', .4), ('glide', 90, 'Glide', .2), ('crash', 40, 'Crash', .9), ('wave', 0, 'Wave', .5), ('cheer', 10, 'Cheer', .25)]): shot('p%d_%s' % (i, n), a, act, t, 2.4)
