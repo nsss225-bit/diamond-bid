@@ -15,8 +15,10 @@ async function run(browser, [name, width, height], k) {
   const shot = async t => { if (shots) { await page.evaluate(() => new Promise(r => requestAnimationFrame(() => r()))); await page.screenshot({ path: `${shots}/${name}-${t}.png`, animations: "disabled" }); } };
   await shot("lobby");
   await page.locator(`label:has(#rivals-${[5, 3, 5, 1][k]})`).click();
-  await page.locator("label:has(#level-easy)").click();
-  await page.getByRole("button", { name: "Deal me in" }).click();
+  await page.getByRole("button", { name: "Take 200" }).click();
+  ok(await page.locator(".purse .coins").innerText() === "1,200", name + ": the daily gift adds chips");
+  if (k === 3) { await page.locator("label:has(#room-friendly)").click(); await page.locator("label:has(#level-easy)").click(); }
+  await page.getByRole("button", { name: /Deal me in/ }).click();
   const seen = new Set(), once = async t => { if (!seen.has(t)) { seen.add(t); await shot(t); return true; } };
   const crowded = new Map(); let turns = 0;
   for (let n = 0; n < 3000; n++) {
@@ -51,9 +53,13 @@ async function run(browser, [name, width, height], k) {
   ok(await page.locator("dialog[open]").count() === 1, name + ": the match reaches a result");
   ok(!crowded.size, `${name}, things overlap: ${[...crowded.values()].join("; ")}`);
   await shot("result");
-  await page.getByRole("button", { name: "Change the table" }).click();
+  await page.getByRole("button", { name: "Back to the lobby" }).click();
   ok(await page.getByText(/of 1 played/).count() === 1, name + ": the record is kept");
-  await page.getByRole("button", { name: "Deal me in" }).click();
+  const wide = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth); ok(!wide, name + ": the lobby fits the width");
+  if (shots) { const h = await page.evaluate(() => document.querySelector(".lobby").scrollHeight); await page.setViewportSize({ width, height: h }); await shot("lobby-full"); await page.setViewportSize({ width, height }); }
+  await page.getByRole("button", { name: /Deal me in/ }).click(); await page.waitForSelector("[data-do=call]");
+  await page.getByRole("button", { name: "Leave the table" }).click(); await page.getByRole("button", { name: /New game/ }).click();
+  await page.getByRole("button", { name: "Go back to it" }).click(); await page.waitForSelector("[data-do=call]");
   await page.getByRole("button", { name: "How to play" }).click(); ok(await page.evaluate(() => document.querySelector("dialog").scrollTop) === 0, name + ": help opens at the top"); await shot("help");
   await page.getByRole("button", { name: "Got it" }).click();
   ok(!errors.length, `${name}: ${errors.join("; ")}`);

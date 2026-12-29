@@ -8,9 +8,11 @@ const esc = t => String(t).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const wait = ms => new Promise(r => setTimeout(r, ms));
 
 /* ---------- Saved choices, record and the match in progress ---------- */
-const store = { sound: true, char: "unicorn", rivals: 5, level: "normal", played: 0, wins: 0, biggest: 0, match: null };
+const store = { sound: true, char: "unicorn", rivals: 5, level: "normal", played: 0, wins: 0, biggest: 0, match: null, me: null };
 try { Object.assign(store, JSON.parse(localStorage.getItem(KEY)) || {}); } catch (e) { /* storage blocked: play without saving */ }
 if (!CHARS[store.char]) store.char = "unicorn";
+const me = store.me = { ...PROGRESS.fresh(), ...store.me }; // chips, level, goals: see progress.js
+const today = () => PROGRESS.dayKey();
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) { /* same */ } };
 
 let s = store.match;     // the match, or null
@@ -20,6 +22,7 @@ let raiseTo = 0;         // total bet chosen on the slider
 let drawn = { hand: 0, board: 0, open: false }; // what has already been animated
 
 /* ---------- Sound ---------- */
+const opened = Date.now();
 let ctx = null;
 function audio() {
   if (!store.sound) return null;
@@ -62,41 +65,124 @@ const ICON = {
   help: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 9a3 3 0 1 1 4.5 2.6c-1 .6-1.5 1.2-1.5 2.4M12 18v.01"/></svg>`,
   sound: () => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4h4l5 4V6l-5 4z"/><path d="${store.sound ? "M16.5 9a4 4 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11" : "M17 10l4 4M21 10l-4 4"}"/></svg>`,
 };
+const coins = n => `<span class="coins"><i class="chip"></i>${fmt(n)}</span>`;
 const list = a => a.length < 2 ? a.join("") : a.slice(0, -1).join(", ") + " and " + a[a.length - 1];
 const nth = n => ["", "1st", "2nd", "3rd", "4th", "5th", "6th"][n];
 /** A hand's name inside a sentence: "a straight, six high", "two pair, kings and fives". */
 const inWords = t => (/^(Pair|Straight|Flush|Full|Royal)/.test(t) ? "a " : "") + t[0].toLowerCase() + t.slice(1);
 
 /* ---------- Lobby ---------- */
+const radios = (name, opts) => `<div class="pick">${opts.map(([v, label]) => `<label><input type="radio" name="${name}" id="${name}-${v}" value="${v}" ${String(store[name]) === String(v) ? "checked" : ""}><span>${label}</span></label>`).join("")}</div>`;
+const LEVEL_WORDS = { easy: "Easy", normal: "Normal", hard: "Hard" };
+function levelHTML() {
+  const L = PROGRESS.levelOf(me.xp);
+  return `<div class="level"><b>Level ${L.level}</b><span class="bar"><i style="width:${100 * L.have / L.need}%"></i></span></div>`;
+}
+function giftHTML() {
+  const ready = PROGRESS.giftReady(me, today()), n = PROGRESS.GIFTS.length, at = me.gift.n % n, done = ready ? at : at || n;
+  return `<section class="gift"><div><h2>${ready ? "Your daily chips are here" : "Daily chips collected"}</h2>
+      <p>${ready ? "Miss a day and you keep your place." : `Next time: ${fmt(PROGRESS.giftSize(me))}, tomorrow or whenever you're back.`}</p></div>
+    ${ready ? `<button class="btn main" data-do="gift">Take ${fmt(PROGRESS.giftSize(me))}</button>` : ""}
+    <ol>${PROGRESS.GIFTS.map((g, k) => `<li class="${k < done ? "got" : k === at && ready ? "now" : ""}">${fmt(g)}</li>`).join("")}</ol></section>`;
+}
+function goalsHTML() {
+  PROGRESS.newDay(me, today());
+  return `<section><h2>Today's goals</h2><ul class="goals">${me.goals.list.map(g => { const d = PROGRESS.GOAL[g.id]; return `<li class="${g.done ? "done" : ""}"><span>${d.text}</span><b>${g.done ? "Done" : "+" + fmt(d.pay)}</b><span class="bar"><i style="width:${100 * g.n / d.need}%"></i></span><small>${g.n} of ${d.need}</small></li>`; }).join("")}</ul></section>`;
+}
+const ORDER = [8, 7, 6, 5, 4, 3, 2, 1, 0];
+function handsHTML() {
+  return `<section><h2>Hands you've won with</h2><p>${me.hands.filter(Boolean).length} of 9 collected</p><ul class="hands">${ORDER.map(c => { const [cards, n] = EXAMPLES[8 - c]; return `<li class="${me.hands[c] ? "" : "locked"}"><span>${cards.split(" ").map((x, j) => cardHTML(cardOf(x), j < n ? "" : "dim")).join("")}</span><b>${HAND_NAMES[c]}</b><small>${me.hands[c] ? `${fmt(me.hands[c])} won` : "Not yet"}</small></li>`; }).join("")}</ul></section>`;
+}
+function looksHTML() {
+  const lv = PROGRESS.levelOf(me.xp).level;
+  const row = (kind, title) => `<fieldset><legend>${title}</legend><div class="looks">${PROGRESS.LOOKS.filter(l => l.kind === kind).map(l => `<label><input type="radio" name="${kind}" id="${kind}-${l.id}" value="${l.id}" ${me[kind] === l.id ? "checked" : ""} ${l.at > lv ? "disabled" : ""}><span class="swatch ${kind === "back" ? "deck" : ""}" style="--a:${l.css[0]};--b:${l.css[1]}"></span><small>${l.at > lv ? `Level ${l.at}` : l.name}</small></label>`).join("")}</div></fieldset>`;
+  return `<section class="style"><h2>Your look</h2>${row("felt", "Table")}${row("back", "Card backs")}
+    <fieldset><legend>Play as <span id="who">${CHARS[store.char].name}</span></legend><div class="people">${Object.keys(CHARS).map(id => `<label><input type="radio" name="char" id="char-${id}" value="${id}" aria-label="${CHARS[id].name}" ${store.char === id ? "checked" : ""}>${faceHTML(id)}</label>`).join("")}</div></fieldset></section>`;
+}
+function roomsHTML() {
+  return `<fieldset><legend>Choose a room</legend><div class="rooms">${PROGRESS.ROOMS.map((q, k) => {
+    const open = PROGRESS.isOpen(me, q.id), short = me.chips < q.buyIn;
+    const about = !open ? `Win a game in the ${PROGRESS.ROOMS[k - 1].name.toLowerCase()} to open it` : !q.buyIn ? "Free, no prize" : `${LEVEL_WORDS[q.level]} opponents, <span data-prize="${q.buyIn}"></span> to the winner`;
+    return `<label><input type="radio" name="room" id="room-${q.id}" value="${q.id}" ${me.room === q.id ? "checked" : ""} ${open && !short ? "" : "disabled"}><span><b>${q.name}</b><small>${about}</small><em>${q.buyIn ? fmt(q.buyIn) : "Free"}</em></span></label>`;
+  }).join("")}</div></fieldset>`;
+}
 function lobby() {
   run++; playing = false;
-  const radios = (name, opts) => `<div class="pick">${opts.map(([v, label]) => `<label><input type="radio" name="${name}" id="${name}-${v}" value="${v}" ${String(store[name]) === String(v) ? "checked" : ""}><span>${label}</span></label>`).join("")}</div>`;
+  const toppedUp = !s && PROGRESS.topUp(me);
+  if (!PROGRESS.isOpen(me, me.room) || me.chips < PROGRESS.roomOf(me.room).buyIn) me.room = PROGRESS.ROOMS.filter(q => PROGRESS.isOpen(me, q.id) && q.buyIn <= me.chips).pop().id;
   app.innerHTML = `<div class="lobby"><div>
+    <div class="purse">${faceHTML(store.char)}${levelHTML()}${coins(me.chips)}</div>
     <section class="hero">
       <div class="fan">${[8, 9, 10, 11, 12].map((r, i) => cardHTML(r + 13, "", `--k:${i - 2}`)).join("")}</div>
       <h1>Diamond Poker</h1>
-      <p>Texas Hold'em. Take every chip on the table.</p>
+      <p>${toppedUp ? `You were short, so the house topped you up to ${fmt(PROGRESS.TOP_UP)}.` : "Texas Hold'em. Take every chip on the table."}</p>
     </section>
     <form class="setup">
-      <fieldset><legend>Play as <span id="who">${CHARS[store.char].name}</span></legend>
-        <div class="people">${Object.keys(CHARS).map(id => `<label><input type="radio" name="char" id="char-${id}" value="${id}" aria-label="${CHARS[id].name}" ${store.char === id ? "checked" : ""}>${faceHTML(id)}</label>`).join("")}</div></fieldset>
+      ${giftHTML()}
+      ${s ? `<div class="go"><button type="button" class="btn main" data-do="resume">Continue hand ${s.handNo}</button></div>` : ""}
+      ${roomsHTML()}
       <fieldset><legend>Opponents</legend>${radios("rivals", [[1, "1"], [3, "3"], [5, "5"]])}</fieldset>
-      <fieldset><legend>Difficulty</legend>${radios("level", [["easy", "Easy"], ["normal", "Normal"], ["hard", "Hard"]])}</fieldset>
-      <div class="go">${s ? `<button type="button" class="btn main" data-do="resume">Continue hand ${s.handNo}</button><button class="btn">New game</button>` : `<button class="btn main">Deal me in</button>`}</div>
-      <p class="record">${store.played ? `${fmt(store.wins)} won of ${fmt(store.played)} played. Biggest pot ${fmt(store.biggest)}.` : `Everyone starts with ${fmt(START_STACK)} play chips. Blinds go up every ${HANDS_PER_LEVEL} hands.`}</p>
-    </form></div></div>`;
+      <fieldset id="how-hard"><legend>Difficulty</legend>${radios("level", [["easy", "Easy"], ["normal", "Normal"], ["hard", "Hard"]])}</fieldset>
+      <div class="go"><button class="btn ${s ? "" : "main"}" id="deal"></button></div>
+      <p class="record">${store.played ? `${fmt(store.wins)} won of ${fmt(store.played)} played. Biggest pot ${fmt(store.biggest)}.` : `Blinds go up every ${HANDS_PER_LEVEL} hands. Chips are for play only and are never sold.`}</p>
+    </form>
+    ${goalsHTML()}${handsHTML()}${looksHTML()}</div></div>`;
+  roomChanged(); save();
+}
+function roomChanged() {
+  const q = PROGRESS.roomOf(me.room), n = +store.rivals + 1;
+  $("#how-hard").hidden = q.level !== null;
+  $("#deal").textContent = `${s ? "New game" : "Deal me in"}${q.buyIn ? ` for ${fmt(q.buyIn)}` : ""}`;
+  document.querySelectorAll("[data-prize]").forEach(e => { e.textContent = fmt(PROGRESS.prize(+e.dataset.prize, n, 1)); });
+}
+function dress() {
+  const look = (kind, first) => PROGRESS.LOOKS.find(l => l.id === me[kind]) || PROGRESS.LOOKS.find(l => l.id === first), f = look("felt", "baize"), b = look("back", "oxblood"), st = document.documentElement.style;
+  st.setProperty("--felt", f.css[0]); st.setProperty("--felt-deep", f.css[1]); st.setProperty("--back", b.css[0]); st.setProperty("--back-line", b.css[1]);
 }
 function start() {
-  const others = Object.keys(CHARS).filter(id => id !== store.char).sort(() => Math.random() - .5).slice(0, +store.rivals);
+  if (!PROGRESS.payIn(me, me.room)) return lobby();
+  const others = Object.keys(CHARS).filter(id => id !== store.char).sort(() => Math.random() - .5).slice(0, +store.rivals), q = PROGRESS.roomOf(me.room);
   s = newMatch([{ name: "You", char: store.char }, ...others.map(id => ({ name: CHARS[id].name, char: id, bot: true, style: CHARS[id].style }))]);
-  s.level = store.level;
+  s.level = q.level || store.level; s.room = q.id; s.buyIn = q.buyIn; s.gain = 0;
   newHand(s);
   resume();
 }
+/** "New game" with a game already going: ask first, since its buy-in is gone. */
+function askStart() {
+  if (!s) return start();
+  openDialog(`<h2 id="dialog-title">Leave your other game?</h2><p style="margin-top:10px">${s.buyIn ? `You'll give up your seat and its ${fmt(s.buyIn)} buy-in.` : "You'll give up your seat in it."}</p>
+    <div class="go"><button class="btn main" data-do="resume">Go back to it</button><button class="btn" data-do="fresh">Start a new game</button></div>`);
+}
+
+/** A gift can make a dearer room affordable. */
+function roomsAgain() { $(".rooms").closest("fieldset").outerHTML = roomsHTML(); roomChanged(); }
+
+/* ---------- Notices ---------- */
+function toast(html) {
+  const e = document.createElement("p"); e.innerHTML = html; $("#toasts").append(e);
+  setTimeout(() => e.remove(), 4200);
+}
+const noticeHTML = n => n.kind === "goal" ? `<b>Goal done</b> ${n.text} ${coins(n.pay)}`
+  : n.kind === "first" ? `<b>New in your collection</b> ${HAND_NAMES[n.cat]}`
+  : `<b>Level ${n.level}</b> ${n.looks.length ? `You opened ${list(n.looks.map(l => `${l.name} ${l.kind === "felt" ? "table" : "card backs"}`))}` : ""}`;
+function flyChips() {
+  const stage = $(".stage"), from = $(".pot"), a = from?.getBoundingClientRect(); if (!a) return;
+  const z = stage.getBoundingClientRect();
+  document.querySelectorAll(".seat.won .face").forEach(f => {
+    const b = f.getBoundingClientRect(), x = a.left + a.width / 2, y = a.top + a.height / 2;
+    for (let k = 0; k < 9; k++) {
+      const c = document.createElement("i"); c.className = "chip fly " + ["", "mid", "high"][k % 3];
+      c.style.cssText = `left:${x - z.left - 8 + (k % 3 - 1) * 12}px;top:${y - z.top - 8}px;--dx:${b.left + b.width / 2 - x}px;--dy:${b.top + b.height / 2 - y}px;animation-delay:${k * 45}ms`;
+      stage.append(c);
+    }
+  });
+}
+
 function resume() {
   if (dialog.open) dialog.close();
   playing = true; drawn = { hand: 0, board: 0, open: false };
   store.match = s; save();
+  $("#toasts").innerHTML = "";
   app.innerHTML = `<div class="game"><header>
       <button class="round" data-do="lobby" aria-label="Leave the table">${ICON.back}</button>
       <div><b id="hand-no"></b><small id="blinds"></small></div>
@@ -131,7 +217,7 @@ function drawTable() {
   if (r?.showdown) best = new Set(r.pots[0].winners.flatMap(i => bestFive(s.seats[i].hole.concat(s.board))));
   const mark = c => !best ? "" : best.has(c) ? "win" : "dim";
   const paid = potTotal(s), bets = s.seats.reduce((a, p) => a + p.bet, 0);
-  $("#hand-no").textContent = `Hand ${s.handNo}`;
+  $("#hand-no").textContent = `${s.buyIn ? PROGRESS.roomOf(s.room).name + ", hand" : "Hand"} ${s.handNo}`;
   const left = HANDS_PER_LEVEL - (s.handNo - 1) % HANDS_PER_LEVEL;
   $("#blinds").textContent = `Blinds ${fmt(s.sb)}/${fmt(s.bb)}` + (blindLevel(s.handNo) === BLINDS.length - 1 ? "" : left === 1 ? ", up next hand" : `, up in ${left} hands`);
   stage.className = "stage" + (tall ? " tall" : "");
@@ -164,9 +250,12 @@ function yourHand() {
 }
 function outcome() {
   const r = s.result, lines = [], named = i => i === ME ? "You" : s.seats[i].name;
-  r.pots.forEach((pot, k) => {
+  // Side pots that went to the same winners read as one.
+  const pots = [];
+  for (const pot of r.pots) { const same = pots.find(q => String(q.winners) === String(pot.winners)); if (same) same.amount += pot.amount; else pots.push({ ...pot }); }
+  pots.forEach((pot, k) => {
     const w = pot.winners, one = w.length === 1, verb = one && w[0] !== ME ? "wins" : "win";
-    const which = r.pots.length === 1 ? "" : k ? " from a side pot" : " from the main pot";
+    const which = pots.length === 1 ? "" : k ? " from a side pot" : " from the main pot";
     lines.push(`${list(w.map(named))} ${one ? verb : "split"} ${fmt(pot.amount)}${which}` + (r.showdown ? ` with ${inWords(handName(r.values[w[0]]))}` : ""));
   });
   return lines.join(". ") + ".";
@@ -247,7 +336,10 @@ async function loop() {
 function finishHand() {
   const won = s.result.won[ME];
   if (won > store.biggest) store.biggest = won;
-  save(); drawTable(); drawWaiting();
+  let notices = [];
+  if (s.counted !== s.handNo) { s.counted = s.handNo; notices = PROGRESS.countHand(me, PROGRESS.handEvent(s, ME), today()); }
+  save(); drawTable(); drawWaiting(); flyChips();
+  notices.forEach(n => toast(noticeHTML(n)));
   live.textContent = outcome();
   if (won) sfx.win(); else if (!s.seats[ME].folded) sfx.lose();
 }
@@ -260,14 +352,32 @@ function showResult() {
   const p = s.seats[ME], won = p.place === 1, champ = won ? null : s.seats[s.seats.reduce((b, q, i) => q.stack > s.seats[b].stack ? i : b, 0)];
   store.played++; if (won) store.wins++;
   const total = s.seats.length, hands = s.handNo;
-  s = store.match = null; save();
+  const end = PROGRESS.endGame(me, { room: s.room, buyIn: s.buyIn || 0, players: total, place: p.place }), wasPaid = s.buyIn > 0;
+  s = store.match = null;
+  const q = PROGRESS.roomOf(me.room), again = me.chips >= q.buyIn; save();
+  const news = [
+    end.opened && `<b>${end.opened.name}</b> is open. Buy-in ${fmt(end.opened.buyIn)}.`,
+    ...end.notices.map(noticeHTML),
+    end.topped && `The house topped you up to ${fmt(PROGRESS.TOP_UP)} chips.`,
+    Date.now() - opened > 36e5 && "You've been playing for over an hour. Everything is saved if you'd like a break.",
+  ].filter(Boolean);
   openDialog(`<div class="end">${faceHTML(won ? p.char : champ.char)}<div><h2 id="dialog-title">${won ? "You took every chip" : `You finished ${nth(p.place)}`}</h2>
     <p>${won ? `Won in ${hands} hands against ${total - 1} ${total === 2 ? "opponent" : "opponents"}.` : `Out of ${total}, after ${hands} hands. ${esc(champ.name)} has the most chips.`}</p></div></div>
-    <div class="go"><button class="btn main" data-do="again">Play again</button><button class="btn" data-do="lobby">Change the table</button></div>`);
+    <div class="tally">${wasPaid ? `<p><span>Prize</span><b>${fmt(end.won)}</b></p>` : ""}<p><span>Your chips</span>${coins(me.chips)}</p>${levelHTML()}</div>
+    ${news.length ? `<ul class="news">${news.map(n => `<li>${n}</li>`).join("")}</ul>` : ""}
+    <div class="go">${again ? `<button class="btn main" data-do="again">Play again${q.buyIn ? ` for ${fmt(q.buyIn)}` : ""}</button>` : ""}<button class="btn ${again ? "" : "main"}" data-do="lobby">Back to the lobby</button></div>`);
+  if (won) confetti();
+}
+
+function confetti() {
+  const box = document.createElement("div"); box.className = "confetti";
+  box.innerHTML = Array.from({ length: 60 }, (_, k) => `<i style="left:${Math.random() * 100}%;--c:${["#d9ab4f", "#f3ede0", "#c42a3c", "#1b5a4a"][k % 4]};--r:${Math.random() * 720 - 360}deg;animation-delay:${Math.random() * .7}s"></i>`).join("");
+  dialog.append(box); sfx.win(); setTimeout(() => box.remove(), 4000);
 }
 
 /* ---------- Dialogs ---------- */
 function openDialog(html) { dialog.innerHTML = html; if (!dialog.open) dialog.showModal(); }
+const cardOf = x => RANKS.indexOf(x[0]) + 13 * SUIT_IDS.indexOf(x[1]);
 const EXAMPLES = [["As Ks Qs Js Ts", 5], ["9h 9d 9c 9s 4d", 4], ["Kh Kd Kc 5s 5d", 5], ["Ah Jh 8h 6h 2h", 5], ["8c 7d 6s 5h 4c", 5], ["7h 7d 7c Ks 2d", 3], ["Jh Jd 4c 4s 9d", 4], ["Th Td As 6c 3h", 2], ["Ah Qd 9c 5s 3h", 1]];
 function help() {
   const name = k => ["Straight flush", ...HAND_NAMES.slice(0, 8).reverse()][k];
@@ -276,7 +386,7 @@ function help() {
     <p>There is a round of betting before and after each deal. <b>Check</b> passes, <b>call</b> matches the bet, <b>raise</b> makes it bigger and <b>fold</b> gives up the hand.</p>
     <p>The two players after the dealer button (D) pay the blinds, which go up every ${HANDS_PER_LEVEL} hands. Lose all your chips and you're out.</p>
     <h3>Hands, best first</h3>
-    <ol class="ranks">${EXAMPLES.map(([t, n], k) => `<li>${name(k)}<span>${t.split(" ").map((x, j) => cardHTML(RANKS.indexOf(x[0]) + 13 * SUIT_IDS.indexOf(x[1]), j < n ? "" : "dim")).join("")}</span></li>`).join("")}</ol>
+    <ol class="ranks">${EXAMPLES.map(([t, n], k) => `<li>${name(k)}<span>${t.split(" ").map((x, j) => cardHTML(cardOf(x), j < n ? "" : "dim")).join("")}</span></li>`).join("")}</ol>
     <p class="keys" style="margin-top:16px"><kbd>F</kbd> fold, <kbd>C</kbd> check or call, <kbd>R</kbd> raise, <kbd>←</kbd> <kbd>→</kbd> raise size, <kbd>Space</kbd> next hand</p>
     <div class="go"><button class="btn main" data-do="close">Got it</button></div>`);
 }
@@ -286,7 +396,8 @@ const myTurn = () => playing && s && s.phase === "act" && s.toAct === ME;
 const move = m => { if (!myTurn()) return; play(ME, m); loop(); };
 const DO = {
   resume, lobby() { if (dialog.open) dialog.close(); lobby(); }, help, close: () => dialog.close(),
-  again() { dialog.close(); start(); },
+  again() { dialog.close(); start(); }, fresh() { dialog.close(); start(); },
+  gift() { const n = PROGRESS.takeGift(me, today()); if (!n) return; save(); sfx.chips(); sfx.win(); $(".gift").outerHTML = giftHTML(); $(".purse .coins").outerHTML = coins(me.chips); roomsAgain(); live.textContent = `${n} chips added. You have ${me.chips}.`; },
   fold: () => { if (myTurn() && !legal(s, ME).check) move({ type: "fold" }); },
   call: () => move({ type: "call" }),
   raise: () => { if (myTurn() && legal(s, ME).raise) move({ type: "raise", to: raiseTo }); },
@@ -295,8 +406,13 @@ const DO = {
   sound(b) { store.sound = !store.sound; save(); b.innerHTML = ICON.sound(); b.setAttribute("aria-pressed", store.sound); sfx.turn(); },
 };
 document.addEventListener("click", e => { const b = e.target.closest("[data-do]"); if (b) DO[b.dataset.do](b); });
-app.addEventListener("change", e => { if (e.target.name in store) { store[e.target.name] = e.target.value; save(); if (e.target.name === "char") $("#who").textContent = CHARS[store.char].name; } });
-app.addEventListener("submit", e => { e.preventDefault(); start(); });
+app.addEventListener("change", e => {
+  const { name, value } = e.target;
+  if (["char", "rivals", "level"].includes(name)) store[name] = value; else if (["room", "felt", "back"].includes(name)) me[name] = value; else return;
+  save(); dress(); roomChanged();
+  if (name === "char") { $("#who").textContent = CHARS[value].name; $(".purse .face").outerHTML = faceHTML(value); }
+});
+app.addEventListener("submit", e => { e.preventDefault(); askStart(); });
 dialog.addEventListener("cancel", e => { if (!s) e.preventDefault(); }); // the result needs a choice
 document.addEventListener("keydown", e => {
   if (!playing || dialog.open || e.ctrlKey || e.metaKey || e.altKey || e.repeat && !e.key.startsWith("Arrow")) return;
@@ -307,5 +423,5 @@ document.addEventListener("keydown", e => {
   else return;
   e.preventDefault();
 });
-lobby();
+dress(); lobby();
 }

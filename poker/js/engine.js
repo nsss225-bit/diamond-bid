@@ -108,7 +108,7 @@ function newHand(s, { rand = Math.random, deck = null } = {}) {
   [s.sb, s.bb] = BLINDS[blindLevel(s.handNo)];
   s.deck = deck ? deck.slice() : shuffled(rand);
   Object.assign(s, { board: [], street: 0, result: null, runout: false, curBet: s.bb, minRaise: s.bb });
-  for (const p of s.seats) Object.assign(p, { hole: [], bet: 0, total: 0, folded: !!p.place, allIn: false, acted: false, seen: 0, heat: 0, last: "", start: p.stack });
+  for (const p of s.seats) Object.assign(p, { hole: [], bet: 0, total: 0, folded: !!p.place, allIn: false, acted: false, seen: 0, heat: 0, last: "", foldedAt: -1, start: p.stack });
   const live = p => !p.place;
   if (s.handNo > 1) s.button = seatAfter(s, s.button, live);
   // Heads-up, the button posts the small blind and acts first before the flop.
@@ -133,7 +133,7 @@ function legal(s, i) {
 function act(s, i, move) {
   if (s.phase !== "act" || s.toAct !== i) throw new Error("Not this seat's turn");
   const p = s.seats[i], L = legal(s, i);
-  if (move.type === "fold") { p.folded = true; p.last = "Fold"; }
+  if (move.type === "fold") { p.folded = true; p.foldedAt = s.street; p.last = "Fold"; }
   else if (move.type === "call") {
     pay(p, L.toCall);
     p.last = L.check ? "Check" : p.allIn ? "All in" : "Call";
