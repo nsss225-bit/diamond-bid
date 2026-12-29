@@ -11,6 +11,7 @@ export const OUTFITS = [
   { id: 'jungle', name: 'Jungle', price: 1000, a: 0x9bd13c, b: 0x24613f, c: 0xf08a2c, sw: ['#9bd13c', '#24613f', '#f08a2c'] },
   { id: 'ninja', name: 'Night', price: 2200, a: 0x39405c, b: 0x171a2b, c: 0x35e0d0, sw: ['#39405c', '#171a2b', '#35e0d0'] },
   { id: 'gold', name: 'Gold', price: 5000, a: 0xffd86b, b: 0xfff4d6, c: 0xe89b16, sw: ['#ffd86b', '#fff4d6', '#e89b16'] },
+  { id: 'ruby', name: 'Ruby', price: 0, file: 'assets/ruby.json', sw: ['#a3161c', '#2b2a2c', '#b9b7bb'] }, // another runner: a Mixamo character made by blender/mixamo.py, not kept in this public repository
 ];
 const LIMBS = [ // bone, body half-size, mass, parent body, how far the joint may bend
   ['hips', [.16, .1, .12], 9, null, 0], ['chest', [.18, .15, .13], 10, 'hips', .5], ['head', [.2, .22, .2], 5, 'chest', .6],
@@ -20,27 +21,31 @@ const X = new THREE.Vector3(1, 0, 0), Z = new THREE.Vector3(0, 0, 1), q1 = new T
 class Spring { constructor(k, c) { this.k = k; this.c = c; this.x = this.v = 0; } to(t, dt) { for (let i = 0; i < 4; i++) { const h = dt / 4; this.v += (this.k * (t - this.x) - this.c * this.v) * h; this.x += this.v * h; } return this.x; } }
 
 export class Kip {
-  constructor() { this.root = new THREE.Group(); this.turn = new THREE.Group(); this.root.add(this.turn); this.squash = new Spring(190, 17); this.lean = new Spring(120, 15); this.pitch = new Spring(110, 16); this.tail = Array.from({ length: 6 }, (_, i) => [new Spring(95 - i * 9, 7 - i * .5), new Spring(95 - i * 9, 7 - i * .5)]); this.vx = this.px = 0; }
-  async load(url, onBytes) {
+  constructor() { this.root = new THREE.Group(); this.turn = new THREE.Group(); this.root.add(this.turn); this.squash = new Spring(190, 17); this.lean = new Spring(120, 15); this.pitch = new Spring(110, 16); this.tail = Array.from({ length: 6 }, (_, i) => [new Spring(95 - i * 9, 7 - i * .5), new Spring(95 - i * 9, 7 - i * .5)]); this.vx = this.px = 0; this.rigs = {}; this.coming = {}; }
+  async load(url, onBytes = () => {}, id = 'kip') { // a runner's model, bones and moves; they all share one skeleton layout, so everything below works for any of them
     const r = await fetch(url); if (!r.ok) throw new Error(url + ' ' + r.status); const rd = r.body.getReader(), parts = []; let n = 0; for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); n += value.length; onBytes(n); }
-    const g = await new GLTFLoader().register(q => { q.textureLoader = new THREE.TextureLoader(q.options.manager); return { name: 'kip-img' }; /* <img>, not fetch(blob:), which strict page policies block */ }).parseAsync(Uint8Array.from(atob(JSON.parse(await new Blob(parts).text()).glb), c => c.charCodeAt(0)).buffer, ''); this.model = g.scene; this.turn.add(g.scene); this.bones = {}; this.dye = { uDye: { value: 0 }, uA: { value: new THREE.Color() }, uB: { value: new THREE.Color() }, uC: { value: new THREE.Color() } };
+    const g = await new GLTFLoader().register(q => { q.textureLoader = new THREE.TextureLoader(q.options.manager); return { name: 'kip-img' }; /* <img>, not fetch(blob:), which strict page policies block */ }).parseAsync(Uint8Array.from(atob(JSON.parse(await new Blob(parts).text()).glb), c => c.charCodeAt(0)).buffer, ''); const R = { model: g.scene, bones: {}, act: {}, clip: {}, rest: {}, wheels: null, cur: null }; if (id === 'kip') this.dye = { uDye: { value: 0 }, uA: { value: new THREE.Color() }, uB: { value: new THREE.Color() }, uC: { value: new THREE.Color() } };
     g.scene.traverse(o => {
-      if (o.isBone) this.bones[o.name.replace('.', '')] = o;
+      if (o.isBone) R.bones[o.name.replace('.', '')] = o;
       if (o.isSkinnedMesh) {
         const map = o.material.map; map.anisotropy = 8; o.castShadow = o.receiveShadow = true; o.frustumCulled = false;
+        if (id !== 'kip') { const hair = /hair/.test(o.material.name); return o.material = patch(new THREE.MeshLambertMaterial({ map, alphaTest: hair ? .4 : 0, side: hair ? THREE.DoubleSide : THREE.FrontSide }), { rim: .1, wet: .4 }); }
         o.material = patch(new THREE.MeshLambertMaterial({ map }), { rim: .5, extra: s => { Object.assign(s.uniforms, this.dye); s.fragmentShader = 'uniform float uDye;uniform vec3 uA,uB,uC;\n' + s.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
           if(uDye>.5){vec3 g=pow(max(diffuseColor.rgb,0.),vec3(.4545));float hi=max(g.r,max(g.g,g.b)),lo=min(g.r,min(g.g,g.b)),d=max(hi-lo,1e-4),s=d/max(hi,1e-4);
           float h=(hi==g.r?mod((g.g-g.b)/d,6.):hi==g.g?(g.b-g.r)/d+2.:(g.r-g.g)/d+4.)/6.;float k=smoothstep(.56,.68,s);
           float a=k*smoothstep(.09,.105,h)*smoothstep(.17,.15,h),b=k*smoothstep(.53,.545,h)*smoothstep(.65,.62,h),c=k*smoothstep(.42,.45,h)*smoothstep(.53,.515,h);
           diffuseColor.rgb=mix(diffuseColor.rgb,uA*pow(hi/.98,2.2),a);diffuseColor.rgb=mix(diffuseColor.rgb,uB*pow(hi/.74,2.2),b);diffuseColor.rgb=mix(diffuseColor.rgb,uC*pow(hi/.64,2.2),c);}`); } });
-        this.mesh = o;
       }
     });
-    this.rest = {}; for (const k in this.bones) this.rest[k] = { q: this.bones[k].quaternion.clone(), p: this.bones[k].position.clone() };
-    this.mix = new THREE.AnimationMixer(g.scene); this.act = {}; for (const c of g.animations) { const a = this.act[c.name] = this.mix.clipAction(c); if (/Jump|Roll|Crash|Trip|Wave/.test(c.name)) { a.setLoop(THREE.LoopOnce); a.clampWhenFinished = true; } }
-    this.clip = {}; for (const c of g.animations) this.clip[c.name] = c.duration; this.play('Idle', 0);
+    for (const k in R.bones) R.rest[k] = { q: R.bones[k].quaternion.clone(), p: R.bones[k].position.clone() };
+    R.mix = new THREE.AnimationMixer(g.scene); for (const c of g.animations) { const a = R.act[c.name] = R.mix.clipAction(c); R.clip[c.name] = c.duration; if (/Jump|Roll|Crash|Trip|Wave/.test(c.name)) { a.setLoop(THREE.LoopOnce); a.clampWhenFinished = true; } }
+    this.rigs[id] = R; if (this.skate) this.fit(R); if (id === 'kip') this.use('kip');
   }
-  wear(id) { const o = OUTFITS.find(o => o.id === id) || OUTFITS[0], d = this.dye; d.uDye.value = o.a ? 1 : 0; if (o.a) { d.uA.value.set(o.a); d.uB.value.set(o.b); d.uC.value.set(o.c); } }
+  use(id) { const R = this.rigs[id]; if (this.rig === R) return; if (this.rig) { this.rig.cur = this.cur; this.model.removeFromParent(); for (const n in this.act) this.act[n].stop(); } this.rig = R; for (const k of ['model', 'bones', 'act', 'clip', 'rest', 'mix', 'wheels']) this[k] = R[k]; this.cur = null; this.turn.add(this.model); this.play('Idle', 0); }
+  async wear(id) { // an outfit for Kip, or someone else altogether
+    const o = OUTFITS.find(o => o.id === id) || OUTFITS[0], d = this.dye; this.wanted = o.id; if (o.file && !this.rigs[o.id]) { await (this.coming[o.id] ||= this.load(o.file, undefined, o.id).catch(e => { delete this.coming[o.id]; throw e; })); if (this.wanted !== o.id) return; }
+    this.use(o.file ? o.id : 'kip'); d.uDye.value = o.a ? 1 : 0; if (o.a) { d.uA.value.set(o.a); d.uB.value.set(o.b); d.uC.value.set(o.c); }
+  }
   play(n, fade = .12, again) { if (this.cur === n && !again) return; const a = this.act[n], b = this.act[this.cur]; this.cur = n; a.reset().setEffectiveWeight(1).play(); a.timeScale = 1; if (b && b !== a) b.crossFadeTo(a, fade, false); }
   world(bone, axis, ang) { bone.parent.getWorldQuaternion(q1); q2.setFromAxisAngle(v1.copy(axis).applyQuaternion(q1.invert()), ang); bone.quaternion.premultiply(q2); }
 
@@ -59,7 +64,8 @@ export class Kip {
     this.turn.rotation.set(0, Math.PI, 0); this.root.rotation.set(this.pitch.to(slope - sk * .16, dt), this.lean.to(clamp(-this.vx * .035, -.42, .42), dt), clamp(-this.vx * .018 - gx * .006, -.3, .3) + sk * .09 * Math.sin(this.act.Run.time / this.clip.Run * 6.283));
     this.wag(dt, -this.vx * .035, p.ground ? 0 : clamp(-p.vy * .035, -.55, .5));
   }
-  lace(geo, mat) { this.root.updateMatrixWorld(true); this.wheels = ['L', 'R'].map(s => { const b = this.bones['foot' + s], m = new THREE.Mesh(geo, mat); b.getWorldPosition(v1); m.position.set(v1.x, 0, v1.z); m.castShadow = true; m.frustumCulled = false; m.visible = false; m.updateMatrixWorld(true); b.attach(m); return m; }); } // skates, fitted while he stands in his rest pose
+  lace(geo, mat) { this.skate = [geo, mat]; for (const k in this.rigs) this.fit(this.rigs[k]); this.wheels = this.rig.wheels; }
+  fit(R) { R.model.updateMatrixWorld(true); const big = R === this.rigs.kip ? 1 : .8; R.wheels = ['L', 'R'].map(s => { const b = R.bones['foot' + s], m = new THREE.Mesh(...this.skate); b.getWorldPosition(v1); m.position.set(v1.x, 0, v1.z); m.scale.set(big, 1, big); m.castShadow = true; m.frustumCulled = false; m.visible = false; m.updateMatrixWorld(true); b.attach(m); return m; }); } // skates, fitted in the rest pose
   hit(vy) { this.squash.v += clamp(-vy * .55, 0, 13); } // landing: momentum goes into the knees
   wag(dt, side, up) { this.model.updateMatrixWorld(true); let s = side, u = up; this.tail.forEach(([a, b], i) => { const bone = this.bones['tail' + i]; if (!bone) return; s = a.to(s, dt); u = b.to(u, dt); q2.setFromEuler(new THREE.Euler(u * .55, 0, s * .8)); bone.quaternion.multiply(q2); }); }
   pose(dt) { this.mix.update(dt); this.wag(dt, 0, 0); } // menus

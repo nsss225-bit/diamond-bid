@@ -20,6 +20,10 @@ Swipe or use the arrow keys to change lane, jump and roll. Coins, upgrades and o
 | `assets/wood/`, `assets/land/` | Bark, leaves, litter, earth, rock, wall and clouds, packed from Rust Bowl |
 | `assets/cars/` | Rust Bowl's vehicles, each whole and as a wreck, near and far, made smaller by `blender/cars.py` |
 
+## Other runners
+
+`python mixamo.py character.fbx ../assets/ruby.json` (in `blender/`, needs `numpy` too) turns a Mixamo character into a runner with Kip's skeleton and moves. The shop offers Ruby from `assets/ruby.json`. That file is not in this repository, because Mixamo's licence does not let the character itself be passed on; without it the game keeps Kip.
+
 ## Checks
 
 `node runner/tests/sim.test.js [how many tracks] [first track]` tests the rules, then searches each generated track for a safe way through at human input speed (one move every 0.3 s). Default is 3 tracks, about 10 seconds each.
