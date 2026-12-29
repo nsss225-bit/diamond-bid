@@ -22,7 +22,7 @@ Swipe or use the arrow keys to change lane, jump and roll. Coins, upgrades and o
 
 ## Other runners
 
-`python mixamo.py character.fbx ../assets/ruby.json` (in `blender/`, needs `numpy` too) turns a Mixamo character into a runner with Kip's skeleton and moves. The shop offers Ruby from `assets/ruby.json`. That file is not in this repository, because Mixamo's licence does not let the character itself be passed on; without it the game keeps Kip.
+Kip is the only runner. To add another, `python mixamo.py character.fbx ../assets/name.json` (in `blender/`, needs `numpy` too) turns a Mixamo character into a runner with Kip's skeleton and moves. Then give it a line in `OUTFITS` (`js/kip.js`) with `file: 'assets/name.json'`. Keep the file out of this public repository: Mixamo's licence does not let the character itself be passed on.
 
 ## Checks
 

@@ -11,7 +11,6 @@ export const OUTFITS = [
   { id: 'jungle', name: 'Jungle', price: 1000, a: 0x9bd13c, b: 0x24613f, c: 0xf08a2c, sw: ['#9bd13c', '#24613f', '#f08a2c'] },
   { id: 'ninja', name: 'Night', price: 2200, a: 0x39405c, b: 0x171a2b, c: 0x35e0d0, sw: ['#39405c', '#171a2b', '#35e0d0'] },
   { id: 'gold', name: 'Gold', price: 5000, a: 0xffd86b, b: 0xfff4d6, c: 0xe89b16, sw: ['#ffd86b', '#fff4d6', '#e89b16'] },
-  { id: 'ruby', name: 'Ruby', price: 0, file: 'assets/ruby.json', sw: ['#a3161c', '#2b2a2c', '#b9b7bb'] }, // another runner: a Mixamo character made by blender/mixamo.py, not kept in this public repository
 ];
 const LIMBS = [ // bone, body half-size, mass, parent body, how far the joint may bend
   ['hips', [.16, .1, .12], 9, null, 0], ['chest', [.18, .15, .13], 10, 'hips', .5], ['head', [.2, .22, .2], 5, 'chest', .6],
