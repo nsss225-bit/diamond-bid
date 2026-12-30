@@ -76,4 +76,40 @@ def animate(rig, K):
         for k, m in (('L', 1), ('R', -1)): p['upperarm.' + k] = (-12, (-122 - 12 * S(2 * t)) * m, 0); p['forearm.' + k] = (-10, -8 * m, 0); p['thigh.' + k] = (-36 * h, -8 * m, 0); p['shin.' + k] = (64 * h, 0, 0); p['foot.' + k] = (18 * h, 0, 0)
         return tail(p, [20, 5, 0, 0, 0, 0], 16, t, 1)
     clip('Cheer', 1.0, cheer)
+    ease = lambda v: (lambda q: q * q * (3 - 2 * q))(min(1, max(0, v)))
+    def vault(t):  # right hand on the log, both legs swung over to his left; he is above it at t = .5
+        w = ease(t / .3) * ease((1 - t) / .32); d = ease((t - .55) / .45)
+        p = {'hips': (26 * w + 8, -40 * w, 14 * w), 'move': (0, 0, -.45 * w), 'spine': (10 * w, 8 * w, 0), 'chest': (6 * w, 10 * w, -12 * w), 'neck': (-10 * w, 8 * w, 0), 'head': (-20 * w, 16 * w, 0),
+             'thigh.L': (-78 * w - 22 * d, -16 * w, 0), 'shin.L': (46 * w + 14 * d, 0, 0), 'thigh.R': (-62 * w + 20 * d, -8 * w, 0), 'shin.R': (84 * w + 10, 0, 0), 'foot.L': (16 * w, 0, 0), 'foot.R': (24 * w, 0, 0),
+             'upperarm.R': (-22 * w, 36 * w, 0), 'forearm.R': (-6, 0, 0), 'hand.R': (-34 * w, 0, 0), 'upperarm.L': (18 * w - 20 * (1 - w), -78 * w, 0), 'forearm.L': (-34, 0, 0)}
+        return tail(p, [40 * w, 18 * w, 0, -10, -10, 0], 10, t, 1)
+    clip('Vault', .68, vault, 1)
+    def slide(t):  # down on one hip, leading leg straight, a hand dragging behind
+        w = ease(t / .2) * ease((1 - t) / .24); j = math.sin(t * 60) * w
+        p = {'hips': (-58 * w + 6 * (1 - w), 9 * w + j, 8 * w), 'move': (0, .3 * w, -1.5 * w), 'spine': (16 * w, 0, 0), 'chest': (14 * w, 0, -10 * w), 'neck': (16 * w, 0, 0), 'head': (18 * w, 0, 6 * w),
+             'thigh.L': (-30 * w, -5 * w, 0), 'shin.L': (8 * w, 0, 0), 'foot.L': (-14 * w, 0, 0), 'thigh.R': (-66 * w, 12 * w, 0), 'shin.R': (104 * w, 0, 0), 'foot.R': (8 * w, 0, 0),
+             'upperarm.R': (62 * w, 30 * w, 0), 'forearm.R': (-14, 0, 0), 'hand.R': (30 * w, 0, 0), 'upperarm.L': (-62 * w, -34 * w, 0), 'forearm.L': (-44, 0, 0)}
+        return tail(p, [-20 * w, -30 * w, -30 * w, -10 * w, 0, 0], 4, t, 1)
+    clip('Slide', .62, slide, 1)
+    def land(t):  # a long drop: right down into the knees, one hand on the ground, then driving out of it
+        w = ease(t / .16) * ease((1 - t) / .72); p = run(t * .5 % 1)
+        q = {'hips': (38, 0, 8), 'move': (0, 0, -1.02), 'spine': (20, 0, 0), 'chest': (10, 0, -14), 'neck': (-14, 0, 0), 'head': (-34, 0, 6), 'thigh.L': (-122, -10, 0), 'shin.L': (112, 0, 0), 'foot.L': (-26, 0, 0), 'thigh.R': (-74, 12, 0), 'shin.R': (124, 0, 0), 'foot.R': (4, 0, 0), 'toe.R': (-20, 0, 0),
+             'upperarm.R': (-70, 14, 0), 'forearm.R': (-10, 0, 0), 'hand.R': (-20, 0, 0), 'upperarm.L': (50, -46, 0), 'forearm.L': (-30, 0, 0)}
+        for k in q: a = p.get(k, (0, 0, 0)); p[k] = tuple(a[i] * (1 - w) + q[k][i] * w for i in range(3))
+        return p
+    clip('Land', .46, land, 1)
+    def bound(t):  # over a bonnet on all fours, the way a monkey would
+        s = S(t); p = {'hips': (68 + 7 * s, 0, 0), 'move': (0, 0, -1.0 + .18 * S(t + .3)), 'spine': (6 - 10 * s, 0, 0), 'chest': (4 - 8 * s, 0, 0), 'neck': (-24, 0, 0), 'head': (-40, 0, 0)}
+        for k, m, ph in (('L', 1, 0.0), ('R', -1, .12)):
+            a = S(t + ph); b = S(t + ph + .5); p['upperarm.' + k] = (-66 + 40 * a, -8 * m, 0); p['forearm.' + k] = (-16 - 26 * max(0, S(t + ph + .75)), 0, 0); p['hand.' + k] = (-24 + 20 * a, 0, 0)
+            p['thigh.' + k] = (-84 + 42 * b, -7 * m, 0); p['shin.' + k] = (58 + 34 * max(0, S(t + ph + .2)), 0, 0); p['foot.' + k] = (-10, 0, 0)
+        return tail(p, [30, 26, 14, 0, -14, -14], 9, t, 1)
+    clip('Bound', .42, bound, 1)
+    def slip(t):  # the mud takes his feet: he sits back, arms going round, and saves it
+        w = math.sin(math.pi * min(1, t * 1.02)) ** .8; s = S(t * 1.5); p = run(t * .9 % 1)
+        q = {'hips': (-20, 12 * s, 10 * s), 'move': (0, .2, -.5), 'spine': (12, -10 * s, 0), 'chest': (10, -8 * s, -14 * s), 'head': (4, 0, 0), 'thigh.L': (-58, -14, 0), 'shin.L': (34, 0, 0), 'foot.L': (6, 0, 0), 'thigh.R': (-14, 20, 0), 'shin.R': (62, 0, 0),
+             'upperarm.L': (-30 + 40 * s, -92, 0), 'forearm.L': (-24, 0, 0), 'upperarm.R': (-30 - 40 * s, 92, 0), 'forearm.R': (-24, 0, 0)}
+        for k in q: a = p.get(k, (0, 0, 0)); p[k] = tuple(a[i] * (1 - w) + q[k][i] * w for i in range(3))
+        return p
+    clip('Slip', .52, slip, 1)
     return done

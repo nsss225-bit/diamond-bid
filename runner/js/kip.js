@@ -2,6 +2,7 @@
 // his stride follows the ground covered, landings push his knees down by the speed he hits with,
 // he leans into sideways acceleration, his tail is a chain of springs, and a crash hands every limb to the rigid-body engine.
 import { THREE, U, patch, shiny, clamp, damp, lerp } from './util.js';
+import { LANE, G, JUMP, CAR } from './sim.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as CANNON from 'cannon-es';
 
@@ -44,7 +45,7 @@ export class Kip {
       }
     });
     for (const k in R.bones) R.rest[k] = { q: R.bones[k].quaternion.clone(), p: R.bones[k].position.clone() };
-    R.mix = new THREE.AnimationMixer(g.scene); for (const c of g.animations) { const a = R.act[c.name] = R.mix.clipAction(c); R.clip[c.name] = c.duration; if (/Jump|Roll|Crash|Trip|Wave/.test(c.name)) { a.setLoop(THREE.LoopOnce); a.clampWhenFinished = true; } }
+    R.mix = new THREE.AnimationMixer(g.scene); for (const c of g.animations) { const a = R.act[c.name] = R.mix.clipAction(c); R.clip[c.name] = c.duration; if (/Jump|Roll|Crash|Trip|Wave|Vault|Slide|Land|Slip/.test(c.name)) { a.setLoop(THREE.LoopOnce); a.clampWhenFinished = true; } }
     this.rigs[id] = R; if (this.skate) this.fit(R); if (id === 'kip') this.use('kip');
   }
   use(id) { const R = this.rigs[id]; if (this.rig === R) return; if (this.rig) { this.rig.cur = this.cur; this.model.removeFromParent(); for (const n in this.act) this.act[n].stop(); } this.rig = R; for (const k of ['model', 'bones', 'act', 'clip', 'rest', 'mix', 'wheels']) this[k] = R[k]; this.cur = null; this.turn.add(this.model); this.play('Idle', 0); }
@@ -58,21 +59,45 @@ export class Kip {
   // p: the player in the rules; s: seconds of game time
   run(sim, dt, slope) {
     const p = sim.p, v = sim.speed || 13, B = this.bones; if (this.doll) this.stand(); this.undo();
-    const ax = (p.x - this.px) / Math.max(dt, 1e-3); this.px = p.x; const gx = clamp((ax - this.vx) * .5, -20, 20); this.vx = lerp(this.vx, ax, 1 - Math.exp(-14 * dt));
-    if (sim.on.glider > 0) this.play('Glide', .2); else if (p.roll > 0) { this.play('Roll', .06); } else if (!p.ground) { if (this.cur !== 'Jump' && (p.vy > 2 || p.air > .12)) this.play('Jump', .09); } else if (!(this.cur === 'Trip' && this.act.Trip.isRunning())) this.play('Run', .1);
+    // his body takes a moment to get going sideways and to stop again; the rules move him at once
+    this.x = Math.abs((this.x ?? p.x) - p.x) > 1.6 ? p.x : damp(this.x ?? p.x, p.x, 24, dt); const X0 = this.x, y = this.height(sim, dt); const ax = (X0 - this.px) / Math.max(dt, 1e-3); this.px = X0; const gx = clamp((ax - this.vx) * .5, -20, 20); this.vx = lerp(this.vx, ax, 1 - Math.exp(-14 * dt));
+    if (sim.on.glider > 0) this.play('Glide', .2); else if (p.roll > 0) { this.play(this.under ? 'Slide' : 'Roll', .06); } else if (!p.ground) { if (this.vault) this.play('Vault', .07); else if (this.cur !== 'Jump' && (p.vy > 2 || p.air > .12)) this.play('Jump', .09); } else if (this.hood) this.play('Bound', .08); else if (!(/Trip|Land|Slip/.test(this.cur) && this.act[this.cur].isRunning())) this.play('Run', this.cur === 'Vault' ? .14 : .1);
     const sk = this.sk = lerp(this.sk || 0, sim.on.skates > 0 && p.ground ? 1 : 0, 1 - Math.exp(-6 * dt)); // long gliding strides, crouched and swaying from foot to foot
     // stride length grows with speed, so a cycle of the clip always covers the ground his feet push past
     if (this.cur === 'Run' || this.cur === 'Trip') this.act[this.cur].timeScale = v / lerp(4.6, 7.2, clamp((v - 13) / 15)) * this.clip.Run * (1 - .62 * sk);
+    if (this.cur === 'Bound') this.act.Bound.timeScale = clamp(v / 15, .8, 1.7); if (this.cur === 'Vault') { const a = this.act.Vault, V = this.vault; if (V) { V.t += dt; a.timeScale = 0; a.time = clamp(V.t < V.at ? .5 * V.t / V.at : .5 + .5 * (V.t - V.at) / Math.max(.12, V.all - V.at), 0, .99) * this.clip.Vault; } else a.timeScale = 1; }
     if (this.cur === 'Jump') { const a = this.act.Jump, top = 13.6; a.timeScale = 0; const want = p.vy > 0 ? .5 * (1 - p.vy / Math.max(top, this.v0 || top)) : .5 + .5 * clamp(-p.vy / top); a.time = damp(a.time, clamp(want, .04, .98) * this.clip.Jump, 30, dt); }
     this.mix.update(dt);
-    const sq = Math.max(0, this.squash.to(0, dt)); if (sq > .01 && p.ground && p.roll <= 0) { for (const s of ['L', 'R']) { this.model.updateMatrixWorld(true); this.world(B['thigh' + s], X, sq); B['thigh' + s].updateMatrixWorld(true); this.world(B['shin' + s], X, -sq * 1.9); B['shin' + s].updateMatrixWorld(true); this.world(B['foot' + s], X, sq * .9); } B.hips.position.y -= .62 * (1 - Math.cos(sq)) * 1.1; this.world(B.spine, X, -sq * .45); }
-    this.root.position.set(p.x, p.y, 0); this.turn.position.y = this.cur === 'Glide' ? .15 : this.wheels?.[0].visible ? .1 : 0;
-    this.turn.rotation.set(0, Math.PI, 0); this.root.rotation.set(this.pitch.to(slope - sk * .16, dt), this.lean.to(clamp(-this.vx * .035, -.42, .42), dt), clamp(-this.vx * .018 - gx * .006, -.3, .3) + sk * .09 * Math.sin(this.act.Run.time / this.clip.Run * 6.283));
+    const sq = Math.max(0, this.squash.to(0, dt)); if (sq > .01 && p.ground && p.roll <= 0 && /Run|Trip/.test(this.cur)) { for (const s of ['L', 'R']) { this.model.updateMatrixWorld(true); this.world(B['thigh' + s], X, sq); B['thigh' + s].updateMatrixWorld(true); this.world(B['shin' + s], X, -sq * 1.9); B['shin' + s].updateMatrixWorld(true); this.world(B['foot' + s], X, sq * .9); } B.hips.position.y -= .62 * (1 - Math.cos(sq)) * 1.1; this.world(B.spine, X, -sq * .45); }
+    this.turnIn(dt, p); this.root.position.set(X0, y, 0); this.turn.position.y = this.cur === 'Glide' ? .15 : this.wheels?.[0].visible ? .1 : 0;
+    this.turn.rotation.set(0, Math.PI, 0); this.root.rotation.set(this.pitch.to(slope - sk * .16, dt), this.lean.to(clamp(-this.vx * .035, -.42, .42), dt), clamp(-this.vx * .018 - gx * .006, -.3, .3) + this.skid * .34 * (this.skidTo || 0) + sk * .09 * Math.sin(this.act.Run.time / this.clip.Run * 6.283));
     this.wag(dt, -this.vx * .035, p.ground ? 0 : clamp(-p.vy * .035, -.55, .5));
   }
   lace(geo, mat) { this.skate = [geo, mat]; for (const k in this.rigs) this.fit(this.rigs[k]); this.wheels = this.rig.wheels; }
+  carry(geo, mat) { // the car door, strapped across his back
+    const R = this.rigs.kip; R.model.updateMatrixWorld(true); const m = this.door = new THREE.Mesh(geo, mat); this.root.getWorldQuaternion(q1); this.bones.chest.getWorldPosition(v1); m.position.set(v1.x, v1.y + .02, v1.z - .3); m.castShadow = true; m.frustumCulled = false; m.visible = false; m.updateMatrixWorld(true); R.bones.chest.attach(m);
+  }
   fit(R) { R.model.updateMatrixWorld(true); const big = R === this.rigs.kip ? 1 : .8; R.wheels = ['L', 'R'].map(s => { const b = R.bones['foot' + s], m = new THREE.Mesh(...this.skate); b.getWorldPosition(v1); m.position.set(v1.x, 0, v1.z); m.scale.set(big, 1, big); m.castShadow = true; m.frustumCulled = false; m.visible = false; m.updateMatrixWorld(true); b.attach(m); return m; }); } // skates, fitted in the rest pose
-  hit(vy) { this.squash.v += clamp(-vy * .55, 0, 13); } // landing: momentum goes into the knees
+  // The rules throw him 2.3 m up so that he can reach car roofs. Where there is nothing to climb, he only goes as high as he needs to.
+  height(sim, dt) {
+    const p = sim.p, v = sim.speed || 13, d = sim.dist; this.hood = false; for (const o of sim.obs) if (o.h && Math.abs(p.x - o.l * LANE) < 1.35) { const f = sim.front(o); if (d > f && d < f + o.len && o.h === CAR && p.ground && p.y > .5) this.hood = true; if (o.ramp && d < f && d > f - o.ramp && p.ground) this.hood = true; }
+    if (p.ground || !this.hop) { this.hop = false; this.vault = null; this.k = 1; return p.y; }
+    let want = this.vault ? this.vault.k : .62; const reach = v * Math.max(.05, p.vy > 0 ? .5 : .3); for (const o of sim.obs) { const f = sim.front(o); if (Math.abs(p.x - o.l * LANE) > 1.4 && p.lane !== o.l) continue; if (o.h && f - o.ramp < d + reach && f + o.len > d) want = 1; else if (o.k === 'hurdle' && !this.vault && f > d - .5 && f < d + v * .16) want = 1; }
+    this.k = damp(this.k, want, want === 1 ? 20 : 9, dt); return p.y * this.k;
+  }
+  leap(sim) { // taking off: is there something low to put a hand on?
+    const p = sim.p, v = sim.speed || 13; this.hop = p.y < .4 && !(sim.on.boots > 0); this.k = 1; this.vault = null; if (!this.hop) return; let best = null; for (const o of sim.obs) { const at = (o.z - sim.dist) / v; if (o.k === 'hurdle' && o.l === p.lane && at > .05 && at < .62 && (!best || at < best.at)) best = { at, o }; }
+    if (best) { const yT = JUMP * best.at - G / 2 * best.at ** 2; this.vault = { at: best.at, all: 2 * JUMP / G, t: 0, k: clamp(.66 / Math.max(.2, yT), .29, 1) }; }
+  }
+  duck(sim) { const p = sim.p, v = sim.speed || 13; this.under = sim.obs.some(o => o.k === 'gate' && o.l === p.lane && o.z - sim.dist > -.4 && o.z - sim.dist < v * .6); this.play(this.under ? 'Slide' : 'Roll', .06, true); return this.under; } // feet first under a beam, a roll otherwise
+  cut(s) { this.push = { s, t: 0 }; }
+  slip(s) { this.play('Slip', .05, true); this.skid = 1; this.skidTo = s; }
+  // changing lane: he plants the outside foot, drops his weight over it and throws himself across
+  turnIn(dt, p) {
+    this.skid = damp(this.skid || 0, 0, 5, dt); const c = this.push; if (!c) return; c.t += dt; if (c.t > .3) return this.push = null; if (!p.ground || p.roll > 0 || this.cur !== 'Run') return; const B = this.bones, w = Math.sin(Math.PI * c.t / .3), o = c.s > 0 ? 'L' : 'R', i = c.s > 0 ? 'R' : 'L';
+    this.model.updateMatrixWorld(true); B.hips.position.y -= .16 * w; this.world(B.spine, Z, -c.s * w * .2); B.spine.updateMatrixWorld(true); this.world(B.head, Z, c.s * w * .22); this.world(B['thigh' + o], Z, -c.s * w * .62); this.world(B['shin' + o], X, -w * .25); this.world(B['thigh' + i], Z, c.s * w * .22); this.world(B['upperarm' + o], Z, -c.s * w * .7);
+  }
+  hit(vy) { this.squash.v += clamp(-vy * .55, 0, 13); if (vy < -14.5 && this.cur !== 'Trip') this.play('Land', .05, true); } // landing: momentum goes into the knees
   // Fur: the same skin drawn again and again, each time a little further out and with fewer strands left.
   coat(o, dye, map, N = 11) {
     const G = o.geometry, F = G.attributes.color, I = G.index.array, keep = [], len = new Float32Array(F.count); for (let i = 0; i < F.count; i++) len[i] = F.getX(i); for (let i = 0; i < I.length; i += 3) if (len[I[i]] + len[I[i + 1]] + len[I[i + 2]] > .6) keep.push(I[i], I[i + 1], I[i + 2]);
@@ -146,7 +171,7 @@ export class Physics {
   }
   get shift() { return this.root.position.z; }
   wall(x, y, z, hx, hy, hz) { const b = new CANNON.Body({ mass: 0, material: this.floorM, collisionFilterGroup: 1, collisionFilterMask: 7 }); b.addShape(new CANNON.Box(new CANNON.Vec3(hx, hy, hz))); b.position.set(x, y, z); this.world.addBody(b); this.fixed.push(b); }
-  throw_(mesh, half, mass, v, spin, lift = 0) { const b = new CANNON.Body({ mass, material: this.junk, collisionFilterGroup: 4, collisionFilterMask: 1, angularDamping: .2 }); b.addShape(new CANNON.Box(new CANNON.Vec3(...half)), new CANNON.Vec3(0, lift, 0)); b.position.copy(mesh.position); b.position.y += .15; /* clear of the ground, or friction eats the throw */ b.velocity.set(...v); b.angularVelocity.set(...spin); this.world.addBody(b); this.loose.push({ b, mesh, t: 3.5 }); }
-  step(dt) { this.world.step(1 / 120, dt, 8); for (const l of this.loose) { l.mesh.position.copy(l.b.position); l.mesh.quaternion.copy(l.b.quaternion); l.t -= dt; if (l.t < 0) { this.world.removeBody(l.b); l.mesh.removeFromParent(); } } this.loose = this.loose.filter(l => l.t > 0); }
+  throw_(mesh, half, mass, v, spin, lift = 0, side = 0) { const b = new CANNON.Body({ mass, material: this.junk, collisionFilterGroup: 4, collisionFilterMask: 1, angularDamping: .2 }); b.addShape(new CANNON.Box(new CANNON.Vec3(...half)), new CANNON.Vec3(0, lift, 0)); b.position.copy(mesh.position); b.position.y += .15; /* clear of the ground, or friction eats the throw */ b.velocity.set(...v); b.angularVelocity.set(...spin); this.world.addBody(b); this.loose.push({ b, mesh, side, t: 3.5 }); }
+  step(dt) { for (const { b, side } of this.loose) if (side && b.position.x * side < 5) b.velocity.x = side * Math.max(b.velocity.x * side, (5.4 - b.position.x * side) * 3.2); /* what the Grinder throws always ends up beside the trail: on it, it would look like something to dodge */ this.world.step(1 / 120, dt, 8); for (const l of this.loose) { l.mesh.position.copy(l.b.position); l.mesh.quaternion.copy(l.b.quaternion); l.t -= dt; if (l.t < 0) { this.world.removeBody(l.b); l.mesh.removeFromParent(); } } this.loose = this.loose.filter(l => l.t > 0); }
   clear() { for (const b of this.fixed) this.world.removeBody(b); for (const l of this.loose) { this.world.removeBody(l.b); l.mesh.removeFromParent(); } this.fixed = []; this.loose = []; }
 }

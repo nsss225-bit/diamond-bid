@@ -19,4 +19,4 @@ def render(rig, body, out, clips, only=None):
         for k in K: k.value = v.get(k.name, 0)
         shot('f_%s_face' % n, 14, scale=.75, z=1.48)
     for k in K: k.value = 0
-    for i, (n, a, act, t) in enumerate([('run0', 90, 'Run', .0), ('run1', 90, 'Run', .25), ('run2', 40, 'Run', .75), ('jump', 60, 'Jump', .45), ('roll', 90, 'Roll', .4), ('glide', 90, 'Glide', .2), ('crash', 40, 'Crash', .9), ('wave', 0, 'Wave', .5), ('cheer', 10, 'Cheer', .25)]): shot('p%d_%s' % (i, n), a, act, t, 2.4)
+    for i, (n, a, act, t) in enumerate([('run0', 90, 'Run', .0), ('run1', 90, 'Run', .25), ('run2', 40, 'Run', .75), ('jump', 60, 'Jump', .45), ('roll', 90, 'Roll', .4), ('glide', 90, 'Glide', .2), ('crash', 40, 'Crash', .9), ('wave', 0, 'Wave', .5), ('cheer', 10, 'Cheer', .25), ('vault', 40, 'Vault', .5), ('slide', 90, 'Slide', .5), ('land', 60, 'Land', .2), ('bound', 90, 'Bound', .1), ('slip', 40, 'Slip', .45)]): shot('p%d_%s' % (i, n), a, act, t, 2.4)

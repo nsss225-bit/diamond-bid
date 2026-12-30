@@ -6,7 +6,7 @@ export const shiny = (m, k = 1) => { m.userData.k = k; SHINY.push(m); return m; 
 export const TAU = Math.PI * 2;
 
 // Shared by every material: time for swaying leaves, and how much the world curves away.
-export const U = { uTime: { value: 0 }, uBend: { value: new THREE.Vector2(0, -.0012) }, uNoise: { value: null }, uWet: { value: 0 }, uRain: { value: 0 }, uAir: { value: new THREE.Color(0xcfd9d6) } }; // uAir: the colour of the horizon, mirrored in wet things
+export const U = { uTime: { value: 0 }, uBend: { value: new THREE.Vector2(0, -.0012) }, uNoise: { value: null }, uWet: { value: 0 }, uRain: { value: 0 }, uAir: { value: new THREE.Color(0xcfd9d6) }, uFell: { value: new THREE.Vector4() } }; // uAir: the colour of the horizon, mirrored in wet things. uFell: where the Grinder has gone through the trees: side (0 both), where it is now, where it came in, which way it is going (0 none)
 export function makeNoise(size = 128) {
   const d = new Uint8Array(size * size * 4), grid = (n, s) => { const a = Array.from({ length: n * n }, (_, i) => { const x = Math.sin(i * 127.1 + s) * 43758.5; return x - Math.floor(x); }); return (u, v) => { const x = u * n, y = v * n, i = Math.floor(x), j = Math.floor(y), f = (x - i) ** 2 * (3 - 2 * (x - i)), g = (y - j) ** 2 * (3 - 2 * (y - j)), q = (a1, b1) => a[(b1 % n) * n + a1 % n]; return lerp(lerp(q(i, j), q(i + 1, j), f), lerp(q(i, j + 1), q(i + 1, j + 1), f), g); }; };
   const o = [grid(8, 1), grid(16, 2), grid(32, 3), grid(64, 4)];
@@ -15,19 +15,22 @@ export function makeNoise(size = 128) {
 }
 // Adds the curved world, swaying, a grainy surface and a soft light edge to a built-in material.
 // wet: how much rain darkens it and makes it shine
-export function patch(mat, { grain = 0, rim = 0, wet = 0, extra, key = '' } = {}) {
+export function patch(mat, { grain = 0, rim = 0, wet = 0, fell = false, extra, key = '' } = {}) {
   mat.onBeforeCompile = s => {
     Object.assign(s.uniforms, U);
     s.vertexShader = 'uniform float uTime;uniform vec2 uBend;attribute float sway;varying vec3 vOp,vOn;\n' + s.vertexShader
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvOp=position;vOn=abs(normal);\nif(sway>0.)transformed.xz+=sway*vec2(sin(uTime*1.7+position.x+position.z*.6),cos(uTime*1.3+position.z*.8))*.16;')
       .replace('#include <project_vertex>', '#include <project_vertex>\nmvPosition.xy+=uBend*mvPosition.z*mvPosition.z;gl_Position=projectionMatrix*mvPosition;');
+    if (fell) s.vertexShader = 'uniform vec4 uFell;attribute vec3 base;\n' + s.vertexShader.replace('#include <project_vertex>', `if(uFell.w!=0.&&base.y>-900.){vec4 b=modelMatrix*vec4(base,1.);float ax=abs(b.x);
+      if((uFell.x==0.?ax<9.:b.x*uFell.x>0.&&(ax<17.||abs(b.z-uFell.z)<9.&&ax<33.))&&(b.z-uFell.z)*uFell.w>-9.){float k=clamp((uFell.y-b.z)*uFell.w/8.+.2*sin(b.x*7.+b.z),0.,1.),a=1.48*k*k;vec3 d=normalize(vec3(sign(b.x)*.45,0.,uFell.w)),p=transformed-base;float u=dot(p,d);transformed+=d*(u*(cos(a)-1.)+p.y*sin(a));transformed.y+=p.y*(cos(a)-1.)-u*sin(a);}}
+      #include <project_vertex>`);
     let f = 'uniform sampler2D uNoise;uniform float uTime,uWet,uRain;uniform vec3 uAir;varying vec3 vOp,vOn;\n' + s.fragmentShader;
     if (grain) f = f.replace('#include <color_fragment>', `#include <color_fragment>\n{vec2 q=vOn.y>.6?vOp.xz:vOn.x>.6?vOp.zy:vOp.xy;diffuseColor.rgb*=1.+${grain.toFixed(2)}*((texture2D(uNoise,q*.1).r-.5)*1.3+(texture2D(uNoise,q*.7).r-.5));}`);
     if (wet) f = f.replace('#include <opaque_fragment>', `{float w_=uWet*${wet.toFixed(2)};outgoingLight*=1.-w_*(.16+.2*vOn.y);outgoingLight+=uAir*w_*(.03+.5*pow(1.-saturate(dot(normal,normalize(vViewPosition))),4.))*(.4+.6*vOn.y);}\n#include <opaque_fragment>`);
     if (rim) f = f.replace('#include <opaque_fragment>', `outgoingLight+=vec3(1.,.93,.8)*${rim.toFixed(2)}*pow(1.-saturate(dot(normal,normalize(vViewPosition))),3.);\n#include <opaque_fragment>`);
     s.fragmentShader = f; if (extra) extra(s);
   };
-  mat.customProgramCacheKey = () => `${grain}|${rim}|${wet}|${key || (extra ? extra.toString().length : 0)}`; return mat;
+  mat.customProgramCacheKey = () => `${grain}|${rim}|${wet}|${fell}|${key || (extra ? extra.toString().length : 0)}`; return mat;
 }
 
 // Wraps a photographed surface round any shape, from three sides, over its painted colours. mean: the photo's average colour, so paint keeps its own.

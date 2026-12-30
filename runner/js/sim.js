@@ -43,9 +43,9 @@ export class Sim {
   raiders(l, z, n) { for (let i = 0; i < n + 1; i++) { const big = this.r() < .3; this.add('raider', l, z + i * 10.5, big ? 5.8 : 4.6, { h: big ? TOP : CAR, v: big ? 4 : this.r() * 4 | 0 }); } }
   item(k, l, z, y) { this.items.push({ id: this.id++, k, x: l * LANE, y, z }); }
   row(l, z0, z1, y = .85) { const s = Math.max(2, speedAt(z0) * .115); for (let z = z0; z <= z1; z += s) this.item('coin', l, z, y); }
-  arc(l, z) { // coins that follow a well-timed jump over z
-    const v = speedAt(z), T = 2 * JUMP / G;
-    for (let i = 0; i <= 6; i++) { const t = T * (.08 + .84 * i / 6); this.item('coin', l, z + .2 + (t - T / 2) * v, .85 + JUMP * t - G * t * t / 2); }
+  arc(l, z) { // scrap on the ground before and after a jump: the gap shows where to take off and where he lands
+    const v = speedAt(z), s = Math.max(1.6, v * .075), at = [0, 1, 2].map(i => z - v * .42 - i * s).concat([0, 1, 2, 3].map(i => z + v * .46 + i * s));
+    for (const q of at) if (!this.items.some(i => i.k === 'coin' && i.x === l * LANE && Math.abs(i.z - q) < 1)) this.item('coin', l, q, .85);
   }
   slope(l, z) { for (let i = 1; i <= 2; i++) this.item('coin', l, z - RAMP + RAMP * i / 2.4, .85 + TOP * i / 2.4); }
   lesson() {

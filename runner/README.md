@@ -30,6 +30,12 @@ Kip is the only runner. To add another, `python mixamo.py character.fbx ../asset
 - Kip's fur is his own skin drawn in shells (`coat` in `js/kip.js`). His face is seven shape keys made in `blender/kip.py`: blink, wide, lookX, lookY, open, smile and worry; `feel` moves them, and `alive` in `js/main.js` decides what he is feeling.
 - If frames take longer than 24 ms, the game drops contact shadows first, then sharpness, then sun shafts and half the fur, then leaf shadows.
 
+## Weight and menace
+
+- The rules in `js/sim.js` still move Kip at once; `js/kip.js` makes it look like effort. `leap` finds a barrier to vault, `duck` slides under a beam or rolls, `turnIn` plants a foot to change lane, `height` keeps jumps low when there is nothing to climb.
+- Scrap and hanging gear are drawn in `js/track.js`. In the rules they are still called `coin`, `double`, `shield` and so on, so that saved games keep working.
+- `devour` in `js/main.js` lets the Grinder eat what Kip has passed and throw the pieces ahead (always beside the lanes). `prowl` sends it back through the trees; every tree knows where it stands (`base`), so the shader in `js/util.js` can topple it.
+
 ## One file, no internet
 
 `node offline.mjs kip-run.html` packs the game into a single page that opens with a double click. It needs `esbuild`, `three@0.160.0` and `cannon-es@0.20.0` in `node_modules`, here or in a folder given as the second argument.
