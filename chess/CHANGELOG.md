@@ -1,5 +1,8 @@
 # كش changelog
 
+## 1.5
+- Learning mode with 29 lessons. Openings: ten lines played with a reason for every move, then again from memory. Middlegame: seven tactical ideas to solve and three famous attacks to play through. Endgames: nine positions played out against the engine, which stops you when a move throws the win or the draw away. Progress is kept per lesson.
+
 ## 1.4
 - Choosing an opponent has its own screen: four levels, with each player's rating, your record against them and who is close to your level. The home page keeps only what a game needs: the opponent, your colour and the time. PGN import moved next to your games.
 - Removed the bot-against-bot simulation.

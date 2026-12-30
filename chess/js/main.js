@@ -13,6 +13,7 @@ import { battle, stopBattle, preload, duelReady } from "./duel3d.js";
 import { calm } from "./fighters.js";
 import { Field } from "./board3d.js";
 import { LIMIT, after, toFen, reach } from "./premove.js";
+import { learning } from "./learn.js";
 import { splitPgn, readPgn } from "./pgn.js";
 import { me, save, saveSettings, live, connect, deepStore, removeGame } from "./store.js";
 
@@ -80,7 +81,7 @@ function home() {
   $("grade").innerHTML = "";
   stopBattle(); field.skip();
   stopClock(); R = P = null; stopDeep();
-  $("home").hidden = false; $("play").hidden = $("choose").hidden = true; $("opn").textContent = "";
+  $("home").hidden = false; $("play").hidden = $("choose").hidden = $("learn").hidden = true; $("opn").textContent = "";
   $("resume").hidden = !(G && !G.over);
   chip();
   const gs = me.games, rated = gs.filter(g => g.after != null).slice().reverse();
@@ -92,7 +93,7 @@ function home() {
     chart = `<svg viewBox="0 0 300 90" preserveAspectRatio="none" role="img" aria-label="تطور تقييمك من ${v[0]} إلى ${v.at(-1)}"><polyline points="${pts}" fill="none" stroke="#ff7a59" stroke-width="3" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></svg>`;
   }
   $("rateBox").innerHTML = me.rating ? `<b>${me.rating}</b><p>تقييمك الحالي. المباريات: ${own.length}، والفوز: ${won}.</p>${chart}` : `<p class="empty">أول ما تبدأ نسألك عن مستواك، ونعطيك تقييم يتغيّر مع كل مباراة.</p>`;
-  trainCard();
+  trainCard(); lessons.card();
   $("games").innerHTML = gs.length ? gs.map(g => {
     const b = foeOf(g), n = Math.ceil(g.moves.split(" ").length / 2), d = g.after != null ? g.after - g.before : null;
     return `<div class="game"><button data-g="${Number(g.id)}"><span class="av" style="background:${b.look.bg}">${avatar(b.look)}</span><span><bdi>${b.name}</bdi> <small>${g.ext ? "مستوردة" : g.start ? "من موقف" : esc(REASON[g.reason] || "")}، ${n} نقلة، ${new Date(g.id).toLocaleDateString("ar-u-nu-latn", { day: "numeric", month: "long" })}</small></span><span>${g.acc ? `<small>الدقة</small>${Number(g.acc).toFixed(1)}` : `<small>راجعها</small>`}</span><em class="${g.result === null ? "res5" : RESULT[g.result][1]}">${g.result === null ? "" : outcome(g)}${d === null ? "" : ` <bdi dir="ltr">${d >= 0 ? "+" : ""}${d}</bdi>`}</em></button><button class="del" data-del="${Number(g.id)}" aria-label="احذف المباراة ضد ${b.name}"><svg viewBox="0 0 24 24"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13M10.500 11v5.500M13.500 11v5.500" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>`;
@@ -119,7 +120,7 @@ function chooser() {
 function backHome() { home(); hero(); scrollTo(0, 0); $("change").focus({ preventScroll: true }); }
 $("change").onclick = () => { chooser(); scrollTo(0, 0); $("choose").querySelector("h1").focus({ preventScroll: true }); };
 $("chooseBack").onclick = backHome;
-addEventListener("keydown", e => { if (e.key === "Escape" && !$("choose").hidden && !dlg.open) backHome(); });
+addEventListener("keydown", e => { if (e.key === "Escape" && !dlg.open) { if (!$("choose").hidden) backHome(); else if (!$("learn").hidden) lessons.back(); } });
 $("bots").onclick = e => { const b = e.target.closest("[data-b]"); if (b) { pick.bot = b.dataset.b; keepPick(); backHome(); } };
 for (const g of [$("colorSeg"), $("timeSeg")]) g.addEventListener("keydown", e => {
   const d = { ArrowLeft: 1, ArrowDown: 1, ArrowRight: -1, ArrowUp: -1 }[e.key], a = [...g.children], i = a.indexOf(document.activeElement);
@@ -156,7 +157,7 @@ const board = new Board($("board"), {
       if (!v) { board.set(fen, { last: board.last, check: board.check }); return; }
       lan = from + to + v;
     }
-    if (P) solvePuzzle(lan); else if (R) { if (R.retry) tryMove(lan); } else if (G && !G.over && G.ch.fen() === fen) userMove(lan);
+    if (P) (P.play || solvePuzzle)(lan); else if (R) { if (R.retry) tryMove(lan); } else if (G && !G.over && G.ch.fen() === fen) userMove(lan);
   },
 });
 // Touching the board skips the fight, and the touch still counts.
@@ -245,7 +246,7 @@ function drawGame(instant) {
   showOpening();
 }
 function showOpening() {
-  if (P) { $("opn").textContent = ""; return; }
+  if (P) { $("opn").dir = "rtl"; $("opn").textContent = P.title || ""; return; }
   if (!G && !R) return;
   const o = R ? R.opn : G.start ? null : opening(G.ch.history({ verbose: true }).map(m => m.lan));
   $("opn").dir = o && o.name && !o.ar ? "ltr" : "rtl";
@@ -482,11 +483,11 @@ addEventListener("keydown", e => {
 $("go").onclick = newGame; $("resume").onclick = openGame; $("logo").onclick = home; $("meBtn").onclick = async () => { home(); $("past").scrollIntoView({ behavior: "smooth" }); };
 $("setBtn").onclick = async () => {
   const s = me.set, box = (k, t) => `<label>${t}<input type="checkbox" id="s-${k}" ${s[k] ? "checked" : ""}></label>`;
-  const p = ask(`<h2>الإعدادات</h2><label>اسمك <input type="text" id="s-name" maxlength="16" value="${esc(me.name)}" autocomplete="off"></label>${box("sound", "الأصوات")}${box("d3", "طور المقاتلين (لوحة 3D)")}${box("duel", "مشهد القتال عند الأخذ")}${box("dots", "أظهر النقلات الممكنة")}${box("pre", "نقلات مسبقة (premove)")}${box("coords", "أرقام وحروف الرقعة")}${box("bar", "شريط التقييم، مع تقييم كل نقلة لك")}<p class="credit">كش، الإصدار 1.4. المحرك: <a href="https://github.com/nmrugg/stockfish.js">Stockfish.js 18</a> برخصة <a href="https://www.gnu.org/licenses/gpl-3.0.html">GPLv3</a>. رسم القطع: Colin M.L. Burnett.</p><button class="cta" data-v="">تم</button>`, { close: "" });
+  const p = ask(`<h2>الإعدادات</h2><label>اسمك <input type="text" id="s-name" maxlength="16" value="${esc(me.name)}" autocomplete="off"></label>${box("sound", "الأصوات")}${box("d3", "طور المقاتلين (لوحة 3D)")}${box("duel", "مشهد القتال عند الأخذ")}${box("dots", "أظهر النقلات الممكنة")}${box("pre", "نقلات مسبقة (premove)")}${box("coords", "أرقام وحروف الرقعة")}${box("bar", "شريط التقييم، مع تقييم كل نقلة لك")}<p class="credit">كش، الإصدار 1.5. المحرك: <a href="https://github.com/nmrugg/stockfish.js">Stockfish.js 18</a> برخصة <a href="https://www.gnu.org/licenses/gpl-3.0.html">GPLv3</a>. رسم القطع: Colin M.L. Burnett.</p><button class="cta" data-v="">تم</button>`, { close: "" });
   dlg.oninput = e => { const k = e.target.id.slice(2); if (k === "name") me.name = e.target.value.trim(); else { s[k] = e.target.checked; sound.on = s.sound; } applySet(); };
   await p; dlg.oninput = null; if (me.at) save(); else saveSettings();
   modCard(); if (!$("play").hidden) await mod();
-  if (!$("choose").hidden) chooser(); else if ($("play").hidden) home(); else if (P) showPuzzle(); else if (R) { if (R.data) showRow(); } else drawGame();
+  if (!$("choose").hidden) chooser(); else if (!$("learn").hidden) lessons.screen(); else if ($("play").hidden) home(); else if (P) (P.show || showPuzzle)(); else if (R) { if (R.data) showRow(); } else drawGame();
 };
 function applySet() { board.el.classList.toggle("nodots", !me.set.dots); board.el.classList.toggle("nocoords", !me.set.coords); board.paint(); }
 
@@ -633,12 +634,16 @@ function trainCard() {
 ${me.puz.length ? `<dl><div><dt>جاهزة الحين</dt><dd>${now.length}</dd></div><div><dt>تتعلّمها</dt><dd>${left.length}</dd></div><div><dt>أتقنتها</dt><dd>${me.puz.length - left.length}</dd></div></dl>` : ""}${now.length ? `<button class="cta" id="trainGo">ابدأ التمرين</button>` : ""}</div>`;
   if (now.length) $("trainGo").onclick = train;
 }
+// Clears the table for a board without an opponent: puzzles and lessons.
+function openBoard(p) {
+  stopBattle(); field.skip(); stopClock(); token++; Q = []; view = null; stopDeep(); R = null; P = p; mod();
+  $("home").hidden = $("learn").hidden = true; $("play").hidden = false; $("play").classList.remove("intro"); $("side").className = "puz"; $("table").style.flexDirection = "";
+  $("report").innerHTML = $("grade").innerHTML = ""; $("report").hidden = $("bar").hidden = $("graphBox").hidden = $("nav").hidden = $("moves").hidden = true; board.el.classList.remove("graded");
+  $("whoTop").innerHTML = $("whoBot").innerHTML = ""; showOpening(); scrollTo(0, 0);
+}
 function train() {
   const list = due(me.puz).slice(0, 10); if (!list.length) { home(); return; }
-  stopClock(); token++; stopDeep(); R = null; P = { list, k: 0, won: 0 }; mod();
-  $("home").hidden = true; $("play").hidden = false; $("play").classList.remove("intro"); $("side").className = "puz"; $("table").style.flexDirection = "";
-  $("report").innerHTML = ""; $("report").hidden = $("bar").hidden = $("graphBox").hidden = $("nav").hidden = $("moves").hidden = true;
-  $("whoTop").innerHTML = $("whoBot").innerHTML = ""; showOpening(); scrollTo(0, 0); nextPuzzle();
+  openBoard({ list, k: 0, won: 0 }); nextPuzzle();
 }
 function nextPuzzle() {
   const c = P.list[P.k]; board.el.classList.remove("graded");
@@ -692,6 +697,9 @@ async function solvePuzzle(lan) {
     setTimeout(() => { if (P === my && P.cur === c) { P.done = false; showPuzzle(); } }, 900);
   }
 }
+
+// ---------- lessons ----------
+const lessons = learning({ $, board, coach, badge, kingSq, moveSound, ping, mini, esc, evalOf, engineOk: () => engineOk, openBoard, home, playFrom, current: () => P, ACT });
 
 // ---------- import ----------
 let draft = "";
