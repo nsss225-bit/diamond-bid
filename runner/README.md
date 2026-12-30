@@ -30,6 +30,10 @@ Kip is the only runner. To add another, `python mixamo.py character.fbx ../asset
 - Kip's fur is his own skin drawn in shells (`coat` in `js/kip.js`). His face is seven shape keys made in `blender/kip.py`: blink, wide, lookX, lookY, open, smile and worry; `feel` moves them, and `alive` in `js/main.js` decides what he is feeling.
 - If frames take longer than 24 ms, the game drops contact shadows first, then sharpness, then sun shafts and half the fur, then leaf shadows.
 
+## Bends and hills
+
+`js/way.js` holds the path the trail is laid along. The rules in `js/sim.js` still run on a straight, flat line, so nothing about the game changes; the shader (`WAY` in `js/util.js`) and the camera (`Way.bend`) lay everything along the path as seen from where Kip is. It is straight for the first 60 m and winds fully from 1 km. Any new `ShaderMaterial` for things on the trail has to go through `way()` too. `tests/sim.test.js` checks that no hill or bend hides what is coming.
+
 ## Weight and menace
 
 - The rules in `js/sim.js` still move Kip at once; `js/kip.js` makes it look like effort. `leap` finds a barrier to vault, `duck` slides under a beam or rolls, `turnIn` plants a foot to change lane, `height` keeps jumps low when there is nothing to climb.

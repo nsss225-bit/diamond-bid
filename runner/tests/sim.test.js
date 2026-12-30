@@ -41,3 +41,8 @@ const run = (s, t) => { for (let i = 0; i < t * 60; i++) s.step(1 / 60); return 
 { const s = blank(); s.slider('hurdle', -1, 0, 60); assert.equal(s.shift(s.obs[0]), -1); s.dist = 60 - s.obs[0].v * .6; assert.equal(s.shift(s.obs[0]), 0); }
 { let a = 0; for (let d = 0; d < 6000; d += 100) { assert(speedAt(d) > a); a = speedAt(d); } }
 console.log('all rules hold');
+// bends and hills are only drawn, but they must never hide what is coming: something knee-high shows at least 1.7 s ahead
+import { rise, side, windy, crest, steep } from '../js/way.js';
+assert.equal(windy(50), 0); for (let a = 0; a < 6000; a += 25) { const k = windy(a), v = speedAt(a), y0 = 3.75 + rise(a, -6, k) + crest(a, k), D = v * 1.7, y1 = rise(a, D, k) + .6; assert(Math.abs(steep(a, k)) < .17); for (let u = 0; u < D; u += 1.5) { assert(y0 + (y1 - y0) * (u + 6) / (D + 6) > rise(a, u, k), 'a hill hides the trail at ' + a);} }
+for (let a = 0; a < 8000; a += 25) { const k = windy(a), D = speedAt(a) * 1.3; for (let u = 0; u < D; u += 1.5) assert(Math.abs(side(a, u, k) - side(a, D, k) * (u + 6) / (D + 6)) < 3.6, 'a bend hides the trail at ' + a); } // trunks stand 6.5 m out: the next 1.3 s are never behind them
+console.log('nothing hides behind a hill or a bend');

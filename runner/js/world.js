@@ -1,6 +1,7 @@
 // The forest after the end of the world: three stretches of it, each built once as a few 30 m sections that are then reused; the sky, the light and the weather.
-import { unfilm, UNFILM } from './film.js';
-import { THREE, U, SHINY, patch, Kit, BOX, CUBE, CYL, BALL, BLOB, canvas, lerp, clamp, damp, TAU } from './util.js';
+import { unfilm, UNFILM, turnSun } from './film.js';
+import { THREE, U, SHINY, patch, Kit, BOX, CUBE, CYL, BALL, BLOB, canvas, lerp, clamp, damp, TAU, WAY, Way } from './util.js';
+import { heading } from './way.js';
 import { rng } from './sim.js';
 import { Wood } from './woods.js';
 import { vehicle } from './cars.js';
@@ -108,11 +109,11 @@ export class World {
   }
   motes() { // drifting leaves of dust by day, embers in the burnt woods, fireflies at night
     const n = 90, p = new Float32Array(n * 3), r = rng(3); for (let i = 0; i < n; i++) { p[i * 3] = (r() - .5) * 26; p[i * 3 + 1] = .5 + r() * 7; p[i * 3 + 2] = -r() * 60; } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3));
-    this.moteU = { uTime: U.uTime, uD: { value: 0 }, uC: { value: new THREE.Color() }, uS: { value: 1 } }; const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: this.moteU, vertexShader: 'uniform float uTime,uD,uS;varying float a;void main(){vec3 p=position;p.z=mod(p.z+uD,60.)-55.;p.x+=sin(uTime*.7+position.y*3.)*.8;p.y+=sin(uTime+position.x*2.)*.4;vec4 q=modelViewMatrix*vec4(p,1.);a=(.5+.5*sin(uTime*2.+position.x*9.))*smoothstep(-55.,-35.,p.z);gl_Position=projectionMatrix*q;gl_PointSize=uS*70./-q.z;}', fragmentShader: 'uniform vec3 uC;varying float a;void main(){float d=length(gl_PointCoord-.5);gl_FragColor=vec4(uC,a*smoothstep(.5,.0,d)*.7);}' }); this.dots = new THREE.Points(g, m); this.dots.frustumCulled = false; this.scene.add(this.dots);
+    this.moteU = { uWay: U.uWay, uDrop: U.uDrop, uTime: U.uTime, uD: { value: 0 }, uC: { value: new THREE.Color() }, uS: { value: 1 } }; const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: this.moteU, vertexShader: WAY + 'uniform float uTime,uD,uS;varying float a;void main(){vec3 p=position;p.z=mod(p.z+uD,60.)-55.;p.x+=sin(uTime*.7+position.y*3.)*.8;p.y+=sin(uTime+position.x*2.)*.4;vec4 q=viewMatrix*vec4(way(p),1.);a=(.5+.5*sin(uTime*2.+position.x*9.))*smoothstep(-55.,-35.,p.z);gl_Position=projectionMatrix*q;gl_PointSize=uS*70./-q.z;}', fragmentShader: 'uniform vec3 uC;varying float a;void main(){float d=length(gl_PointCoord-.5);gl_FragColor=vec4(uC,a*smoothstep(.5,.0,d)*.7);}' }); this.dots = new THREE.Points(g, m); this.dots.frustumCulled = false; this.scene.add(this.dots);
   }
   rain() { // every drop is a soft streak as long as it falls while the shutter is open, and bursts where it lands
     const n = 2600, r = rng(8), seed = new Float32Array(n * 4).map(() => r()), g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); g.setAttribute('e', new THREE.InstancedBufferAttribute(seed, 4)); g.instanceCount = n; this.showers = g;
-    this.rainU = { uTime: U.uTime, uD: { value: 0 }, uRain: U.uRain, uV: { value: 13 }, uH: { value: 800 }, uC: { value: new THREE.Color(0xc4d2dc) } };
+    this.rainU = { uWay: U.uWay, uDrop: U.uDrop, uTime: U.uTime, uD: { value: 0 }, uRain: U.uRain, uV: { value: 13 }, uH: { value: 800 }, uC: { value: new THREE.Color(0xc4d2dc) } };
     // near drops are few, wide and blurred; far ones are fine, dense and faint. A gust leans them all over together.
     this.drops = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: this.rainU, vertexShader: `attribute vec4 e;uniform float uTime,uD,uRain,uV,uH;varying vec2 q;varying float a;
       void main(){float fall=8.5+3.5*e.w,gust=.9+1.1*sin(uTime*.43)+.6*sin(uTime*1.13+1.);float far=pow(e.z,.75);
@@ -124,8 +125,8 @@ export class World {
       fragmentShader: 'uniform vec3 uC;varying vec2 q;varying float a;void main(){float s=max(0.,1.-q.x*q.x),l=smoothstep(0.,.22,q.y)*smoothstep(1.,.35,q.y),k=a*s*sqrt(s)*l;if(k<.004)discard;gl_FragColor=vec4(uC*(1.+.5*smoothstep(.35,.05,q.y)),k);}' })); this.drops.frustumCulled = false; this.drops.renderOrder = 3; this.scene.add(this.drops);
     // where they land: a thin ring that spreads and a small crown of water thrown up out of it
     const m = 340, q = new Float32Array(m * 3); for (let i = 0; i < m; i++) q.set([r(), r(), r()], i * 3); const h = new THREE.BufferGeometry(); h.setAttribute('position', new THREE.BufferAttribute(q, 3));
-    this.splash = new THREE.Points(h, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: this.rainU, vertexShader: `uniform float uTime,uD,uRain,uH;varying float a,t,s;void main(){float T=uTime*(2.2+position.z)+position.y*7.,j=floor(T);t=fract(T);s=fract(sin(j*12.9898+position.y*78.233)*43758.5453);float s2=fract(s*91.17);
-      vec3 p=vec3((s2-.5)*11.,.0,mod((position.z+s)*24.+uD,24.)-20.);float S=.055+.11*pow(fract(s*37.),2.);p.y+=S*.32;a=step(position.y,uRain*1.05)*smoothstep(1.,.55,t);vec4 v=modelViewMatrix*vec4(p,1.);a*=smoothstep(1.2,2.4,-v.z)*smoothstep(22.,12.,-v.z);gl_Position=projectionMatrix*v;gl_PointSize=uH*S*2./-v.z;}`,
+    this.splash = new THREE.Points(h, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: this.rainU, vertexShader: `${WAY}uniform float uTime,uD,uRain,uH;varying float a,t,s;void main(){float T=uTime*(2.2+position.z)+position.y*7.,j=floor(T);t=fract(T);s=fract(sin(j*12.9898+position.y*78.233)*43758.5453);float s2=fract(s*91.17);
+      vec3 p=vec3((s2-.5)*11.,.0,mod((position.z+s)*24.+uD,24.)-20.);float S=.055+.11*pow(fract(s*37.),2.);p.y+=S*.32;a=step(position.y,uRain*1.05)*smoothstep(1.,.55,t);vec4 v=viewMatrix*vec4(way(p),1.);a*=smoothstep(1.2,2.4,-v.z)*smoothstep(22.,12.,-v.z);gl_Position=projectionMatrix*v;gl_PointSize=uH*S*2./-v.z;}`,
       fragmentShader: `uniform vec3 uC;varying float a,t,s;void main(){vec2 p=(gl_PointCoord-.5)*2.;p.y=-p.y;vec2 g=vec2(p.x,(p.y+.32)*3.1);float d=length(g),R=.12+.62*sqrt(t),k=smoothstep(.13,.0,abs(d-R))*(1.-t)*.55;
       for(int i=0;i<6;i++){float f=float(i),h=fract(sin(f*17.3+s*91.)*4375.5),an=(f+h*.7)*1.0472;vec2 c=vec2(cos(an)*(.10+.62*t*(.5+h)),-.32+sin(an)*.10*t+(1.5+1.1*h)*t-(2.5+.6*h)*t*t);float r=.075*(1.-.5*t);k+=smoothstep(r,r*.2,length((p-c)*vec2(1.1,.7)))*step(-.36,c.y)*step(h,.62)*.6;}
       k=min(k,1.)*a;if(k<.01)discard;gl_FragColor=vec4(uC,k*.5);}` })); this.splash.frustumCulled = false; this.splash.renderOrder = 3; this.scene.add(this.splash);
@@ -144,7 +145,7 @@ export class World {
     const F = this.scene.fog; F.color.copy(air); F.color.r += fl * .16; F.color.g += fl * .18; F.color.b += fl * .22; for (const k of ['r', 'g', 'b']) F.color[k] = unfilm(F.color[k]); const lum = clamp((air.r + air.g + air.b) / 3 * 1.5, .12, 1); this.lum = lum; this.rainU.uC.value.copy(F.color).lerp(tmp.setRGB(1, 1.04, 1.1), .25).multiplyScalar(1.25); for (const m of SHINY) m.envMapIntensity = m.userData.k * lum; F.near = lerp(lerp(34, 14, rain), 5, fog); F.far = lerp(lerp(182, 130, rain), 78, fog);
     this.sun.color.copy(n[2]).lerp(tmp.setRGB(.8, .88, 1), cloud * .6); this.sun.intensity = n[3] * lerp(1, .26, clamp(cloud * .85 + fog * .3)); this.hemi.color.copy(n[4]).lerp(tmp.setRGB(.72, .78, .84), cloud * .5); this.hemi.groundColor.copy(n[5]); this.hemi.intensity = n[6] * lerp(1, 1.12, cloud) * lerp(1, .92, rain) * (1.12 + .4 * night) + fl * 3;
     this.sun.position.set(lerp(-15, -10, front), 14, lerp(-3, -9, front)); this.sun.target.position.set(0, 0, lerp(-9, 0, front)); this.sun.target.updateMatrixWorld();
-    U.uBend.value.set(Math.sin(dist * .0042) * .0009 * (1 - front), -.0009 * (1 - front * .7)); U.uWet.value = this.wet; U.uRain.value = rain; U.uAir.value.copy(air); this.rainU.uD.value = this.moteU.uD.value = dist; this.rainU.uV.value = speed; this.drops.visible = this.splash.visible = rain > .02; this.dots.visible = rain < .3;
+    Way.at(dist); U.uDrop.value *= 1 - front * .7; { const a = heading(dist, Way.k); this.dome.rotation.y = a; turnSun(a); } U.uWet.value = this.wet; U.uRain.value = rain; U.uAir.value.copy(air); this.rainU.uD.value = this.moteU.uD.value = dist; this.rainU.uV.value = speed; this.drops.visible = this.splash.visible = rain > .02; this.dots.visible = rain < .3;
     const burnt = zoneAt(dist + 10) % 3 === 2; this.moteU.uC.value.set(burnt ? 0xff7a2a : night > .5 ? 0xd8ff6a : 0xfff2c0).multiplyScalar((1 - rain) * (burnt || night > .5 ? 3 : .5 * (1 - cloud))); this.moteU.uS.value = burnt || night > .5 ? 1.6 : 1;
   }
 }

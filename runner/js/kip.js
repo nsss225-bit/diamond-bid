@@ -70,7 +70,7 @@ export class Kip {
     this.mix.update(dt);
     const sq = Math.max(0, this.squash.to(0, dt)); if (sq > .01 && p.ground && p.roll <= 0 && /Run|Trip/.test(this.cur)) { for (const s of ['L', 'R']) { this.model.updateMatrixWorld(true); this.world(B['thigh' + s], X, sq); B['thigh' + s].updateMatrixWorld(true); this.world(B['shin' + s], X, -sq * 1.9); B['shin' + s].updateMatrixWorld(true); this.world(B['foot' + s], X, sq * .9); } B.hips.position.y -= .62 * (1 - Math.cos(sq)) * 1.1; this.world(B.spine, X, -sq * .45); }
     this.turnIn(dt, p); this.root.position.set(X0, y, 0); this.turn.position.y = this.cur === 'Glide' ? .15 : this.wheels?.[0].visible ? .1 : 0;
-    this.turn.rotation.set(0, Math.PI, 0); this.root.rotation.set(this.pitch.to(slope - sk * .16, dt), this.lean.to(clamp(-this.vx * .035, -.42, .42), dt), clamp(-this.vx * .018 - gx * .006, -.3, .3) + this.skid * .34 * (this.skidTo || 0) + sk * .09 * Math.sin(this.act.Run.time / this.clip.Run * 6.283));
+    this.turn.rotation.set(0, Math.PI, 0); this.root.rotation.set(this.pitch.to(slope - sk * .16, dt), this.lean.to(clamp(-this.vx * .035, -.42, .42) - (this.bend || 0) * .1, dt), clamp(-this.vx * .018 - gx * .006, -.3, .3) - (p.ground ? (this.bend || 0) * .11 : 0) + this.skid * .34 * (this.skidTo || 0) + sk * .09 * Math.sin(this.act.Run.time / this.clip.Run * 6.283));
     this.wag(dt, -this.vx * .035, p.ground ? 0 : clamp(-p.vy * .035, -.55, .5));
   }
   lace(geo, mat) { this.skate = [geo, mat]; for (const k in this.rigs) this.fit(this.rigs[k]); this.wheels = this.rig.wheels; }

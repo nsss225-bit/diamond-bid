@@ -1,5 +1,5 @@
 // The camera's side of things: the scene is drawn in high range, then gets contact shadows, focus, sun shafts, glow, a colour grade and a little lens character.
-import { THREE, U, clamp, lerp, damp } from './util.js';
+import { THREE, U, clamp, lerp, damp, WAY } from './util.js';
 const VS = 'varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}';
 const pass = (fragmentShader, uniforms) => { for (const k in uniforms) uniforms[k] = { value: uniforms[k] }; return new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader, uniforms, depthTest: false, depthWrite: false, toneMapped: false }); };
 const LIN = 'float lin(float d){return .1*400./(400.-d*399.9);}';
@@ -70,7 +70,7 @@ export class Film {
   }
   sunK = .4;
 }
-const v = new THREE.Vector3(), v2 = new THREE.Vector3(); export const SUN = new THREE.Vector3(-.32, .27, -1).normalize();
+const v = new THREE.Vector3(), v2 = new THREE.Vector3(); export const SUN = new THREE.Vector3(), turnSun = a => SUN.set(-.32, .27, -1).normalize().applyAxisAngle(v2.set(0, 1, 0), a); turnSun(0); // as the trail bends, the sun moves across the sky
 
 // What shiny things reflect: open sky above, dark trees all round, a low sun.
 export function surroundings(R) {
@@ -82,7 +82,7 @@ export function surroundings(R) {
 export class Smoke {
   constructor(scene, n = 140) {
     this.n = n; this.i = 0; this.P = Array.from({ length: n }, () => ({ t: 9, l: 1 })); const g = this.g = new THREE.BufferGeometry(); for (const [k, s] of [['position', 3], ['c', 4], ['s', 2]]) g.setAttribute(k, new THREE.BufferAttribute(new Float32Array(n * s), s).setUsage(THREE.DynamicDrawUsage));
-    this.u = { uH: { value: 800 }, uNoise: U.uNoise, uL: { value: new THREE.Color(1, 1, 1) } }; this.m = new THREE.Points(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: this.u, vertexShader: 'attribute vec4 c;attribute vec2 s;uniform float uH;varying vec4 C;varying float r;void main(){C=c;r=s.y;vec4 q=modelViewMatrix*vec4(position,1.);C.a*=smoothstep(.6,2.4,-q.z);gl_Position=projectionMatrix*q;gl_PointSize=min(uH*s.x/-q.z,uH*.5);}', fragmentShader: 'uniform sampler2D uNoise;uniform vec3 uL;varying vec4 C;varying float r;void main(){vec2 p=gl_PointCoord-.5;float n=texture2D(uNoise,p*.55+r).r,a=smoothstep(.5,.08,length(p)+(n-.5)*.42);gl_FragColor=vec4(C.rgb*uL*(.75+.5*n-.35*p.y),a*C.a);}' })); this.m.frustumCulled = false; scene.add(this.m);
+    this.u = { uWay: U.uWay, uDrop: U.uDrop, uH: { value: 800 }, uNoise: U.uNoise, uL: { value: new THREE.Color(1, 1, 1) } }; this.m = new THREE.Points(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: this.u, vertexShader: WAY + 'attribute vec4 c;attribute vec2 s;uniform float uH;varying vec4 C;varying float r;void main(){C=c;r=s.y;vec4 q=viewMatrix*vec4(way(position),1.);C.a*=smoothstep(.6,2.4,-q.z);gl_Position=projectionMatrix*q;gl_PointSize=min(uH*s.x/-q.z,uH*.5);}', fragmentShader: 'uniform sampler2D uNoise;uniform vec3 uL;varying vec4 C;varying float r;void main(){vec2 p=gl_PointCoord-.5;float n=texture2D(uNoise,p*.55+r).r,a=smoothstep(.5,.08,length(p)+(n-.5)*.42);gl_FragColor=vec4(C.rgb*uL*(.75+.5*n-.35*p.y),a*C.a);}' })); this.m.frustumCulled = false; scene.add(this.m);
   }
   puff(x, y, z, o = {}) { const p = this.P[this.i = (this.i + 1) % this.n]; Object.assign(p, { x, y, z, vx: 0, vy: .5, vz: 0, s: .3, grow: 1.4, a: .35, l: .8, c: [.42, .33, .23], drag: 2.5, fixed: false }, o, { t: 0, r: Math.random() }); }
   dust(x, y, z, n, power, c, a = .3) { for (let i = 0; i < n; i++) { const q = Math.random() * 6.28, v = power * (.4 + Math.random()); this.puff(x + Math.cos(q) * .1, y + .06, z, { vx: Math.cos(q) * v, vz: Math.sin(q) * v * .6, vy: .35 + Math.random() * .6 * power, s: .16 + Math.random() * .16 * power, grow: 1.6 + power * .4, a: a * (.6 + .5 * Math.random()), l: .55 + Math.random() * .5, c }); } }
