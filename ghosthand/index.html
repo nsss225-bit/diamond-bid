@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ghosthand</title>
+<meta name="claude:search" content="Ghosthand is a first-person stealth sniper game set in a far-future occupied country at dusk. The player infiltrates a fortified base with trenches, towers and offices, using a suppressed smart rifle, an artificial hand, a ten-second invisibility shield, stones and the scenery to eliminate a garrison and its Marshal. 3D shooter in the vein of sniper campaign missions; keyboard and mouse or touch.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira+Stencil+One&family=Saira+Semi+Condensed:wght@400;600;700&display=swap">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+</head>
+<body data-s="load">
+<canvas id="view"></canvas>
+<canvas id="hud"></canvas>
+
+<div id="ui">
+  <div id="obj"><b id="oS"></b><b id="oM"></b></div>
+  <div id="status"></div>
+  <div id="ammo"><div id="heat"><span>Suppressor heat</span><i><u id="hbar"></u></i></div><p><strong id="mag">5</strong><em id="res">45</em></p><small id="rocks"></small></div>
+  <div id="self"><div id="cloak"><span id="ctxt"></span><i><u id="cbar"></u></i></div><div id="vis"><span id="vtxt"></span><i><u id="vbar"></u></i></div></div>
+  <div id="use"><kbd id="ukey">E</kbd><span id="utxt"></span><i><u id="uprog"></u></i></div>
+  <div id="feed"></div><div id="toast"></div><div id="hint"></div>
+</div>
+<div id="sub"></div>
+
+<div id="stick"><i id="nub"></i></div>
+<div id="pad">
+  <button data-c="fire" class="big">Fire</button><button data-c="ads">Scope</button><button data-c="hold">Breath</button><button data-c="stance">Stance</button><button data-c="jump">Jump</button>
+  <button data-c="cloak">Shield</button><button data-c="use">Use</button><button data-c="melee">Hand</button><button data-c="throw">Stone</button><button data-c="reload">Reload</button>
+  <button data-c="vision">Thermal</button><button data-c="zin">+</button><button data-c="zout">−</button><button data-c="pause">Pause</button>
+</div>
+
+<div id="turn">Turn your phone sideways to play</div>
+<div id="bars"><i></i><i></i></div>
+<div id="cap"></div>
+
+<section id="load"><h1>Ghosthand</h1><div class="prog"><u id="lbar"></u></div><p id="ltxt">Loading</p></section>
+
+<section id="menu">
+  <h1>Ghosthand</h1>
+  <p class="lead">Karsa Ridge, 2491. The Ordinate took your country, and your left hand with it. The hand you have now is better. Go down there and take the ridge back.</p>
+  <div class="seg" id="diff" role="group" aria-label="Difficulty"><button data-d="0">Recruit</button><button data-d="1">Regular</button><button data-d="2">Veteran</button></div>
+  <button id="go">Begin the mission</button>
+  <div class="row"><button class="ghost" data-open="controls">Controls</button><button class="ghost" data-open="field">Field notes</button><button class="ghost" data-open="options">Options</button></div>
+  <p id="best"></p>
+</section>
+
+<section id="pause"><h2>Paused</h2><button id="resume">Resume</button><div class="row"><button class="ghost" data-open="controls">Controls</button><button class="ghost" data-open="field">Field notes</button><button class="ghost" data-open="options">Options</button><button class="ghost" id="quit">Restart mission</button></div></section>
+
+<section id="dead"><h2>You were killed</h2><p id="dtxt"></p><button id="again">Go back in</button><div class="row"><button class="ghost" id="fresh">Restart mission</button></div></section>
+
+<section id="won"><h2>Karsa Ridge is free</h2><p class="lead">Every soldier of the garrison is dead, and Marshal Halex with them.</p><dl id="score"></dl><button id="replay">Play again</button></section>
+
+<dialog id="controls"><h3>Controls</h3><div class="keys">
+<p><kbd>W A S D</kbd>Move</p><p><kbd>Shift</kbd>Sprint. In the scope: hold breath, which also corrects for drop</p><p><kbd>Left mouse</kbd>Fire</p><p><kbd>Right mouse</kbd>Scope. Wheel changes zoom</p><p><kbd>V</kbd>Thermal view</p><p><kbd>Q</kbd>Invisible shield, 10 seconds</p><p><kbd>C</kbd>Crouch</p><p><kbd>Z</kbd>Prone</p><p><kbd>Space</kbd>Jump, or climb what is in front of you</p><p><kbd>F</kbd>Silent takedown with your hand</p><p><kbd>E</kbd>Hack, climb ladders, pick up</p><p><kbd>G</kbd>Hold to aim a stone, let go to throw</p><p><kbd>R</kbd>Reload</p><p><kbd>Esc</kbd>Pause</p></div><p>On a phone, hold it sideways: left thumb walks, right thumb looks, buttons do the rest.</p><button data-close>Close</button></dialog>
+<dialog id="field"><h3>Field notes</h3><ul>
+<li>The arcs around your sights show who is noticing you and from where. Full means seen. You then have about a second to drop them before they call the alarm.</li>
+<li>Tall grass, shadow and staying low all hide you. Lamps can be shot out.</li>
+<li>The suppressor keeps one shot quiet. Fire fast and it heats up until the base can hear it.</li>
+<li>Guards find bodies. Kill where nobody is looking.</li>
+<li>Shoot the power core in the north-east corner and lights, cameras and lasers all die. The security console in the east office blinds cameras and lasers too.</li>
+<li>Use the valley: thrown stones, birds in the field, wedged boulders above both ends of the trench, fuel barrels, the cargo on the crane, car alarms.</li>
+<li>The Marshal wears a one-hit shield. The first round breaks it, the second counts. He walks from headquarters out to the dropship and back.</li></ul><button data-close>Close</button></dialog>
+<dialog id="options"><h3>Options</h3>
+<label>Look speed <input type="range" id="oSens" min="0.3" max="2.5" step="0.05"></label><label>Sound <input type="range" id="oVol" min="0" max="1" step="0.05"></label><label>Music <input type="range" id="oMus" min="0" max="1" step="0.05"></label>
+<label>Graphics <select id="oQ"><option value="auto">Automatic</option><option value="2">High</option><option value="1">Medium</option><option value="0">Low</option></select></label>
+<label>Bullet camera <input type="checkbox" id="oCam"></label><label>Invert look <input type="checkbox" id="oInv"></label><button data-close>Close</button></dialog>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
