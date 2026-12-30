@@ -4,6 +4,8 @@ Arabic chess against 12 computer characters, with a game review afterwards: a la
 
 Run it: serve this folder (`npx serve chess`) and open it. No build step.
 
+One file that opens with a double-click, without a server or internet: `node tools/standalone.mjs kish.html`.
+
 | File | What it holds |
 | --- | --- |
 | `js/bots.js` | The characters: rating, lines, looks, and how well each one thinks |
