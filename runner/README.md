@@ -30,6 +30,10 @@ Kip is the only runner. To add another, `python mixamo.py character.fbx ../asset
 - Kip's fur is his own skin drawn in shells (`coat` in `js/kip.js`). His face is seven shape keys made in `blender/kip.py`: blink, wide, lookX, lookY, open, smile and worry; `feel` moves them, and `alive` in `js/main.js` decides what he is feeling.
 - If frames take longer than 24 ms, the game drops contact shadows first, then sharpness, then sun shafts and half the fur, then leaf shadows.
 
+## One file, no internet
+
+`node offline.mjs kip-run.html` packs the game into a single page that opens with a double click. It needs `esbuild`, `three@0.160.0` and `cannon-es@0.20.0` in `node_modules`, here or in a folder given as the second argument.
+
 ## Checks
 
 `node runner/tests/sim.test.js [how many tracks] [first track]` tests the rules, then searches each generated track for a safe way through at human input speed (one move every 0.3 s). Default is 3 tracks, about 10 seconds each.
