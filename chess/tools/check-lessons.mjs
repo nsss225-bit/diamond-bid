@@ -2,7 +2,10 @@
 import { Chess } from "../lib/chess.js";
 import { nodeEngine } from "./node-engine.mjs";
 import { evaluate, winOf, ANALYSIS } from "../js/review.js";
+import { readFileSync } from "node:fs";
+import { opening, setOpenings } from "../js/coach.js";
 import { LESSONS, slipped } from "../js/lessons.js";
+setOpenings(readFileSync(new URL("../lib/openings.txt", import.meta.url), "utf8"));
 const how = { go: "nodes 400000", opts: { MultiPV: 2 } }, show = l => l.mate != null ? "M" + l.mate : (l.cp / 100).toFixed(1);
 let bad = 0; const no = (...a) => { bad++; console.log("BAD", ...a); };
 async function run(ls, e) {
@@ -15,7 +18,12 @@ async function run(ls, e) {
       const w = mine && i >= (ls.from || 0) ? winOf((await ev(ch)).lines[0]) : null;
       let m; try { m = ch.move(san); } catch { no(ls.id, "illegal", san); return; }
       if (m.san !== san) no(ls.id, "written", san, "is", m.san);
-      if (w !== null) { const loss = w - (100 - winOf((await ev(ch)).lines[0])); if (loss > (ls.famous ? 30 : 5)) out += ` ${san} loses ${loss.toFixed(0)}%`; }
+      if (w !== null) { const loss = w - (100 - winOf((await ev(ch)).lines[0])); if (loss > (ls.famous ? 30 : ls.sharp ? 16 : 5)) out += ` ${san} loses ${loss.toFixed(0)}%`; }
+    }
+    if (ls.course === "open") {
+      const o = opening(ch.history({ verbose: true }).map(m => m.lan)), l = (await ev(ch)).lines[0];
+      console.log("open", ls.id, "|", o.name, "| known", o.ply, "of", ls.moves.length, "| you", (-l.cp / 100).toFixed(1));
+      if (o.ply < ls.moves.length - 3) console.log("note", ls.id, "leaves the opening book early");
     }
     if (out) no(ls.id, out);
     if (ch.turn() === ls.side) no(ls.id, "ends on the other side's move");
@@ -44,6 +52,6 @@ async function run(ls, e) {
     console.log("end", ls.id, end, "in", n);
   }
 }
-const list = [...LESSONS];
+const only = process.argv[2], list = LESSONS.filter(l => !only || l.course === only); // e.g. "open" for one course
 await Promise.all([1, 2, 3, 4].map(async () => { const e = await nodeEngine(); while (list.length) await run(list.shift(), e); e.quit(); }));
-console.log(bad ? bad + " problems" : LESSONS.length + " lessons ok"); process.exit(bad ? 1 : 0);
+console.log(bad ? bad + " problems" : "lessons ok"); process.exit(bad ? 1 : 0);

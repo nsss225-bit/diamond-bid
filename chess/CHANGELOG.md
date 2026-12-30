@@ -1,5 +1,8 @@
 # كش changelog
 
+## 1.6
+- Sixteen more openings in the learning mode, 26 in all, now grouped by first move: White with e4, other White starts, Black against e4 and Black against d4.
+
 ## 1.5
 - Learning mode with 29 lessons. Openings: ten lines played with a reason for every move, then again from memory. Middlegame: seven tactical ideas to solve and three famous attacks to play through. Endgames: nine positions played out against the engine, which stops you when a move throws the win or the draw away. Progress is kept per lesson.
 

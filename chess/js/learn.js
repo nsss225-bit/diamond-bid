@@ -18,7 +18,7 @@ export function learning({ $, board, coach, badge, kingSq, moveSound, ping, mini
 
   // ---------- the list ----------
   function card() {
-    $("learnCard").innerHTML = `<h2>تعلّم</h2><div>${Object.entries(COURSES).map(([k, c]) => `<button data-c="${k}"><b>${c.name}</b><span>${c.about}</span><i><u style="width:${count(k) / total(k) * 100}%"></u></i><small>${count(k) ? `خلّصت ${count(k)} من ${total(k)}` : `${total(k)} دروس`}</small></button>`).join("")}</div>`;
+    $("learnCard").innerHTML = `<h2>تعلّم</h2><div>${Object.entries(COURSES).map(([k, c]) => `<button data-c="${k}"><b>${c.name}</b><span>${c.about}</span><i><u style="width:${count(k) / total(k) * 100}%"></u></i><small>${count(k) ? `خلّصت ${count(k)} من ${total(k)}` : `${total(k)} ${total(k) > 10 ? "درس" : "دروس"}`}</small></button>`).join("")}</div>`;
   }
   function picture(l) {
     if (l.kind === "find") return l.ex[0].fen;
