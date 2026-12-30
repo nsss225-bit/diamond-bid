@@ -24,6 +24,7 @@ Controls follow PUBG: `WASD`, `Shift` sprint, `C` crouch, `Z` prone, `Space` jum
 ## Where the assets come from
 
 - Surfaces, sky and some decals: Poly Haven and ambientCG (CC0)
+- Crates, barriers, barrels, desks, cameras, rocks, ferns, stores and vehicles under covers: Poly Haven 3D scans (CC0), simplified in Blender and packed in `js/hd-data.js` + `assets/hd/`
 - Trees, bushes and grasses: LOLIPOP, @lolipop_1707 (CC BY 4.0), repacked and simplified
 - Rocks: rubberduck, OpenGameArt (CC0)
 - Player movement: Universal Animation Library by Quaternius (CC0), retargeted to the soldier's skeleton

@@ -1,5 +1,6 @@
 /* Start-up, mission flow, cameras and the frame loop. */
 import { THREE, V3, G, DIFF, clamp, lerp, damp, sstep, v3, rand, yawTo } from './core.js';
+import { loadHd } from './hd.js';
 import { M, U, SUN, Post, loadPictures, makeEnv, makeMaterials, makeSky } from './gfx.js';
 import { buildWorld, creekZ, cullGrass, finishWorld, heightAt, indoors, lightAt, props, ray } from './world.js';
 import { loadSoldier } from './soldier.js';
@@ -87,7 +88,7 @@ export function frame(rdt) {
 }
 async function boot() {
   renderer = new THREE.WebGLRenderer({ canvas: $('view'), powerPreference: 'high-performance', antialias: false }); renderer.autoClear = false; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.toneMapping = THREE.NoToneMapping; renderer.info.autoReset = true;
-  scene = G.scene = new THREE.Scene(); cam = G.cam = new THREE.PerspectiveCamera(68, 1, .06, 1600); post = new Post(renderer); await tick('Loading surfaces'); await loadPictures(); await tick('Mixing materials'); makeMaterials(); sky = makeSky(); scene.add(sky); scene.environment = makeEnv(renderer); scene.environmentIntensity = 1.15;
+  scene = G.scene = new THREE.Scene(); cam = G.cam = new THREE.PerspectiveCamera(68, 1, .06, 1600); post = new Post(renderer); await tick('Loading surfaces'); await loadPictures(); await loadHd(G.quality ? 8 : 2); await tick('Mixing materials'); makeMaterials(); sky = makeSky(); scene.add(sky); scene.environment = makeEnv(renderer); scene.environmentIntensity = 1.15;
   sun = new THREE.DirectionalLight(0xfff0d8, 6.2); sun.castShadow = true; const ms = [1024, 2048, 4096][G.quality]; sun.shadow.mapSize.set(ms, ms); Object.assign(sun.shadow.camera, { near: 1, far: 560 }); sun.shadow.bias = -.0004; sun.shadow.normalBias = .05; scene.add(sun, sun.target);
   FX.init(scene); await buildWorld(scene, G.quality, tick); buildDevices(scene); await finishWorld(scene, tick); await tick('Briefing the garrison'); await loadSoldier(); spawnGuards(scene); makeBody(scene); slug = new THREE.Group(); { const m = new THREE.MeshStandardMaterial({ color: 0xc98a4a, metalness: 1, roughness: .22 }); const a = new THREE.Mesh(new THREE.CylinderGeometry(.006, .006, .02, 16).rotateX(Math.PI / 2), m), b = new THREE.Mesh(new THREE.ConeGeometry(.006, .02, 16).rotateX(Math.PI / 2), m); b.position.z = .02; slug.add(a, b); slug.scale.setScalar(1.5); slug.visible = false; scene.add(slug); }
   P.reset(); ui(); bindInput($('view')); addEventListener('resize', resize); resize(); P.stance = 0; poseBody(.02); go('menu'); if (Q.has('test')) { Object.assign(window, { G, P, W, frame, cmd, inp, cam, scene, renderer, post, THREE, M, U, V3, raiseAlarm, hitDevice, begin, play, shadows, select, poseBody, shoot, bullets, go, redeploy, Snd, DIFF }); window.findPath = (await import('./world.js')).findPath; window.navAt = (await import('./world.js')).navAt; window.ready = true; return; }
