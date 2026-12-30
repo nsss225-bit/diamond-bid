@@ -3,12 +3,13 @@ import { THREE, V3, Q4, G, clamp, lerp, damp, rand, v3, wrap } from './core.js';
 import { M, lit, canvasTex, TX } from './gfx.js';
 import { groundAt, heightAt, near } from './world.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import MODEL from './soldier-model.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 
 let base, clips, mats = {}, visors = {};
 const FIX = 'assets/';
 export async function loadSoldier() {
-  const tl = new THREE.TextureLoader(), [g, col, nor] = await Promise.all([new GLTFLoader().loadAsync(FIX + 'soldier.glb'), tl.loadAsync(FIX + 'soldier-color.jpg'), tl.loadAsync(FIX + 'soldier-normal.jpg')]);
+  const tl = new THREE.TextureLoader(), [g, col, nor] = await Promise.all([new GLTFLoader().parseAsync(Uint8Array.from(atob(MODEL), c => c.charCodeAt(0)).buffer, ''), tl.loadAsync(FIX + 'soldier-color.jpg'), tl.loadAsync(FIX + 'soldier-normal.jpg')]);
   col.flipY = nor.flipY = false; col.colorSpace = THREE.SRGBColorSpace; col.anisotropy = 4; base = g.scene; clips = Object.fromEntries(g.animations.map(a => [a.name, a]));
   /* the painted armour is the only warm, bright part of the texture, so it can be re-dyed on its own */
   const dye = { trooper: [0x3b4046, 0xff2a18, .35], guard: [0x4d4a40, 0xff2a18, .35], elite: [0x8f1c14, 0xffa030, .5], marshal: [0xe9e2d2, 0xffc24a, .3] };

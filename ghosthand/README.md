@@ -16,4 +16,4 @@ Run it: serve this folder (`npx serve ghosthand`) and open it. No build step. th
 | `js/gfx.js`, `js/fx.js` | Sky, surfaces, after-effects; particles and synthesised sound |
 | `js/hud.js`, `js/main.js` | HUD; mission flow, bullet camera, frame loop, automatic quality |
 
-`assets/soldier.*` is the "Vanguard" character with idle, walk and run animations from Adobe Mixamo, repacked from the three.js example `Soldier.glb`. Everything else is made in code.
+`assets/soldier.*` is the "Vanguard" character with idle, walk and run animations from Adobe Mixamo, repacked from the three.js example `Soldier.glb`. The game loads the copy in `js/soldier-model.js`, because some hosts will not serve `.glb` files. Everything else is made in code.
