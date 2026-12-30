@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Ghosthand</title>
-<meta name="claude:search" content="Ghosthand is a first-person stealth sniper game set in a far-future occupied country at dusk. The player infiltrates a fortified base with trenches, towers and offices, using a suppressed smart rifle, an artificial hand, a ten-second invisibility shield, stones and the scenery to eliminate a garrison and its Marshal. 3D shooter in the vein of sniper campaign missions; keyboard and mouse or touch.">
+<meta name="claude:search" content="Ghosthand is a third- and first-person stealth sniper game set in a far-future occupied country. The player infiltrates a fortified base with trenches, towers and offices, using a suppressed smart rifle, an artificial hand, a ten-second invisibility shield, stones and the scenery to eliminate a garrison and its Marshal. 3D shooter in the vein of sniper campaign missions; keyboard and mouse or touch.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira+Stencil+One&family=Saira+Semi+Condensed:wght@400;600;700&display=swap">
 <link rel="stylesheet" href="style.css">
@@ -15,19 +15,48 @@
 
 <div id="ui">
   <div id="obj"><b id="oS"></b><b id="oM"></b></div>
+  <div id="count"><strong id="left"></strong><span>left</span></div>
   <div id="status"></div>
-  <div id="ammo"><div id="heat"><span>Suppressor heat</span><i><u id="hbar"></u></i></div><p><strong id="mag">5</strong><em id="res">45</em></p><small id="rocks"></small></div>
-  <div id="self"><div id="cloak"><span id="ctxt"></span><i><u id="cbar"></u></i></div><div id="vis"><span id="vtxt"></span><i><u id="vbar"></u></i></div></div>
-  <div id="use"><kbd id="ukey">E</kbd><span id="utxt"></span><i><u id="uprog"></u></i></div>
-  <div id="feed"></div><div id="toast"></div><div id="hint"></div>
+  <div id="slots">
+    <div class="slot" id="slot0" data-c="slot0"><kbd>1</kbd><b id="sn0"></b><span id="sa0"></span></div>
+    <div class="slot" id="slot1" data-c="slot1"><kbd>2</kbd><b id="sn1"></b><span id="sa1"></span></div>
+    <div class="stones"><kbd>G</kbd><b>Stones</b><span id="rocks"></span></div>
+    <div id="heat"><span>Suppressor heat</span><i><u id="hbar"></u></i></div>
+  </div>
+  <div id="vital">
+    <p id="ammo"><strong id="mag">5</strong><em id="res">45</em></p>
+    <div id="bars2"><span id="stance" data-p="0"><svg viewBox="0 0 24 24"><path d="M12 1.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5zM8 8h8v7h-1.5v8h-2v-7h-1v7h-2v-8H8z"/></svg><svg viewBox="0 0 24 24"><path d="M13 3a2.4 2.4 0 1 1 0 4.8A2.4 2.4 0 0 1 13 3zM9 9l5 0 3 4 3 1-.6 2-4-1.2-2-2-1.4 2.2 3.6 2.4-1 4.6h-2l.6-3.6-4.6-2-2 3.6H3l0-2h2.4z"/></svg><svg viewBox="0 0 24 24"><path d="M19 9a2.2 2.2 0 1 1 0 4.4a2.2 2.2 0 0 1 0-4.4zM2 15l8-3 6 0 1.5 2 4 0 0 2-5 0-1.5-1.5-5 1.5-8 1z"/></svg></span><div>
+      <div id="cloak"><span id="ctxt"></span><i><u id="cbar"></u></i></div>
+      <div id="health"><i><u id="hp"></u></i></div>
+      <div id="vis"><span id="vtxt"></span><i><u id="vbar"></u></i></div></div></div>
+  </div>
+  <div id="use"><kbd id="ukey">F</kbd><span id="utxt"></span><i><u id="uprog"></u></i></div>
+  <div id="feed"></div><div id="kill"></div><div id="toast"></div><div id="hint"></div>
 </div>
 <div id="sub"></div>
 
-<div id="stick"><i id="nub"></i></div>
+<div id="stick"><i id="nub"></i><b></b></div>
 <div id="pad">
-  <button data-c="fire" class="big">Fire</button><button data-c="ads">Scope</button><button data-c="hold">Breath</button><button data-c="stance">Stance</button><button data-c="jump">Jump</button>
-  <button data-c="cloak">Shield</button><button data-c="use">Use</button><button data-c="melee">Hand</button><button data-c="throw">Stone</button><button data-c="reload">Reload</button>
-  <button data-c="vision">Thermal</button><button data-c="zin">+</button><button data-c="zout">−</button><button data-c="pause">Pause</button>
+  <button data-c="fire" aria-label="Fire"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6v9H9zM8 14h8v7H8z"/></svg></button>
+  <button data-c="fire2" aria-label="Fire"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6v9H9zM8 14h8v7H8z"/></svg></button>
+  <button data-c="ads" aria-label="Scope"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5a7 7 0 1 0 0 14 7 7 0 0 0 0-14zm0 2a5 5 0 1 1 0 10 5 5 0 0 1 0-10zM11 1h2v7h-2zM11 16h2v7h-2zM1 11h7v2H1zM16 11h7v2h-7z"/></svg></button>
+  <button data-c="crouch" aria-label="Crouch"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 3a2.4 2.4 0 1 1 0 4.8A2.4 2.4 0 0 1 13 3zM9 9l5 0 3 4 3 1-.6 2-4-1.2-2-2-1.4 2.2 3.6 2.4-1 4.6h-2l.6-3.6-4.6-2-2 3.6H3l0-2h2.4z"/></svg></button>
+  <button data-c="prone" aria-label="Prone"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 9a2.2 2.2 0 1 1 0 4.4a2.2 2.2 0 0 1 0-4.4zM2 15l8-3 6 0 1.5 2 4 0 0 2-5 0-1.5-1.5-5 1.5-8 1z"/></svg></button>
+  <button data-c="jump" aria-label="Jump or climb"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l7 8h-4v5H9v-5H5zM6 18h12v3H6z"/></svg></button>
+  <button data-c="reload" aria-label="Reload"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4a8 8 0 0 1 7.7 6H22l-3.5 5L15 10h2.5A6 6 0 1 0 18 14h2.1A8 8 0 1 1 12 4z"/></svg></button>
+  <button data-c="leanl" aria-label="Lean left"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4L5 12l9 8v-5c3 0 5 1 6 4 0-7-2-10-6-10z"/></svg></button>
+  <button data-c="leanr" aria-label="Lean right"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4l9 8-9 8v-5c-3 0-5 1-6 4 0-7 2-10 6-10z"/></svg></button>
+  <button data-c="free" aria-label="Look around"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5c5 0 9 4 10.5 7-1.5 3-5.5 7-10.5 7S3 15 1.5 12C3 9 7 5 12 5zm0 2.5a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9zm0 2.3a2.2 2.2 0 1 1 0 4.4 2.2 2.2 0 0 1 0-4.4z"/></svg></button>
+  <button data-c="view" aria-label="First or third person"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4a3 3 0 1 1 0 6 3 3 0 0 1 0-6zM3 20c0-5 2-8 5-8s5 3 5 8zM15 6h6v2h-6zM15 11h6v2h-6zM15 16h6v2h-6z"/></svg></button>
+  <button data-c="cloak" aria-label="Shield"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l8 3v6c0 5-3.5 9-8 11-4.5-2-8-6-8-11V5zm0 2.2L6 6.5V11c0 4 2.5 7 6 8.800z"/></svg></button>
+  <button data-c="throw" aria-label="Throw a stone"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 9l5-3 5 2 2 5-3 5-7 1-4-4zM2 5h5v1.5H2zM1 9h4v1.5H1z"/></svg></button>
+  <button data-c="vision" aria-label="Thermal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h5v2H5v3H3zM16 5h5v5h-2V7h-3zM3 14h2v3h3v2H3zM19 14h2v5h-5v-2h3zM12 8a4 4 0 1 1 0 8 4 4 0 0 1 0-8z"/></svg></button>
+  <button data-c="hold" aria-label="Hold breath"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h9a2.5 2.5 0 1 0-2.5-2.5h2A.5.5 0 1 1 13 7H4zM4 11h14a3 3 0 1 1-3 3h2a1 1 0 1 0 1-1H4zM4 15h7a2.5 2.5 0 1 1-2.5 2.5h2a.5.5 0 1 0 .5-.5H4z"/></svg></button>
+  <button data-c="zin" aria-label="Zoom in"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 4h3v6.5H20v3h-6.5V20h-3v-6.5H4v-3h6.5z"/></svg></button>
+  <button data-c="zout" aria-label="Zoom out"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10.5h16v3H4z"/></svg></button>
+  <button data-c="pause" aria-label="Pause"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg></button>
+  <button data-c="map" aria-label="Map"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5l6-2 6 2 6-2v16l-6 2-6-2-6 2zm6 .5v11.5l6 2V7.5z"/></svg></button>
+  <button data-c="use" aria-label="Use"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 11V5a1.5 1.5 0 0 1 3 0v4h1V3.5a1.5 1.5 0 0 1 3 0V9h1V5a1.5 1.5 0 0 1 3 0v9c0 5-2 8-6.5 8-3 0-4.5-1.5-6-4L3.5 13c1-1.5 2.5-1 3.5 0z"/></svg></button>
 </div>
 
 <div id="turn">Turn your phone sideways to play</div>
@@ -52,19 +81,20 @@
 <section id="won"><h2>Karsa Ridge is free</h2><p class="lead">Every soldier of the garrison is dead, and Marshal Halex with them.</p><dl id="score"></dl><button id="replay">Play again</button></section>
 
 <dialog id="controls"><h3>Controls</h3><div class="keys">
-<p><kbd>W A S D</kbd>Move</p><p><kbd>Shift</kbd>Sprint. In the scope: hold breath, which also corrects for drop</p><p><kbd>Left mouse</kbd>Fire</p><p><kbd>Right mouse</kbd>Scope. Wheel changes zoom</p><p><kbd>V</kbd>Thermal view</p><p><kbd>Q</kbd>Invisible shield, 10 seconds</p><p><kbd>C</kbd>Crouch</p><p><kbd>Z</kbd>Prone</p><p><kbd>Space</kbd>Jump, or climb what is in front of you</p><p><kbd>F</kbd>Silent takedown with your hand</p><p><kbd>E</kbd>Hack, climb ladders, pick up</p><p><kbd>G</kbd>Hold to aim a stone, let go to throw</p><p><kbd>R</kbd>Reload</p><p><kbd>Esc</kbd>Pause</p></div><p>On a phone, hold it sideways: left thumb walks, right thumb looks, buttons do the rest.</p><button data-close>Close</button></dialog>
+<p><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>Move</p><p><kbd>Shift</kbd>Sprint. In the scope: hold breath</p><p><kbd>Ctrl</kbd>Walk quietly</p><p><kbd>C</kbd>Crouch</p><p><kbd>Z</kbd>Prone</p><p><kbd>Space</kbd>Jump, or climb what is in front of you</p><p><kbd>Q</kbd><kbd>E</kbd>Lean left and right</p><p><kbd>Alt</kbd>Look around without turning</p><p><kbd>=</kbd>Run without holding a key</p><p><kbd>Left mouse</kbd>Fire</p><p><kbd>Right click</kbd>Open or close the sight</p><p><kbd>Right hold</kbd>Aim over the shoulder</p><p><kbd>Wheel</kbd>Zoom in the scope, otherwise swap weapon</p><p><kbd>1</kbd><kbd>2</kbd>Rifle, carbine</p><p><kbd>H</kbd>Put your weapon away</p><p><kbd>R</kbd>Reload</p><p><kbd>V</kbd>First or third person</p><p><kbd>F</kbd>Use, climb ladders, silent takedown</p><p><kbd>G</kbd>Hold to aim a stone, let go to throw</p><p><kbd>X</kbd>Invisible shield, 10 seconds</p><p><kbd>B</kbd>Thermal view in the scope</p><p><kbd>M</kbd>Map</p><p><kbd>Esc</kbd>Pause</p></div><p>On a phone, hold it sideways. The left thumb moves: push the stick all the way up and let go to keep running. The right thumb looks. You can fire with either hand.</p><button data-close>Close</button></dialog>
 <dialog id="field"><h3>Field notes</h3><ul>
 <li>The arcs around your sights show who is noticing you and from where. Full means seen. You then have about a second to drop them before they call the alarm.</li>
-<li>Tall grass, shadow and staying low all hide you. Lamps can be shot out.</li>
+<li>Tall grass, shade and staying low all hide you. Walking makes far less noise than running. Lamps can be shot out.</li>
 <li>The suppressor keeps one shot quiet. Fire fast and it heats up until the base can hear it.</li>
 <li>Guards find bodies. Kill where nobody is looking.</li>
 <li>Shoot the power core in the north-east corner and lights, cameras and lasers all die. The security console in the east office blinds cameras and lasers too.</li>
+<li>You carry two weapons. The Hush kills with one round at any range. The Wren is for rooms and trenches, and it takes several hits.</li>
 <li>Use the valley: thrown stones, birds in the field, wedged boulders above both ends of the trench, fuel barrels, the cargo on the crane, car alarms.</li>
 <li>The Marshal wears a one-hit shield. The first round breaks it, the second counts. He walks from headquarters out to the dropship and back.</li></ul><button data-close>Close</button></dialog>
 <dialog id="options"><h3>Options</h3>
 <label>Look speed <input type="range" id="oSens" min="0.3" max="2.5" step="0.05"></label><label>Sound <input type="range" id="oVol" min="0" max="1" step="0.05"></label><label>Music <input type="range" id="oMus" min="0" max="1" step="0.05"></label>
 <label>Graphics <select id="oQ"><option value="auto">Automatic</option><option value="2">High</option><option value="1">Medium</option><option value="0">Low</option></select></label>
-<label>Bullet camera <input type="checkbox" id="oCam"></label><label>Invert look <input type="checkbox" id="oInv"></label><button data-close>Close</button></dialog>
+<label>Start in first person <input type="checkbox" id="oFpp"></label><label>Bullet camera <input type="checkbox" id="oCam"></label><label>Invert look <input type="checkbox" id="oInv"></label><p class="cred">Surfaces: Poly Haven, ambientCG. Trees and plants: LOLIPOP (CC BY 4.0). Rocks: rubberduck. Soldier: Mixamo. Movement: Universal Animation Library by Quaternius. Sounds: CC0 recordings from Kenney, OpenGameArt and Freesound.</p><button data-close>Close</button></dialog>
 <script type="module" src="js/main.js"></script>
 </body>
 </html>

@@ -45,18 +45,23 @@ export const FX = {
     this.smoke.step(dt); this.glow.step(dt); this.lt -= dt; this.light.intensity = this.lt > 0 ? this.lk * this.lt / this.lm : 0; this.shake = Math.max(0, this.shake - dt * 1.4);
     for (const t of this.tr) if (t.t > 0) { t.t -= dt; const q = (1 - Math.max(0, t.t) / t.max) * t.l; t.m.position.copy(t.a).addScaledVector(t.d, q); t.m.scale.z = Math.min(7, t.sp * .02 + 1); if (t.t <= 0) t.m.visible = false; }
     /* drifting embers and pollen */
-    for (const m of this.motes) if ((m.t -= dt) < 0) { m.t = rand(2, 6); const p = cam.position; this.glow.add(p.x + rand(-14, 14), p.y + rand(-3, 5), p.z + rand(-14, 14), rand(-.3, .5), rand(-.1, .2), rand(-.3, .3), m.t, .025, .025, 1.1, .7, .35, .9, 0, 0); }
+    for (const m of this.motes) if ((m.t -= dt) < 0) { m.t = rand(2, 6); const p = cam.position; this.glow.add(p.x + rand(-14, 14), p.y + rand(-3, 5), p.z + rand(-14, 14), rand(-.3, .5), rand(-.1, .2), rand(-.3, .3), m.t, .014, .014, .55, .55, .42, .5, 0, 0); }
   },
 };
 
 /* ---------- sound ---------- */
+/* recordings; anything missing here, or not loaded yet, falls back to a synthesised version */
+const REC = { sniper: [['sup0'], 1.15], rifle: [['sup1'], .85], shot: [['shot0', 'shot1'], .95], snipe: [['snipe'], 1.3], bolt: [['reload2'], .7], mag: [['reload1'], .8], magin: [['reload4'], .9], dry: [['click'], .5], swap: [['belt', 'cloth1'], .6], flesh: [['flesh0', 'flesh1', 'flesh2'], .9], headshot: [['flesh1'], 1.1], metal: [['metal0', 'metal1', 'metal2'], .9], concrete: [['rock0', 'rock1', 'rock2'], .7], rock: [['rock0', 'rock2'], .8], dirt: [['dust0', 'dust1', 'dust2'], .9], wood: [['tree0', 'tree1', 'tree2'], .8], water: [['splash0', 'splash1'], .7], glass: [['glass1', 'glass0'], 1], boom: [['boom0', 'boom1'], 1.6, 'boomlow'], crash: [['crash'], 1.4, 'boomlow'],
+  step: [['dirt0', 'dirt1', 'dirt2'], .5], stepG: [['grass0', 'grass1', 'grass2', 'grass3'], .5], stepM: [['conc0', 'conc1', 'conc2', 'conc3'], .55], stepT: [['wood0', 'wood1', 'wood2', 'wood3'], .5], stepW: [['splash1'], .35], land: [['thud'], .5], cloth: [['cloth1', 'cloth2'], .35], throw: [['whoosh', 'whoosh2'], .5], zap: [['electric', 'spark'], .7], power: [['breaker'], 1.2], bird: [['birds'], .9], heart: [['heart'], .6], hurt: [['flesh2'], .8], car: [['horn'], .8], breath: [['breath'], .4], slam: [['slam'], .8] };
+const buf = {};
+async function record() { const L = new Set(['siren', 'bed', 'stream', 'hum', 'breath2']); for (const k in REC) { REC[k][0].forEach(n => L.add(n)); if (REC[k][2]) L.add(REC[k][2]); } await Promise.all([...L].map(async n => { try { buf[n] = await A.decodeAudioData(await (await fetch('assets/snd/' + n + '.mp3')).arrayBuffer()); } catch { } })); Snd.beds(); }
 let A, out, sfx, mus, wet, nb; const f0 = 'exponentialRampToValueAtTime';
 export const Snd = {
   start() {
     if (A) { A.resume(); return; } const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return; try { A = new AC(); } catch { return; }
     out = A.createDynamicsCompressor(); out.threshold.value = -14; out.connect(A.destination); sfx = A.createGain(); sfx.connect(out); mus = A.createGain(); mus.connect(out);
     nb = A.createBuffer(1, A.sampleRate * 2, A.sampleRate); const d = nb.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-    const ir = A.createBuffer(2, A.sampleRate * 2.6, A.sampleRate); for (let c = 0; c < 2; c++) { const q = ir.getChannelData(c); for (let i = 0; i < q.length; i++) { const t = i / q.length; q[i] = (Math.random() * 2 - 1) * Math.pow(1 - t, 3.2) * (t > .1 && Math.random() < .002 ? 3 : 1); } } const cv = A.createConvolver(); cv.buffer = ir; wet = A.createGain(); wet.gain.value = .5; wet.connect(cv); cv.connect(sfx); this.vol(); this.bed(); this.music();
+    const ir = A.createBuffer(2, A.sampleRate * 2.6, A.sampleRate); for (let c = 0; c < 2; c++) { const q = ir.getChannelData(c); for (let i = 0; i < q.length; i++) { const t = i / q.length; q[i] = (Math.random() * 2 - 1) * Math.pow(1 - t, 3.2) * (t > .1 && Math.random() < .002 ? 3 : 1); } } const cv = A.createConvolver(); cv.buffer = ir; wet = A.createGain(); wet.gain.value = .5; wet.connect(cv); cv.connect(sfx); this.vol(); this.music(); record();
   },
   vol() { if (A) { sfx.gain.value = G.set.vol; mus.gain.value = G.set.music * .5; } },
   /* where: position in the world, or nothing for the player's own sounds */
@@ -65,6 +70,7 @@ export const Snd = {
   tone(o, t, dur, g, type, f1, f2 = f1, atk = .003) { const s = A.createOscillator(), v = A.createGain(); s.type = type; s.frequency.setValueAtTime(f1, t); s.frequency[f0](Math.max(10, f2), t + dur); v.gain.setValueAtTime(.0008, t); v.gain[f0](g, t + atk); v.gain[f0](.0008, t + dur); s.connect(v); v.connect(o); s.start(t); s.stop(t + dur + .02); },
   play(n, where, k = 1) {
     if (!A || A.state !== 'running') return; const t = A.currentTime + .003, R = { boom: 260, shot: 170, alarm: 200, glass: 70, crash: 140, snipe: 220, zap: 40, rock: 45 }[n] || 38, o = this.ch(where, k, { boom: .8, shot: .5, sniper: .55, crash: .7 }[n] || .22, R); if (!o) return; const N = (...a) => this.noise(o, ...a), T = (...a) => this.tone(o, ...a);
+    const rc = REC[n]; if (rc) { const b = buf[pick(rc[0])]; if (b) { const one = (b2, g, r2) => { const s = A.createBufferSource(), v = A.createGain(); s.buffer = b2; s.playbackRate.value = r2 * lerp(.35, 1, clamp(G.slow * 1.6)); v.gain.value = g; s.connect(v); if (where) { const f = A.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = Math.max(700, 16000 * Math.exp(-where.distanceTo(G.cam.position) / 65)); v.connect(f); f.connect(o); } else v.connect(o); s.start(t, 0, n === 'zap' ? .7 : 6); }; one(b, rc[1], rand(.93, 1.07)); if (rc[2] && buf[rc[2]]) one(buf[rc[2]], 1.2, 1); if (n !== 'boom' && n !== 'sniper') return; if (n === 'boom') { T(t, .9, 1, 'sine', 95, 22); return; } T(t, .12, .5, 'sine', 140, 42); return; } }
     switch (n) {
       case 'sniper': N(t, .16, .9, 'bandpass', 1500, 260, .6); N(t, .05, .55, 'highpass', 5200, 3000); T(t, .2, .95, 'sine', 150, 38); N(t + .02, .5, .16, 'lowpass', 900, 120); T(t, .035, .3, 'square', 900, 200); break;
       case 'bolt': N(t, .035, .4, 'bandpass', 2600, 1800, 3); T(t, .03, .12, 'square', 420, 300); N(t + .13, .05, .32, 'bandpass', 1500, 2200, 3); N(t + .30, .05, .36, 'bandpass', 2100, 1500, 3); N(t + .42, .04, .5, 'bandpass', 3200, 1500, 4); T(t + .42, .04, .14, 'square', 300, 180); break;
@@ -87,8 +93,9 @@ export const Snd = {
       case 'win': [220, 277, 330, 440, 554, 660].forEach((f, i) => T(t + i * .16, 2.6, .16, 'triangle', f, f, .05)); break; case 'lose': [196, 185, 147, 98].forEach((f, i) => T(t + i * .3, 1.6, .22, 'sawtooth', f, f * .98, .04)); break;
     }
   },
-  /* wind and night insects */
-  bed() { const s = A.createBufferSource(); s.buffer = nb; s.loop = true; const f = A.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 320; f.Q.value = .5; const g = A.createGain(); g.gain.value = .07; const l = A.createOscillator(), lg = A.createGain(); l.frequency.value = .09; lg.gain.value = .035; l.connect(lg); lg.connect(g.gain); s.connect(f); f.connect(g); g.connect(sfx); s.start(); l.start(); const c = A.createOscillator(), cg = A.createGain(), m = A.createOscillator(), mg = A.createGain(); c.frequency.value = 4300; cg.gain.value = .0025; m.type = 'square'; m.frequency.value = 17; mg.gain.value = .0025; m.connect(mg); mg.connect(cg.gain); c.connect(cg); cg.connect(sfx); c.start(); m.start(); },
+  /* birds and wind in the valley, water at the creek, ventilation indoors */
+  beds() { const L = (n, g) => { if (!buf[n]) return null; const s = A.createBufferSource(), v = A.createGain(); s.buffer = buf[n]; s.loop = true; v.gain.value = 0; s.connect(v); v.connect(sfx); s.start(); return [v, g]; }; this.loops = { bed: L('bed', .5), stream: L('stream', .5), hum: L('hum', .35), siren: L('siren', .22) }; },
+  air(out2, creek, alarm) { if (!this.loops) return; const t = A.currentTime, S = (k, v) => { const l = this.loops[k]; if (l) l[0].gain.setTargetAtTime(v * l[1], t, .4); }; S('bed', out2 ? 1 : .25); S('stream', creek); S('hum', out2 ? 0 : 1); S('siren', alarm); },
   /* a drone that tightens as the base wakes up */
   music() {
     this.layers = []; const L = (freqs, type, cut) => { const g = A.createGain(); g.gain.value = 0; const f = A.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = cut; f.connect(g); g.connect(mus); const w = A.createGain(); w.gain.value = .4; g.connect(w); w.connect(wet); for (const q of freqs) for (const d of [-4, 5]) { const o = A.createOscillator(); o.type = type; o.frequency.value = q; o.detune.value = d; o.connect(f); o.start(); } this.layers.push(g); return f; };
