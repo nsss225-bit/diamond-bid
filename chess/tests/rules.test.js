@@ -36,6 +36,34 @@ import { merge } from "../js/store.js";
   const m = merge({ at: 2, games: [], puz: [{ id: "7:0", g: 7, t: 1, box: 0 }], gone: [9] }, { at: 1, games: [{ id: 9 }, { id: 7 }], puz: [{ id: "7:0", g: 7, t: 5, box: 2 }, { id: "9:1", g: 9, t: 9 }] });
   assert.deepEqual(m.games.map(g => g.id), [7]); assert.deepEqual(m.puz.map(p => [p.id, p.box]), [["7:0", 2]]);
 }
+// Daily plan and weakness report.
+import { makeDay, count, allDone, streak, mergeDay, fit, dayKey, dayBefore } from "../js/daily.js";
+import { forks, wins, lessonFor, weaknesses, nextLesson, THEMES } from "../js/report.js";
+import { lessonById } from "../js/lessons.js";
+{
+  const now = +new Date(2026, 11, 31, 23, 0), day = makeDay({ due: 9, lesson: { id: "fork", why: null }, unseen: 3 }, now);
+  assert.equal(day.d, "2026-12-31"); assert.deepEqual(day.t.map(t => [t.k, t.n]), [["puz", 5], ["lesson", 1], ["game", 1]]);
+  assert.equal(makeDay({ due: 0, lesson: { id: "fork" }, unseen: 3 }, now).t[0].k, "review"); assert.equal(makeDay({ due: 0, lesson: { id: "fork" }, unseen: null }, now).t.length, 2);
+  assert.equal(count(day, "puz"), null); fit(day, 1, () => true); assert.equal(day.t[0].n, 2); assert.ok(count(day, "puz")); assert.equal(count(day, "puz"), null);
+  count(day, "lesson"); assert.ok(!allDone(day)); count(day, "game"); assert.ok(allDone(day));
+  assert.equal(dayBefore("2027-01-01"), "2026-12-31"); assert.equal(dayBefore("2026-02-28", -1), "2026-03-01"); assert.equal(dayKey(now + 72e5), "2027-01-01");
+  assert.deepEqual(streak(["2026-12-20", "2026-12-21", "2026-12-22", "2026-12-29", "2026-12-30"], now), { now: 2, best: 3 });
+  assert.equal(streak(["2026-12-29"], now).now, 0); assert.equal(streak([], now).now, 0);
+  assert.deepEqual(mergeDay({ d: "x", t: [{ k: "puz", n: 3, c: 1 }] }, { d: "x", t: [{ k: "puz", n: 5, c: 4 }] }).t[0].c, 3);
+  const m = merge({ at: 2, games: [{ id: 1, acc: 5 }], done: ["b"], day: { d: "1", t: [] } }, { at: 1, games: [{ id: 1, rep: 7 }], done: ["a"], day: { d: "2", t: [] } });
+  assert.deepEqual(m.done, ["a", "b"]); assert.equal(m.day.d, "2"); assert.deepEqual(m.games, [{ id: 1, rep: 7, acc: 5 }]);
+  assert.equal(lessonFor({ moves: "d4 d5 c4 h6", color: "w", start: "x" }), null);
+  assert.equal(wins("3q2k1/5pp1/7p/8/8/8/5PPP/3R2K1 w - - 0 1", ["d1d8", "g8h7", "h2h3"]), 9);
+  assert.equal(wins("3rr1k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 1", ["d1d8", "e8d8", "h2h3"]), 0); assert.equal(wins(new Chess().fen(), []), 0);
+  assert.ok(forks("2q2rk1/pp3ppp/8/3N4/8/8/PPP2PPP/3R2K1 w - - 0 1", "d5e7")); assert.ok(!forks(new Chess().fen(), "g1f3"));
+  assert.equal(lessonFor({ moves: "e4 c6 Nf3 d5 exd5", color: "b" }), "caro"); assert.equal(lessonFor({ moves: "e4 e5 Nf3 Nc6 Bc4 d6", color: "w" }), "italian"); assert.equal(lessonFor({ moves: "e4 e5 Nf3 Nc6 h3", color: "w" }), null);
+  for (const k in THEMES) for (const id of THEMES[k].lessons) assert.ok(lessonById(id), id);
+  const g = (id, bad) => ({ id, color: "w", result: 0, moves: "e4 e5 Nf3 Nc6 Bc4 d6", rep: { ph: { open: [12, 1100], mid: [12, 700] }, bad, op: ["Italian Game", ""] } });
+  const w = weaknesses([g(1, [[4, "hung", 30], [8, "mate", 20]]), g(2, [[6, "hung", 40]]), { id: 3, moves: "e4" }]);
+  assert.deepEqual([w.games, w.weak, w.themes[0].k, w.themes[0].count, w.themes[0].in, w.themes[0].ex], [2, "mid", "hung", 2, 2, { id: 2, i: 6 }]);
+  assert.deepEqual([w.openings[0].lost, w.openings[0].lesson], [2, "italian"]); assert.equal(nextLesson(w, {}).id, "guard"); assert.equal(nextLesson(w, { guard: 2, trapped: 2, overload: 2 }).id, "mates");
+  assert.equal(nextLesson(weaknesses([]), {}).id, "tworooks");
+}
 // Premoves: geometry only, own squares included (for recaptures), castling, promotion, chains.
 import { after, toFen, reach } from "../js/premove.js";
 {

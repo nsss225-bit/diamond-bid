@@ -7,7 +7,7 @@ import { me, save } from "./store.js";
 
 const GOAL = { mate: "كش ملك", queen: "ترقّي البيدق وأنت فايز", take: "تاخذ البيدق بأمان", draw: "تعادل" }, GREEN = "#12a594";
 
-export function learning({ $, board, coach, badge, kingSq, moveSound, ping, mini, esc, evalOf, engineOk, openBoard, home, playFrom, current, ACT }) {
+export function learning({ $, board, coach, badge, kingSq, moveSound, ping, mini, esc, evalOf, engineOk, openBoard, home, playFrom, current, show: only, done, ACT }) {
   let tab = "open", E = null; // E: the lesson being played, also main's P
   const level = l => me.learn[l.id] || 0;
   const count = c => LESSONS.filter(l => l.course === c && level(l)).length, total = c => LESSONS.filter(l => l.course === c).length;
@@ -29,7 +29,7 @@ export function learning({ $, board, coach, badge, kingSq, moveSound, ping, mini
   function screen() {
     $("tabs").innerHTML = Object.entries(COURSES).map(([k, c]) => `<button role="tab" data-c="${k}" aria-selected="${k === tab}" tabindex="${k === tab ? 0 : -1}">${c.name}</button>`).join("");
     $("course").innerHTML = COURSES[tab].groups.map(([t, ls]) => `<section><h2>${t}</h2><div>${ls.map(l => `<button data-l="${l.id}">${mini(picture(l), l.side === "b")}<span><b>${l.name}</b><small>${l.about}</small>${level(l) ? `<em class="lv${level(l)}">${level(l) === 2 ? "أتقنته" : "خلّصته"}</em>` : ""}</span></button>`).join("")}</div></section>`).join("");
-    $("home").hidden = $("play").hidden = true; $("learn").hidden = false; $("opn").textContent = "";
+    only("learn"); $("opn").textContent = "";
   }
   const open = c => { home(); tab = c || tab; screen(); scrollTo(0, 0); $("learn").querySelector("h1").focus({ preventScroll: true }); };
   const back = () => { home(); $("learnCard").scrollIntoView({ block: "center" }); $("learnCard").querySelector(`[data-c="${tab}"]`).focus({ preventScroll: true }); };
@@ -70,7 +70,7 @@ export function learning({ $, board, coach, badge, kingSq, moveSound, ping, mini
   function finish(text, clean) {
     E.done = true; const was = level(E.l), now = Math.max(was, clean ? 2 : 1);
     if (now !== was) { me.learn = { ...me.learn, [E.l.id]: now }; save(); }
-    ping("win"); say(text);
+    ping("win"); say(text); done();
     const line = E.l.kind === "line", i = LESSONS.indexOf(E.l), nx = LESSONS[i + 1] && LESSONS[i + 1].course === E.l.course;
     const recall = line && !(E.test && clean);
     acts((recall ? A("lrecall", E.test ? "جرّبها مرة ثانية" : "العبها من ذاكرتك", "cta") : "") + (nx ? A("lnext", "الدرس التالي", recall ? "ghost" : "cta") : "")
@@ -193,5 +193,5 @@ export function learning({ $, board, coach, badge, kingSq, moveSound, ping, mini
     },
     lsolve() { E.slips++; E.auto = true; board.arrows([]); go(E.l.ex[E.n].line[E.i++]); solved(null); },
   });
-  return { card, screen, back };
+  return { card, screen, back, start };
 }

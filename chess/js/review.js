@@ -19,7 +19,7 @@ export async function evaluate(engine, fen, prio = 1, how = ANALYSIS) {
 }
 
 // The most the side to move can win by capturing on a square, if both sides then take back sensibly.
-function exchange(ch, sq) {
+export function exchange(ch, sq) {
   const caps = ch.moves({ verbose: true }).filter(m => m.to === sq && m.captured);
   if (!caps.length) return 0;
   const m = caps.reduce((a, b) => VALUE[b.piece] < VALUE[a.piece] ? b : a);

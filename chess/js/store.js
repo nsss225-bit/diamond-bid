@@ -1,7 +1,8 @@
+import { mergeDay } from "./daily.js";
 // The player's rating, games and settings: kept in this browser, and in the artifact's private
 // per-person database when the page runs on claude.ai, so they follow the player to other devices.
 const KEY = "kish.v1", LIVE = "kish.live", MAX = 60, DEEP = "kish.deep", KEEP = 20;
-const fresh = () => ({ name: "", rating: null, at: 0, games: [], puz: [], gone: [], learn: {}, set: { sound: true, dots: true, pre: true, duel: true, d3: false, coords: true, bar: false } });
+const fresh = () => ({ name: "", rating: null, at: 0, games: [], puz: [], gone: [], learn: {}, day: null, done: [], set: { sound: true, dots: true, pre: true, duel: true, d3: false, coords: true, bar: false } });
 const read = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
 const write = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch { /* storage is off */ } };
 const base = fresh(), had = read(KEY) || {};
@@ -10,12 +11,12 @@ let doc = null, busy = false, again = false;
 
 export function merge(a, b) { // newer profile wins; games are joined
   const [n, o] = (a.at || 0) >= (b.at || 0) ? [a, b] : [b, a], ids = new Map();
-  [...(o.games || []), ...(n.games || [])].forEach(g => ids.set(g.id, g));
+  [...(o.games || []), ...(n.games || [])].forEach(g => ids.set(g.id, { ...ids.get(g.id), ...g }));
   // Deleted games stay deleted on every device; a puzzle keeps its latest try.
   const gone = [...new Set([...(n.gone || []), ...(o.gone || [])])].sort((x, y) => y - x).slice(0, 300), dead = new Set(gone), puz = new Map();
   [...(o.puz || []), ...(n.puz || [])].forEach(p => { const q = puz.get(p.id); if (!dead.has(p.g) && (!q || p.t >= q.t)) puz.set(p.id, p); });
   const learn = { ...o.learn }; for (const k in n.learn) learn[k] = Math.max(learn[k] || 0, n.learn[k]); // the best result of each lesson
-  return { ...n, gone, learn, puz: [...puz.values()], games: [...ids.values()].filter(g => !dead.has(g.id)).sort((x, y) => y.id - x.id).slice(0, MAX) };
+  return { ...n, gone, learn, day: mergeDay(n.day, o.day), done: [...new Set([...(n.done || []), ...(o.done || [])])].sort().slice(-400), puz: [...puz.values()], games: [...ids.values()].filter(g => !dead.has(g.id)).sort((x, y) => y.id - x.id).slice(0, MAX) };
 }
 async function push() {
   if (!doc) return; if (busy) { again = true; return; }

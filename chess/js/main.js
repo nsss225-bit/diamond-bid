@@ -13,6 +13,8 @@ import { battle, stopBattle, preload, duelReady } from "./duel3d.js";
 import { calm } from "./fighters.js";
 import { Field } from "./board3d.js";
 import { LIMIT, after, toFen, reach } from "./premove.js";
+import { today } from "./today.js";
+import { digest } from "./report.js";
 import { learning } from "./learn.js";
 import { splitPgn, readPgn } from "./pgn.js";
 import { me, save, saveSettings, live, connect, deepStore, removeGame } from "./store.js";
@@ -76,12 +78,13 @@ function hero() {
   $("heroSay").style.color = "#1d1a1c";
   $("heroArt").innerHTML = avatar(b.look); $("heroSay").textContent = b.say.hi; $("heroName").textContent = b.name; $("heroTag").textContent = `${b.tag}. تقييمه ${b.rating}`;
 }
+const show = id => { for (const x of ["home", "choose", "learn", "weak", "play"]) $(x).hidden = x !== id; }; // one screen at a time
 const chip = () => { $("meBtn").textContent = me.rating ? `${me.name || "أنت"} ${me.rating}` : "لاعب جديد"; };
 function home() {
   $("grade").innerHTML = "";
   stopBattle(); field.skip();
   stopClock(); R = P = null; stopDeep();
-  $("home").hidden = false; $("play").hidden = $("choose").hidden = $("learn").hidden = true; $("opn").textContent = "";
+  show("home"); $("opn").textContent = "";
   $("resume").hidden = !(G && !G.over);
   chip();
   const gs = me.games, rated = gs.filter(g => g.after != null).slice().reverse();
@@ -93,7 +96,7 @@ function home() {
     chart = `<svg viewBox="0 0 300 90" preserveAspectRatio="none" role="img" aria-label="تطور تقييمك من ${v[0]} إلى ${v.at(-1)}"><polyline points="${pts}" fill="none" stroke="#ff7a59" stroke-width="3" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></svg>`;
   }
   $("rateBox").innerHTML = me.rating ? `<b>${me.rating}</b><p>تقييمك الحالي. المباريات: ${own.length}، والفوز: ${won}.</p>${chart}` : `<p class="empty">أول ما تبدأ نسألك عن مستواك، ونعطيك تقييم يتغيّر مع كل مباراة.</p>`;
-  trainCard(); lessons.card();
+  trainCard(); lessons.card(); daily.card();
   $("games").innerHTML = gs.length ? gs.map(g => {
     const b = foeOf(g), n = Math.ceil(g.moves.split(" ").length / 2), d = g.after != null ? g.after - g.before : null;
     return `<div class="game"><button data-g="${Number(g.id)}"><span class="av" style="background:${b.look.bg}">${avatar(b.look)}</span><span><bdi>${b.name}</bdi> <small>${g.ext ? "مستوردة" : g.start ? "من موقف" : esc(REASON[g.reason] || "")}، ${n} نقلة، ${new Date(g.id).toLocaleDateString("ar-u-nu-latn", { day: "numeric", month: "long" })}</small></span><span>${g.acc ? `<small>الدقة</small>${Number(g.acc).toFixed(1)}` : `<small>راجعها</small>`}</span><em class="${g.result === null ? "res5" : RESULT[g.result][1]}">${g.result === null ? "" : outcome(g)}${d === null ? "" : ` <bdi dir="ltr">${d >= 0 ? "+" : ""}${d}</bdi>`}</em></button><button class="del" data-del="${Number(g.id)}" aria-label="احذف المباراة ضد ${b.name}"><svg viewBox="0 0 24 24"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13M10.500 11v5.500M13.500 11v5.500" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>`;
@@ -115,12 +118,12 @@ function chooser() {
     return `<button data-b="${b.id}" aria-pressed="${on}"><i style="background:${b.look.bg}">${avatar(b.look)}</i><span><b>${b.name}</b><small>${b.tag}</small>${gs.length ? `<small class="rec">فزت ${n(1)}، خسرت ${n(0)}${n(.5) ? `، تعادلت ${n(.5)}` : ""}</small>` : ""}</span><span class="rt"><b>${b.rating}</b>${on ? "<em>خصمك الحالي</em>" : b.id === near ? "<em>قريب من مستواك</em>" : ""}</span></button>`;
   };
   $("bots").innerHTML = LEVELS.map(([t, d, top], i) => `<section><h2>${t}</h2><p>${d}</p><div>${BOTS.filter(b => b.rating < top && b.rating >= (i ? LEVELS[i - 1][2] : 0)).map(card).join("")}</div></section>`).join("");
-  $("home").hidden = true; $("choose").hidden = false;
+  show("choose");
 }
 function backHome() { home(); hero(); scrollTo(0, 0); $("change").focus({ preventScroll: true }); }
 $("change").onclick = () => { chooser(); scrollTo(0, 0); $("choose").querySelector("h1").focus({ preventScroll: true }); };
 $("chooseBack").onclick = backHome;
-addEventListener("keydown", e => { if (e.key === "Escape" && !dlg.open) { if (!$("choose").hidden) backHome(); else if (!$("learn").hidden) lessons.back(); } });
+addEventListener("keydown", e => { if (e.key === "Escape" && !dlg.open) { if (!$("choose").hidden) backHome(); else if (!$("learn").hidden) lessons.back(); else if (!$("weak").hidden) daily.back(); } });
 $("bots").onclick = e => { const b = e.target.closest("[data-b]"); if (b) { pick.bot = b.dataset.b; keepPick(); backHome(); } };
 for (const g of [$("colorSeg"), $("timeSeg")]) g.addEventListener("keydown", e => {
   const d = { ArrowLeft: 1, ArrowDown: 1, ArrowRight: -1, ArrowUp: -1 }[e.key], a = [...g.children], i = a.indexOf(document.activeElement);
@@ -207,7 +210,7 @@ async function newGame() {
 function openGame() {
   $("grade").innerHTML = "";
   stopBattle(); R = P = null; mod(); Q = []; stopDeep(); view = null; token++; $("play").classList.remove("intro"); $("nav").hidden = $("moves").hidden = $("report").hidden = false;
-  $("home").hidden = true; $("play").hidden = false; $("side").className = "";
+  show("play"); $("side").className = "";
   $("report").innerHTML = ""; $("graphBox").hidden = true;
   board.el.classList.remove("graded"); board.arrows([]);
   board.orient(G.color === "b"); $("table").style.flexDirection = ""; chip();
@@ -363,6 +366,7 @@ function finish(result, reason, quiet) {
   G.saved = { id: G.id, bot: G.bot, color: G.color, result, reason, moves: G.ch.history().join(" "), before, after, tc: G.tc, start: G.start || null };
   if (G.saved.moves) me.games.unshift(G.saved);
   save(); live.set(null); chip();
+  const note = !G.start && G.ch.history().length >= 10 ? daily.did("game", !quiet) : "";
   if (quiet) return;
   G.say = result === 1 ? b.say.lose : result === 0 ? b.say.win : "تعادل! مباراة متكافئة.";
   drawGame(); ping(result === 1 ? "win" : result === 0 ? "lose" : "draw");
@@ -371,7 +375,7 @@ function finish(result, reason, quiet) {
   duel.then(() => setTimeout(async () => {
     if (!G || G.id !== id || R || P || $("play").hidden) return;
     const d = after === null ? null : after - before;
-    const v = await ask(`<div class="face" style="background:${b.look.bg}">${avatar(b.look)}</div><h2>${result === 1 ? "فزت على " + b.name + "!" : result === 0 ? b.name + (["noura", "reem", "huda", "dana", "layla"].includes(b.id) ? " فازت" : " فاز") : "تعادل"}</h2><p>${REASON[reason]}</p>${d === null ? `<p>${G.start ? "مباراة من موقف مختار، ما تنحسب في تقييمك." : "ما انحسبت في تقييمك لأنك استخدمت تلميح أو تراجع."}</p>` : `<p class="delta">${after} <bdi dir="ltr" style="font-size:22px;color:${d >= 0 ? "#3f7d22" : "#c2283a"}">${d >= 0 ? "+" : ""}${d}</bdi></p><p>تقييمك الجديد</p>`}${G.saved.moves ? `<button class="cta" data-v="review">راجع المباراة</button>` : ""}<button class="ghost" data-v="again">مباراة جديدة</button><button class="ghost" data-v="">شوف الرقعة</button>`, { close: "" });
+    const v = await ask(`<div class="face" style="background:${b.look.bg}">${avatar(b.look)}</div><h2>${result === 1 ? "فزت على " + b.name + "!" : result === 0 ? b.name + (["noura", "reem", "huda", "dana", "layla"].includes(b.id) ? " فازت" : " فاز") : "تعادل"}</h2><p>${REASON[reason]}</p>${d === null ? `<p>${G.start ? "مباراة من موقف مختار، ما تنحسب في تقييمك." : "ما انحسبت في تقييمك لأنك استخدمت تلميح أو تراجع."}</p>` : `<p class="delta">${after} <bdi dir="ltr" style="font-size:22px;color:${d >= 0 ? "#3f7d22" : "#c2283a"}">${d >= 0 ? "+" : ""}${d}</bdi></p><p>تقييمك الجديد</p>`}${note ? `<p class="note">${note}</p>` : ""}${G.saved.moves ? `<button class="cta" data-v="review">راجع المباراة</button>` : ""}<button class="ghost" data-v="again">مباراة جديدة</button><button class="ghost" data-v="">شوف الرقعة</button>`, { close: "" });
     if (v === "review") review(G.saved); if (v === "again") newGame();
   }, reason === "mate" ? 1100 : 350));
 }
@@ -483,18 +487,18 @@ addEventListener("keydown", e => {
 $("go").onclick = newGame; $("resume").onclick = openGame; $("logo").onclick = home; $("meBtn").onclick = async () => { home(); $("past").scrollIntoView({ behavior: "smooth" }); };
 $("setBtn").onclick = async () => {
   const s = me.set, box = (k, t) => `<label>${t}<input type="checkbox" id="s-${k}" ${s[k] ? "checked" : ""}></label>`;
-  const p = ask(`<h2>الإعدادات</h2><label>اسمك <input type="text" id="s-name" maxlength="16" value="${esc(me.name)}" autocomplete="off"></label>${box("sound", "الأصوات")}${box("d3", "طور المقاتلين (لوحة 3D)")}${box("duel", "مشهد القتال عند الأخذ")}${box("dots", "أظهر النقلات الممكنة")}${box("pre", "نقلات مسبقة (premove)")}${box("coords", "أرقام وحروف الرقعة")}${box("bar", "شريط التقييم، مع تقييم كل نقلة لك")}<p class="credit">كش، الإصدار 1.7. المحرك: <a href="https://github.com/nmrugg/stockfish.js">Stockfish.js 18</a> برخصة <a href="https://www.gnu.org/licenses/gpl-3.0.html">GPLv3</a>. رسم القطع: Colin M.L. Burnett.</p><button class="cta" data-v="">تم</button>`, { close: "" });
+  const p = ask(`<h2>الإعدادات</h2><label>اسمك <input type="text" id="s-name" maxlength="16" value="${esc(me.name)}" autocomplete="off"></label>${box("sound", "الأصوات")}${box("d3", "طور المقاتلين (لوحة 3D)")}${box("duel", "مشهد القتال عند الأخذ")}${box("dots", "أظهر النقلات الممكنة")}${box("pre", "نقلات مسبقة (premove)")}${box("coords", "أرقام وحروف الرقعة")}${box("bar", "شريط التقييم، مع تقييم كل نقلة لك")}<p class="credit">كش، الإصدار 1.8. المحرك: <a href="https://github.com/nmrugg/stockfish.js">Stockfish.js 18</a> برخصة <a href="https://www.gnu.org/licenses/gpl-3.0.html">GPLv3</a>. رسم القطع: Colin M.L. Burnett.</p><button class="cta" data-v="">تم</button>`, { close: "" });
   dlg.oninput = e => { const k = e.target.id.slice(2); if (k === "name") me.name = e.target.value.trim(); else { s[k] = e.target.checked; sound.on = s.sound; } applySet(); };
   await p; dlg.oninput = null; if (me.at) save(); else saveSettings();
   modCard(); if (!$("play").hidden) await mod();
-  if (!$("choose").hidden) chooser(); else if (!$("learn").hidden) lessons.screen(); else if ($("play").hidden) home(); else if (P) (P.show || showPuzzle)(); else if (R) { if (R.data) showRow(); } else drawGame();
+  if (!$("choose").hidden) chooser(); else if (!$("learn").hidden) lessons.screen(); else if (!$("weak").hidden) daily.screen(); else if ($("play").hidden) home(); else if (P) (P.show || showPuzzle)(); else if (R) { if (R.data) showRow(); } else drawGame();
 };
 function applySet() { board.el.classList.toggle("nodots", !me.set.dots); board.el.classList.toggle("nocoords", !me.set.coords); board.paint(); }
 
 // ---------- review ----------
 const NOTABLE = ["brilliant", "great", "miss", "mistake", "blunder"];
 const fenAt = i => i ? R.data.rows[i - 1].after : R.start;
-async function review(game, how = null) {
+async function review(game, how = null, jump = 0) {
   $("grade").innerHTML = "";
   stopBattle(); field.skip();
   stopClock(); token++; stopDeep(); P = null;
@@ -502,7 +506,7 @@ async function review(game, how = null) {
   const kept = how ? null : deepStore.get(game.id), deep = how === DEEP;
   const my = R = { game, at: 0, intro: true, retry: null, data: null, deep: deep || !!kept, start: game.start || new Chess().fen() };
   $("play").classList.remove("intro"); $("report").hidden = $("moves").hidden = false; $("nav").hidden = true;
-  $("home").hidden = true; $("play").hidden = false; $("side").className = "rev"; $("graphBox").hidden = true; $("moves").innerHTML = ""; $("acts").innerHTML = ""; $("bar").hidden = true;
+  show("play"); $("side").className = "rev"; $("graphBox").hidden = true; $("moves").innerHTML = ""; $("acts").innerHTML = ""; $("bar").hidden = true;
   scrollTo(0, 0);
   const sans = game.moves.split(" "), ch = new Chess(R.start), fens = [ch.fen()], lans = [];
   for (const s of sans) { lans.push(ch.move(s).lan); fens.push(ch.fen()); }
@@ -534,13 +538,33 @@ async function review(game, how = null) {
   const mine = R.data[game.color], bot = foeOf(game), scored = game.result !== null;
   const long = sans.length >= 20; // too few moves say little about strength
   R.est = { me: !long || mine.accuracy === null ? "-" : ratingFrom(mine.accuracy, scored ? bot.rating : null, game.result), bot: !long ? "-" : ratingFrom(R.data[foe].accuracy, scored ? (game.ext ? game.myElo : game.before) : null, 1 - game.result) };
-  const saved = me.games.find(g => g.id === game.id);
-  if (saved && mine.accuracy !== null && saved.acc !== +mine.accuracy.toFixed(1)) { saved.acc = +mine.accuracy.toFixed(1); save(); }
-  const fresh = fromReview(game, R.data.rows, game.ext ? game.foe || "الخصم" : bot.name);
-  R.puz = fresh.length;
+  R.puz = record(game, R.data, R.opn, !!kept);
+  if (jump) { R.intro = false; R.at = jump; }
+  showRow(); ping("good"); daily.did("review");
+}
+// Keeps what a review found with the game: accuracy, a digest for the weakness report, and puzzles. Returns how many puzzles it gave.
+function record(game, data, opn, brief) {
+  const fresh = fromReview(game, data.rows, game.ext ? game.foe || "الخصم" : foeOf(game).name), saved = me.games.find(g => g.id === game.id), acc = data[game.color].accuracy;
   // Only games still in the list feed the trainer.
-  if (saved) { const was = JSON.stringify(me.puz); me.puz = addPuzzles(me.puz, game, fresh); if (JSON.stringify(me.puz) !== was) save(); }
-  showRow(); ping("good");
+  if (saved) {
+    const was = JSON.stringify([me.puz, saved.acc, saved.rep]);
+    if (acc !== null) saved.acc = +acc.toFixed(1);
+    if (!brief || !saved.rep) saved.rep = digest(data.rows, game.color, opn); // a kept deep analysis holds first moves only
+    me.puz = addPuzzles(me.puz, game, fresh);
+    if (JSON.stringify([me.puz, saved.acc, saved.rep]) !== was) save();
+  }
+  return fresh.length;
+}
+// A review without the board, for the weakness report. tell(part) returns false to stop.
+async function check(game, tell) {
+  const sans = game.moves.split(" "), ch = new Chess(game.start || undefined), fens = [ch.fen()], lans = [], out = [];
+  for (const s of sans) { lans.push(ch.move(s).lan); fens.push(ch.fen()); }
+  for (const f of fens) {
+    let e = null; for (let t = 0; !e && t < 4; t++) { e = await evalOf(f, 1); if (e && !e.lines.length) e = null; if (!tell(out.length / fens.length)) return false; }
+    if (!e) return false; out.push(e);
+  }
+  const opn = game.start ? { ply: 0, name: null } : opening(lans);
+  record(game, reviewGame({ start: game.start, moves: sans, evals: out, bookPly: opn.ply }), opn); return true;
 }
 function coach(html) { const f = $("talk").querySelector(".face"); f.innerHTML = avatar(COACH.look); f.style.background = COACH.look.bg; $("bubble").innerHTML = html; }
 function verdict() {
@@ -637,7 +661,7 @@ ${me.puz.length ? `<dl><div><dt>جاهزة الحين</dt><dd>${now.length}</dd>
 // Clears the table for a board without an opponent: puzzles and lessons.
 function openBoard(p) {
   stopBattle(); field.skip(); stopClock(); token++; Q = []; view = null; stopDeep(); R = null; P = p; mod();
-  $("home").hidden = $("learn").hidden = true; $("play").hidden = false; $("play").classList.remove("intro"); $("side").className = "puz"; $("table").style.flexDirection = "";
+  show("play"); $("play").classList.remove("intro"); $("side").className = "puz"; $("table").style.flexDirection = "";
   $("report").innerHTML = $("grade").innerHTML = ""; $("report").hidden = $("bar").hidden = $("graphBox").hidden = $("nav").hidden = $("moves").hidden = true; board.el.classList.remove("graded");
   $("whoTop").innerHTML = $("whoBot").innerHTML = ""; showOpening(); scrollTo(0, 0);
 }
@@ -664,7 +688,8 @@ function showPuzzle(instant) {
 function endPuzzle(clean) {
   P.done = true; if (clean) P.won++;
   // The list may have been refreshed from another device meanwhile: grade the live copy.
-  const p = me.puz.find(p => p.id === P.cur.id); if (p) { grade(p, clean); save(); }
+  const p = me.puz.find(p => p.id === P.cur.id); if (p) grade(p, clean);
+  daily.did("puz");
   $("acts").innerHTML = `<button class="cta" data-a="pnext">${P.k + 1 < P.list.length ? "اللغز التالي" : "خلاص"}</button>`;
 }
 Object.assign(ACT, {
@@ -699,7 +724,8 @@ async function solvePuzzle(lan) {
 }
 
 // ---------- lessons ----------
-const lessons = learning({ $, board, coach, badge, kingSq, moveSound, ping, mini, esc, evalOf, engineOk: () => engineOk, openBoard, home, playFrom, current: () => P, ACT });
+const lessons = learning({ $, board, coach, badge, kingSq, moveSound, ping, mini, esc, evalOf, engineOk: () => engineOk, openBoard, home, playFrom, current: () => P, show, done: () => daily.did("lesson"), ACT });
+const daily = today({ $, esc, mini, show, home, train, newGame, review, foeOf, check, engineOk: () => engineOk, lesson: id => lessons.start(id), ping });
 
 // ---------- import ----------
 let draft = "";

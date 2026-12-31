@@ -28,6 +28,7 @@
     <div class="row"><span>الوقت</span><div class="seg" id="timeSeg" role="radiogroup" aria-label="الوقت"></div></div>
     <button id="go" class="cta">ابدأ المباراة</button>
   </section>
+  <section id="daily"></section>
   <section id="learnCard"></section>
   <section id="mod">
     <img src="mod.webp" alt="رقعة شطرنج عليها مقاتلين بيض وذهبيين ضد مقاتلين سود وبنفسجيين" width="900" height="600">
@@ -47,6 +48,11 @@
   <div class="bar2"><h1 tabindex="-1">تعلّم</h1><button id="learnBack" class="ghost">رجوع</button></div>
   <div id="tabs" class="seg" role="tablist" aria-label="القسم"></div>
   <div id="course" role="tabpanel"></div>
+</main>
+
+<main id="weak" hidden>
+  <div class="bar2"><h1 tabindex="-1">نقاط ضعفك</h1><button id="weakBack" class="ghost">رجوع</button></div>
+  <div id="weakBody"></div>
 </main>
 
 <main id="play" hidden>
@@ -70,6 +76,7 @@
   </aside>
 </main>
 <div id="live" aria-live="polite"></div>
+<div id="toast" role="status"></div>
 <dialog id="dlg"></dialog>
 <script type="module" src="js/main.js"></script>
 </body>

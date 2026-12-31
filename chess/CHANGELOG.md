@@ -1,5 +1,9 @@
 # كش changelog
 
+## 1.8
+- Daily practice: a few puzzles from your mistakes (or a game to review), one lesson and one game, with a streak of days.
+- Weakness report from your reviewed games: which kinds of mistakes cost you most, accuracy by phase, and your openings, each with an example from your game and a lesson. Older games can be checked in one go. The daily lesson follows the report.
+
 ## 1.7
 - Fourteen more middlegame lessons (24 in all): seven tactical ideas, a new group on plans, and three more famous games. Nine more endgames (18 in all), with a new goal: stopping and winning a dangerous pawn.
 

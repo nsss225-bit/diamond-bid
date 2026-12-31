@@ -15,6 +15,7 @@ One file that opens with a double-click, without a server or internet: `node too
 | `js/coach.js` | Arabic names and comments for the review, openings |
 | `js/train.js` | Puzzles from the player's mistakes and when each one returns |
 | `js/lessons.js`, `js/learn.js` | The learning mode: what it teaches, and how lessons are played. After changing a lesson run `node tools/check-lessons.mjs` |
+| `js/daily.js`, `js/report.js`, `js/today.js` | The daily plan, the weakness report, and how both are shown |
 | `js/fighters.js`, `models/` | Loads the 3D fighters and plays one striking another |
 | `js/duel3d.js` | The duel scene over the flat board |
 | `js/board3d.js` | The fighters mod: the board in 3D, with captures fought on the square |
