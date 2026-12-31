@@ -23,7 +23,7 @@ const GFX = {
 async function boot() {
   const step = async (t, p) => { $('#ldt').textContent = t; $('#ldb').style.setProperty('--v', p + '%'); await new Promise(r => setTimeout(r, 16)); };
   try {
-    if (!window.THREE) throw new Error('three'); GFX.init(); let i = 0; for (const k in SURF_MAKERS) { await step('نحت الرمل والصخور', 5 + i++ * 9); SURF[k] = SURF_MAKERS[k](); }
+    if (!window.THREE) throw new Error('three'); GFX.init(); let i = 0; await step('تحميل المجسمات', 3); await SCAN.load(); SCAN.init(); const from = { sand: 'sand', rock: 'rock', grit: 'grit', plaster: 'brick', cloth: 'linen' }; for (const k in SURF_MAKERS) { await step('نحت الرمل والصخور', 8 + i++ * 5); SURF[k] = (from[k] && SCAN.surf(from[k])) || SURF_MAKERS[k](); }
     await step('رفع الجبال', 42); buildTerrain(); buildMesas(); await step('بناء القرى', 58); buildVillages(); buildRocks(); await step('زراعة النخيل', 70); buildPlants(); buildGuns(); buildCar(); buildAir(); GFX.scene.add(WORLD.group); GFX.water = new Water(); GFX.scene.add(GFX.water.mesh);
     await step('ضبط الشمس', 80); GFX.env(); GFX.post = new Post(GFX.r); G.init(GFX.scene, GFX.cam); VFX.init(GFX.scene); INPUT.init($('#c')); HUD.init(); GFX.quality(); HUD.stats(); await step('آخر اللمسات', 90); G.drawItems(); G.step(.05); G.camStep(.05); GFX.draw(); document.body.dataset.s = 'menu';
   } catch (e) { console.error(e); $('#ldt').textContent = e.message === 'three' ? 'ما قدرنا نحمّل محرك الرسم. تأكد من الاتصال وحدّث الصفحة.' : 'جهازك أو متصفحك ما يدعم رسومات اللعبة (WebGL 2).'; $('#ldb').hidden = true; return; }

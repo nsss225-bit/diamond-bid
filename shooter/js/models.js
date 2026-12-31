@@ -46,19 +46,20 @@ const _a = new V3(), _b = new V3(), _c = new V3(), _d = new V3(), _m = new M4(),
 const basisQ = (q, dir, bend) => { _a.copy(dir).negate(); _b.copy(bend); _c.crossVectors(_b, _a).normalize(); _b.crossVectors(_a, _c); return q.setFromRotationMatrix(_m.makeBasis(_b, _a, _c)); };
 class Rig {
   constructor(outfit, skinI) {
-    const key = outfit + '_' + skinI; const g = GEO[key] ||= personGeo(OUTFITS[outfit], SKIN[skinI]); personMat ||= surfaceMat('cloth', { surf: 'cloth', vc: 1, object: 1, rim: .16 });
+    const key = outfit + '_' + skinI; const S = SCAN.ok, g = GEO[key] ||= S ? SCAN.person(OUTFITS[outfit], SKIN[skinI], 0) : personGeo(OUTFITS[outfit], SKIN[skinI]); if (S) { this.hi = g; this.lo = GEO[key + '_lo'] ||= SCAN.person(OUTFITS[outfit], SKIN[skinI], 1); if (BP[3][0] < -.19) for (const i of [3, 4, 5, 6]) BP[i][0] = Math.sign(BP[i][0]) * .18; } personMat ||= surfaceMat('cloth', { surf: 'cloth', vc: 1, object: 1, rim: .16 });
     this.b = BN.map((n, i) => { const b = new THREE.Bone(); b.name = n; return b; }); this.b.forEach((b, i) => { const p = BPAR[i]; if (p < 0) b.position.set(...BP[i]); else { b.position.set(BP[i][0] - BP[p][0], BP[i][1] - BP[p][1], BP[i][2] - BP[p][2]); this.b[p].add(b); } });
-    this.mesh = new THREE.SkinnedMesh(g, personMat); this.mesh.add(this.b[0]); this.mesh.updateMatrixWorld(true); this.mesh.bind(new THREE.Skeleton(this.b)); this.mesh.castShadow = this.mesh.receiveShadow = true; this.mesh.boundingSphere = new THREE.Sphere(new V3(0, .9, 0), 1.6);
+    this.mesh = new THREE.SkinnedMesh(g, personMat); this.mesh.add(this.b[0]); this.mesh.updateMatrixWorld(true); if (S) { /* the sculpt was made with its arms held out at 42 degrees */ const A = .733, inv = this.b.map((b, i) => { const m = new M4().makeTranslation(...BP[i]); if (i > 2 && i < 7) { const s = i < 5 ? -1 : 1, k = i % 2 ? 0 : .29; m.makeRotationZ(s * A).setPosition(s * (.18 + Math.sin(A) * k), 1.43 - Math.cos(A) * k, 0); } return m.invert(); }); this.mesh.bind(new THREE.Skeleton(this.b, inv), new M4()); } else this.mesh.bind(new THREE.Skeleton(this.b)); this.mesh.castShadow = this.mesh.receiveShadow = true; this.mesh.boundingSphere = new THREE.Sphere(new V3(0, .9, 0), 1.6);
     this.root = new THREE.Group(); this.root.add(this.mesh); this.gun = new THREE.Mesh(GEO.ar, GEO.gearMat); this.gun.castShadow = true; this.b[1].add(this.gun); this.ph = Math.random() * 9; this.h = .95; this.run = 0; this.aim = 0; this.crouch = 0; this.gunK = null; this.lean = 0; this.dead = 0; this.air = 0;
     this.gp = new V3(.08, .2, -.26); this.gq = new Q4();
   }
   limb(iu, il, target, bend, l1, l2) {
     const S = this.b[iu].position, D = _d.copy(target).sub(S); let L = D.length(); const mx = l1 + l2 - .004; if (L > mx) { D.multiplyScalar(mx / L); L = mx; } L = Math.max(L, .12); const dir = D.clone().normalize();
     const a = Math.acos(clamp((l1 * l1 + L * L - l2 * l2) / (2 * l1 * L), -1, 1)); const ax = new V3().crossVectors(dir, bend).normalize(), e = dir.clone().applyAxisAngle(ax, a), k = S.clone().addScaledVector(e, l1), f = S.clone().addScaledVector(dir, L).sub(k).normalize();
-    const q1 = basisQ(new Q4(), e, ax), q2 = basisQ(new Q4(), f, ax); this.b[iu].quaternion.copy(q1); this.b[il].quaternion.copy(q1.invert().multiply(q2)); return q2;
+    if (iu < 7 && this.hi) ax.negate(); const q1 = basisQ(new Q4(), e, ax), q2 = basisQ(new Q4(), f, ax); this.b[iu].quaternion.copy(q1); this.b[il].quaternion.copy(q1.invert().multiply(q2)); return q2;
   }
   /* o: {dt, sp: speed, mx,mz: move direction in body space, aim, pitch, crouch, air: 'fall'|'chute'|'jump'|null, sit, gun, reload, kick, dead} */
   pose(o) {
+    if (this.hi) { const w = this.root.matrixWorld.elements, c = GFX.cam.position, far = (w[12] - c.x) ** 2 + (w[13] - c.y) ** 2 + (w[14] - c.z) ** 2 > (GFX.q > 1 ? 1100 : 480) * (GFX.cam.fov < 30 ? 14 : 1), m = far ? this.lo : this.hi; if (this.mesh.geometry !== m) this.mesh.geometry = m; }
     const B = this.b, dt = o.dt; this.aim = damp(this.aim, o.aim ? 1 : 0, 14, dt); this.crouch = damp(this.crouch, o.crouch ? 1 : 0, 12, dt); this.run = damp(this.run, clamp(o.sp / 6.5, 0, 1.1), 10, dt); this.ph += dt * (o.sp > .3 ? 4.2 + o.sp * 1.05 : 0); this.air = damp(this.air, o.air ? 1 : 0, 9, dt);
     const r = this.run, ph = this.ph, bob = Math.abs(Math.sin(ph)) * .05 * r; let hy = .93 - this.crouch * .33 + bob - r * .035; if (o.sit) hy = .5;
     if (o.dead) { this.dead = Math.min(1, this.dead + dt * 2.6); } else this.dead = 0;
@@ -76,13 +77,13 @@ class Rig {
       if (r > .1 && !o.sit) B[f].rotateX(-Math.max(0, -sn) * .7 * r);
     }
     /* gun and arms, in spine space */
-    const g = this.gun, hasGun = !!o.gun && !o.air && !o.sit; g.visible = !!o.gun; if (o.gun && this.gunK !== o.gun) { this.gunK = o.gun; g.geometry = GEO[o.gun]; }
+    const g = this.gun, hasGun = !!o.gun && !o.air && !o.sit; g.visible = !!o.gun; if (o.gun && this.gunK !== o.gun) { this.gunK = o.gun; g.geometry = GEO[o.gun]; g.material = GEO[o.gun + 'M'] || GEO.gearMat; }
     const inS = B[0].quaternion.clone().multiply(B[1].quaternion).invert();
     if (hasGun) {
       const a = this.aim, rl = o.reload ? Math.sin(clamp(o.reload, 0, 1) * Math.PI) : 0; const sw = Math.sin(ph) * .03 * r;
-      const pA = new V3(.10, .435, -.27 + (o.kick || 0) * .05), pR = new V3(.10 + sw, .17 - rl * .02, -.25); this.gp.lerpVectors(pR, pA, a * (1 - rl * .5));
+      const pA = new V3(.10, .435, -.27 + (o.kick || 0) * .05), pR = this.hi ? new V3(.075 + sw, .205 - rl * .02, -.245) : new V3(.10 + sw, .17 - rl * .02, -.25); this.gp.lerpVectors(pR, pA, a * (1 - rl * .5));
       const qA = new Q4().setFromEuler(_e.set(pit + (o.kick || 0) * .03, 0, 0)), qR = new Q4().setFromEuler(new THREE.Euler(-.42 + r * .1, .85 - rl * .3, .25)); qA.premultiply(inS); this.gq.copy(qR).slerp(qA, a * (1 - rl * .7)); g.position.copy(this.gp); g.quaternion.copy(this.gq);
-      const W = GUNPT[o.gun], R = new V3(0, -.035, .03).applyQuaternion(this.gq).add(this.gp), Lh = new V3(-.015, -.045 - rl * .13, W.fore + rl * .14).applyQuaternion(this.gq).add(this.gp); if (o.dead) { R.set(.35, .2, .1); Lh.set(-.4, .25, .1); g.visible = false; }
+      const W = GUNPT[o.gun], R = new V3(0, -.035, .03).applyQuaternion(this.gq).add(this.gp), Lh = new V3(-.012, (this.hi ? -.002 : -.045) - rl * .13, W.fore + rl * .14).applyQuaternion(this.gq).add(this.gp); if (o.dead) { R.set(.35, .2, .1); Lh.set(-.4, .25, .1); g.visible = false; }
       this.limb(5, 6, R, new V3(.55, -1, .35), .29, .265); this.limb(3, 4, Lh, new V3(-.55, -1, .1), .29, .265);
     } else {
       if (o.gun) { g.position.set(.02, .22, .32); g.rotation.set(Math.PI / 2 - .2, Math.PI / 2, 0, 'YXZ'); }
@@ -91,7 +92,7 @@ class Rig {
   }
 }
 /* ---------- weapons: barrel along -Z, grip at the origin ---------- */
-const GUNPT = { ar: { fore: -.30, mz: -.66, my: .055 }, smg: { fore: -.20, mz: -.42, my: .05 }, sg: { fore: -.34, mz: -.72, my: .055 }, sr: { fore: -.30, mz: -.92, my: .06 } };
+const GUNPT = { ar: { fore: -.30, mz: -.66, my: .055 }, smg: { fore: -.20, mz: -.42, my: .05 }, sg: { fore: -.34, mz: -.72, my: .055 }, sr: { fore: -.25, mz: -.92, my: .06 } };
 function buildGuns() {
   const mk = f => { const G = new Merger(); f((g, c, m, metal = .8) => G.add(g, c, m, { metal })); return G.build(); }, K = 0x26262a, S = 0x5b5e62, Wd = 0x7a4a26, Tn = 0x8a7450, rod = (r, l, z, y, x = 0) => [cyl(r, r, l, 10), at(x, y, z, Math.PI / 2)];
   const add = (A, [g, m], c, k) => A(g, c, m, k);
@@ -100,6 +101,7 @@ function buildGuns() {
   GEO.sg = mk(A => { A(rbox(.044, .07, .22, .01), S, at(0, .045, -.05)); add(A, rod(.0145, .54, -.43, .06), K); add(A, rod(.0135, .46, -.39, .028), S); A(rbox(.05, .045, .17, .016), Wd, at(0, .03, -.36), 0); A(rbox(.036, .06, .13, .014), Wd, at(0, .01, .09, .32), 0); A(rbox(.04, .10, .22, .016), Wd, at(0, -.012, .24, .12), 0); for (let i = 0; i < 4; i++) A(cyl(.0095, .0095, .055, 8), 0xa8321f, at(.03, .05, -.11 + i * .032), .1); });
   GEO.sr = mk(A => { A(rbox(.044, .062, .30, .01), K, at(0, .05, -.06)); A(rbox(.048, .05, .36, .014), Wd, at(0, .02, -.24), 0); add(A, rod(.0125, .56, -.60, .062), S); add(A, rod(.022, .09, -.88, .062), K); A(rbox(.036, .07, .12, .012), Wd, at(0, .0, .07, .3), 0); A(rbox(.042, .115, .24, .016), Wd, at(0, .012, .24, .06), 0); A(rbox(.03, .035, .14, .01), Wd, at(0, .085, .22), 0); add(A, rod(.019, .30, -.07, .125), K); add(A, rod(.028, .07, -.24, .125), K); add(A, rod(.026, .05, .09, .125), K); add(A, rod(.024, .002, -.276, .125), 0x9adfe0, 1); for (const z of [-.13, .0]) A(rbox(.02, .035, .02, .003), S, at(0, .096, z)); A(cyl(.006, .006, .06, 6), S, at(.045, .05, .03, 0, 0, 1.2)); A(rbox(.026, .06, .08, .006), K, at(0, -.02, -.1)); });
   GEO.gearMat = surfaceMat('gear', { surf: 'rock', vc: 1, object: 1, rim: .15 });
+  if (SCAN.ok) { SCAN.put('rifle', new M4()); GEO.sr = SCAN.flush().geometry; GEO.srM = SCAN.mat; SCAN.put('rifleLo', new M4()); GEO.srLo = SCAN.flush().geometry; }
   /* loot */
   const box = (f) => mk(f);
   GEO.ammoL = box(A => { A(rbox(.34, .2, .2, .015), 0x4e5a34, at(0, .1, 0), .2); A(rbox(.36, .035, .22, .01), 0x3c4628, at(0, .2, 0), .2); A(rbox(.2, .05, .205, .005), 0xd8a53a, at(0, .1, 0), .1); }); GEO.ammoS = box(A => { A(rbox(.26, .16, .2, .015), 0x8f2a1c, at(0, .08, 0), 0); for (let i = 0; i < 6; i++) A(cyl(.018, .018, .07, 8), 0xc9a24a, at(-.09 + (i % 3) * .09, .18, i < 3 ? -.05 : .05), 1); }); GEO.ammoH = box(A => { A(rbox(.32, .14, .18, .012), 0x23475a, at(0, .07, 0), .3); for (let i = 0; i < 5; i++) A(cyl(.012, .014, .11, 8), 0xc9a24a, at(-.11 + i * .055, .17, 0), 1); });

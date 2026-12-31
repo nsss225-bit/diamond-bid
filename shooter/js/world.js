@@ -176,6 +176,7 @@ function buildRocks() {
     for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).normalize(); const f = 1 + fbm(v.x * 1.1 + k * 9, v.y * 1.1, v.z * 1.1, 3) * .75; v.multiplyScalar(f); for (const ax of ['x', 'y', 'z']) v[ax] = lerp(v[ax], clamp(v[ax], -.72, .72), .75); p.setXYZ(i, v.x, v.y * .85, v.z); }
     g.computeVertexNormals(); const N = g.attributes.normal, map = {}; for (let i = 0; i < p.count; i++) { const q = `${p.getX(i).toFixed(3)},${p.getY(i).toFixed(3)},${p.getZ(i).toFixed(3)}`; (map[q] ||= []).push(i); }
     for (const L of Object.values(map)) { v.set(0, 0, 0); L.forEach(i => v.add(new V3().fromBufferAttribute(N, i))); v.normalize(); L.forEach(i => N.setXYZ(i, v.x, v.y, v.z)); } return g; });
+  if (SCAN.ok) ['bould1', 'bould2', 'bould3', 'bould2'].forEach((k, i) => { const g = SCAN.geom(k); g.scale(1, i === 1 ? 1.25 : 1, i % 2 ? 1.55 : i ? 1.45 : 1); g.translate(0, -.25, 0); variants[i] = g; });
   const big = [[], [], [], []], small = [];
   for (let i = 0, n = 0; i < 4000 && n < 170; i++) {
     const x = (r() - .5) * 800, z = (r() - .5) * 800, s = .7 + Math.pow(r(), 2.2) * 3.2; if (Math.hypot(x, z) > 410 || lakeD(x, z) < .95 || Math.abs(roadD(x, z)) < 5 + s || PLACES.some(p => Math.hypot(x - p.x, z - p.z) < p.r * .9) || groundH(x, z) > getH(x, z) + .1) continue;
@@ -185,6 +186,7 @@ function buildRocks() {
   for (let i = 0; i < 1500; i++) { const a = r() * 6.3, d = Math.sqrt(r()) * 420, x = Math.cos(a) * d, z = Math.sin(a) * d; if (Math.abs(roadD(x, z)) < 2 || lakeD(x, z) < .8) continue; const s = .06 + Math.pow(r(), 3) * .42; dummy.position.set(x, getH(x, z) + s * .2, z); dummy.rotation.set(r(), r() * 6, r()); dummy.scale.setScalar(s); dummy.updateMatrix(); small.push(dummy.matrix.clone()); }
   const inst = (g, L, sh) => { const m = new THREE.InstancedMesh(g, mat, L.length); L.forEach((q, i) => m.setMatrixAt(i, q)); m.castShadow = sh; m.receiveShadow = true; m.computeBoundingSphere(); WORLD.group.add(m); };
   big.forEach((L, i) => inst(variants[i], L, true)); const lo = new THREE.IcosahedronGeometry(1, 0); inst(lo, small, false);
+  if (SCAN.ok) { const L = []; for (let i = 0, n = 0; i < 900 && n < 16; i++) { const a = r() * 6.3, d = 60 + r() * 330, x = Math.cos(a) * d, z = Math.sin(a) * d; if (Math.abs(roadD(x, z)) < 7 || lakeD(x, z) < 1.1 || PLACES.some(p => Math.hypot(x - p.x, z - p.z) < p.r + 4) || groundH(x, z) > getH(x, z) + .1) continue; n++; const s = .8 + r() * .7; L.push(at(x, getH(x, z) - .05, z, 0, r() * 6.3, 0, s)); cylCol(x, z, .7 * s, getH(x, z) - 1, getH(x, z) + .55 * s); } const g = SCAN.geom('trunk'); g.setAttribute('metal', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count), 1)); const m = new THREE.InstancedMesh(g, SCAN.mat, L.length); L.forEach((q, i) => m.setMatrixAt(i, q)); m.castShadow = m.receiveShadow = true; m.computeBoundingSphere(); WORLD.group.add(m); }
 }
 
 function buildPlants() {

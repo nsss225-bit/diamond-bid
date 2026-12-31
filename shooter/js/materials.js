@@ -1,5 +1,5 @@
 'use strict';
-/* Procedural surfaces (noise -> colour, normal and roughness maps) and the shaders that use them. */
+/* Surfaces: photo scans when they load (scan.js), otherwise procedural (noise -> colour, normal and roughness maps) and the shaders that use them. */
 const SUN = new V3(-.62, .30, -.72).normalize();
 const U = { time: { value: 0 }, sun: { value: SUN }, sunV: { value: new V3() } };
 
@@ -24,6 +24,9 @@ function makeSurface(size, heightFn, colorFn, bump, roughFn) {
     A[i * 4] = clamp(c[0], 0, 1) * 255; A[i * 4 + 1] = clamp(c[1], 0, 1) * 255; A[i * 4 + 2] = clamp(c[2], 0, 1) * 255; A[i * 4 + 3] = 255;
     B[i * 4] = nx * 127 + 128; B[i * 4 + 1] = ny * 127 + 128; B[i * 4 + 2] = clamp(roughFn(h), 0, 1) * 255; B[i * 4 + 3] = clamp(h, 0, 1) * 255;
   }
+  return surfTex(A, B, size);
+}
+function surfTex(A, B, size) {
   const T = (d, srgb) => { const t = new THREE.DataTexture(d, size, size); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t; };
   return { A: T(A, true), B: T(B) };
 }
@@ -98,11 +101,11 @@ function surfaceMat(kind, o = {}) {
 }
 const BODY = {
   terrain: () => `
-    vec2 u=p_.xz; vec4 a1=texture2D(tA,u*.12), a2=texture2D(tA,u.yx*.021+.37); vec4 b1=texture2D(tB,u*.12), b2=texture2D(tB,u.yx*.021+.37), b3=texture2D(tB,u*.55);
+    vec2 u=p_.xz; vec4 a1=texture2D(tA,u*.12), a2=texture2D(rA,u.yx*.021+.37); vec4 b1=texture2D(tB,u*.12), b2=texture2D(rB,u.yx*.021+.37), b3=texture2D(tB,u*.55);
     vec3 sand=a1.rgb*mix(vec3(.80,.68,.58),vec3(1.12,1.06,.98),a2.r)*vec3(1.0,.90,.80);
     vec2 n2=(b1.xy*2.-1.)*.75+(b2.yx*2.-1.)*.6+(b3.xy*2.-1.)*.35; gD=vec3(n2.x,0.,n2.y); gR=mix(.72,1.,b1.z);
-    float dst=length(vViewPosition), wn=b2.w*9.+a2.g*5.; float rp=dot(u,vec2(.93,.36))*9.5+wn*2.2, rk1=smoothstep(.42,.66,texture2D(tB,u*.009).w)*smoothstep(34.,9.,dst)*smoothstep(.86,.97,N_.y); float rs=sin(rp); gD.xz+=vec2(.93,.36)*cos(rp+rs*.6)*.30*rk1; sand*=1.+rs*.07*rk1;
-    float gv=smoothstep(.62,.46,texture2D(tB,u*.013+.6).w)*smoothstep(40.,10.,dst); vec4 gb=texture2D(gB,u*1.05); gv*=smoothstep(.2,.42,gb.w); sand=mix(sand,texture2D(gA,u*1.05).rgb*mix(vec3(.66,.46,.34),vec3(.86,.70,.56),b2.w),gv*.85); gD.xz+=(gb.xy*2.-1.)*gv*.9;
+    float dst=length(vViewPosition), wn=b2.w*9.+a2.g*5.; float rp=dot(u,vec2(.93,.36))*9.5+wn*2.2, rk1=smoothstep(.42,.66,texture2D(rB,u*.009).w)*smoothstep(34.,9.,dst)*smoothstep(.86,.97,N_.y); float rs=sin(rp); gD.xz+=vec2(.93,.36)*cos(rp+rs*.6)*.30*rk1; sand*=1.+rs*.07*rk1;
+    float gv=smoothstep(.62,.46,texture2D(rB,u*.013+.6).w)*smoothstep(40.,10.,dst); vec4 gb=texture2D(gB,u*1.05); gv*=smoothstep(.2,.42,gb.w); sand=mix(sand,texture2D(gA,u*1.05).rgb*mix(vec3(.66,.46,.34),vec3(.86,.70,.56),b2.w),gv*.85); gD.xz+=(gb.xy*2.-1.)*gv*.9;
     vec4 rn=triN(cB,p_*.09,w_); vec3 rk=tri(cA,p_*.09,w_).rgb; rk*=strata(p_,rk.r)*1.25;
     float k=smoothstep(.16,.36,1.-N_.y+(b1.w-.5)*.22); vec3 col=mix(sand,rk,k); gD=mix(gD,rn.xyz*1.1,k);
     float rd=smoothstep(4.6,2.2,abs(vRoad.x)+(b2.w-.5)*3.)*vRoad.z; float trk=smoothstep(.42,.12,abs(abs(vRoad.x+(b2.w-.5)*.7)-.95)); 
@@ -117,10 +120,10 @@ const BODY = {
     float sandy=smoothstep(.45,.80,N_.y+(a.r-.6)*.5); c=mix(c,vec3(.66,.44,.28)*a,sandy*.85);
     gD=(rn.xyz*1.25+r2.xyz*.6)*(1.-sandy*.5)+mc.xyz*.55; gR=mix(.62,1.,rn.w); diffuseColor.rgb*=c;`,
   plaster: o => `
-    vec4 rn=triN(tB,p_*.28,w_), r2=triN(tB,p_*1.3,w_); vec3 a=tri(tA,p_*.28,w_).rgb*mix(.8,1.1,tri(tA,p_*1.3,w_).r); float big=texture2D(tA,vec2(p_.x+p_.z,p_.y)*.05).r;
+    vec4 rn=triN(tB,p_*.28,w_), r2=triN(tB,p_*1.3,w_); vec3 a=tri(tA,p_*.28,w_).rgb*mix(.8,1.1,tri(tA,p_*1.3,w_).r); float big=texture2D(rA,vec2(p_.x+p_.z,p_.y)*.05).r;
     gD=rn.xyz*1.0+r2.xyz*.55; gR=.95; vec3 pc=diffuseColor.rgb*a*mix(.80,1.08,big);
     /* fallen plaster shows the mud bricks */
-    vec2 bu=vec2(w_.x>w_.z?p_.z:p_.x,p_.y); float msk=smoothstep(.51,.44,texture2D(rB,bu*.055+.17).w+(texture2D(tB,bu*.6).w-.6)*.35)*(1.-w_.y)*step(.5,1.-w_.y);
+    vec2 bu=vec2(w_.x>w_.z?p_.z:p_.x,p_.y); float msk=smoothstep(.45,.38,texture2D(rB,bu*.055+.17).w+(texture2D(tB,bu*.6).w-.6)*.35)*(1.-w_.y)*step(.5,1.-w_.y);
     vec2 bq=bu/vec2(.44,.17); bq.x+=floor(bq.y)*.5; vec2 bi=floor(bq),bf=fract(bq); float jn=smoothstep(0.,.06,min(bf.x,1.-bf.x)*2.2)*smoothstep(0.,.14,min(bf.y,1.-bf.y)); float br=fract(sin(dot(bi,vec2(12.9,78.2)))*437.5);
     vec3 bc=diffuseColor.rgb*a*mix(vec3(.50,.42,.36),vec3(.86,.74,.64),br)*mix(.45,1.,jn); float edge=msk*(1.-msk)*4.; diffuseColor.rgb=mix(pc,bc,msk)*(1.-edge*.28); vec2 bd=vec2(smoothstep(.88,1.,bf.x)-smoothstep(.12,0.,bf.x),smoothstep(.8,1.,bf.y)-smoothstep(.2,0.,bf.y))*.55*msk; gD+=w_.x>w_.z?vec3(0.,bd.y,bd.x):vec3(bd.x,bd.y,0.);`,
   cloth: () => `
