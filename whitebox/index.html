@@ -10,25 +10,28 @@
 <body>
 <canvas id="c"></canvas>
 <div id="hurt"></div>
+<div id="scope" hidden><div class="glass"></div><span id="zm">5x</span><div class="hb"><i id="br"></i></div></div>
 <div id="hud" hidden>
   <div id="cross"><i></i><i></i><i></i><i></i><b></b></div><div id="hit"></div>
-  <div id="ammo"><b id="am">30</b><span id="rs">/ 180</span></div>
-  <div id="left"><b id="lf">0</b> left</div>
+  <div id="dirs"></div><div id="way"><i></i><span id="wd"></span></div>
+  <div id="ammo"><em id="wn"></em><b id="am">30</b><span id="rs">/ 180</span></div>
+  <div id="left"><b id="pn"></b><span id="lf"></span></div>
   <div id="msg" role="status"></div>
 </div>
 <div id="touch" hidden>
   <div id="stick"><i></i></div>
   <button id="bF2" class="t fire" aria-label="Fire, left thumb"></button><button id="bF" class="t fire" aria-label="Fire"></button>
   <button id="bA" class="t">Aim</button><button id="bC" class="t">Crouch</button><button id="bJ" class="t">Jump</button><button id="bR" class="t">Reload</button>
+  <button id="bW" class="t">Sniper</button><button id="bS" class="t">Strike</button><button id="bV" class="t">1st</button><button id="bZ" class="t" hidden>Zoom</button>
 </div>
 <div id="menu">
   <h1>Whitebox</h1>
-  <p id="sub">Eight guards. They don't know you're here yet.</p>
+  <p id="sub">Start in the quiet yard, fight north through the tunnels and the long field, and kill the commander.</p>
   <button id="go" disabled>Loading</button>
-  <div id="keys"><span><b>WASD</b> move</span><span><b>Shift</b> sprint</span><span><b>C</b> crouch</span><span><b>Space</b> jump</span><span><b>Left mouse</b> fire</span><span><b>Right mouse</b> aim</span><span><b>R</b> reload</span><span><b>V</b> swap shoulder</span></div>
-  <div id="tkeys">Left thumb moves, right thumb looks. When you aim, either thumb can aim while the other one fires.</div>
-  <label id="qual">Graphics <select id="q"><option value="0">Light</option><option value="1">Balanced</option><option value="2">High</option></select></label>
-  <details><summary>Credits</summary><p>Your soldier: "Soldier Full Tactical Gear" by 1799danly. Guards: "S.W.A.T. Operator" by jeandiz. Rifle: "Classic M4" by jeandiz. Movement from Mixamo clips shared by jayb3e, m152027350, MissingTray1151 and dwelfster. All from Sketchfab under CC BY 4.0, simplified, re-textured and retargeted for this game. Sounds: CC0 recordings from Kenney, OpenGameArt and Freesound.</p></details>
+  <div id="opts"><label>View <select id="vw"><option value="0">Third person</option><option value="1">First person</option></select></label><label>Graphics <select id="q"><option value="0">Light</option><option value="1">Balanced</option><option value="2">High</option></select></label></div>
+  <div id="keys"><span><b>WASD</b>move</span><span><b>Shift</b>sprint, hold breath</span><span><b>Space</b>jump, vault, climb</span><span><b>C</b>crouch, slide, roll, let go</span><span><b>Left mouse</b>fire</span><span><b>Right mouse</b>aim</span><span><b>Q</b>switch rifle</span><span><b>Wheel or Z</b>scope zoom</span><span><b>F</b>strike</span><span><b>R</b>reload</span><span><b>V</b>first or third person</span><span><b>B</b>swap shoulder</span></div>
+  <div id="tkeys">Left thumb moves; push it all the way up to sprint. Right thumb looks. Jump at a wall or grey bar to climb, and keep pushing forward to go up. Crouch while sprinting to slide, or in the air to land in a roll. When you aim, either thumb can aim while the other one fires.</div>
+  <details><summary>Credits</summary><p>Your soldier: "Soldier Full Tactical Gear" by 1799danly. Guards: "S.W.A.T. Operator" by jeandiz. Rifle: "Classic M4" by jeandiz. Sniper rifle: "SV-98M Sniper rifle" by AlexFinsher. Movement from Mixamo clips shared by jayb3e, m152027350, MissingTray1151, dwelfster, user1145, 654230026, ikejun3d, Appsbypaulhamilton and GameTiger. All from Sketchfab under CC BY 4.0, simplified, re-textured and retargeted for this game. Sounds: CC0 recordings from Kenney, OpenGameArt and Freesound.</p></details>
 </div>
 <script type="module" src="js/main.js"></script>
 </body>
