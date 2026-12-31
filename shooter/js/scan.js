@@ -5,7 +5,7 @@ const SCAN = {
   img: {}, bin: null, H: null, list: [], place: null,
   async load() {
     const im = n => new Promise(ok => { const i = new Image(); i.onload = () => { this.img[n] = i; ok(); }; i.onerror = () => ok(); i.src = `assets/${n}.webp`; });
-    const mb = async () => { try { const q = await fetch('assets/models.bin'); if (!q.ok) return; const b = await q.arrayBuffer(), n = new DataView(b).getUint32(0, true); this.H = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))); this.bin = b; this.off = 4 + n; } catch (e) { this.H = null; } };
+    const mb = async () => { try { await new Promise((ok, no) => { const e = document.createElement('script'); e.onload = ok; e.onerror = no; e.src = 'assets/models.js'; document.head.append(e); }); const t = atob(window.SCAN_BIN), u = new Uint8Array(t.length); for (let i = 0; i < t.length; i++) u[i] = t.charCodeAt(i); window.SCAN_BIN = null; const b = u.buffer, n = new DataView(b).getUint32(0, true); this.H = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))); this.bin = b; this.off = 4 + n; } catch (e) { this.H = null; } };
     await Promise.all([...['sand', 'rock', 'grit', 'brick', 'linen', 'props', 'props_n'].map(im), mb()]);
   },
   /* surface image = colour | normal.xy + roughness | height, side by side */
