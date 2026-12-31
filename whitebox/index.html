@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Ghosthand: Whitebox</title>
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hurt"></div>
+<div id="hud" hidden>
+  <div id="cross"><i></i><i></i><i></i><i></i><b></b></div><div id="hit"></div>
+  <div id="ammo"><b id="am">30</b><span id="rs">/ 180</span></div>
+  <div id="left"><b id="lf">0</b> left</div>
+  <div id="msg" role="status"></div>
+</div>
+<div id="touch" hidden>
+  <div id="stick"><i></i></div>
+  <button id="bF2" class="t fire" aria-label="Fire, left thumb"></button><button id="bF" class="t fire" aria-label="Fire"></button>
+  <button id="bA" class="t">Aim</button><button id="bC" class="t">Crouch</button><button id="bJ" class="t">Jump</button><button id="bR" class="t">Reload</button>
+</div>
+<div id="menu">
+  <h1>Whitebox</h1>
+  <p id="sub">Eight guards. They don't know you're here yet.</p>
+  <button id="go" disabled>Loading</button>
+  <div id="keys"><span><b>WASD</b> move</span><span><b>Shift</b> sprint</span><span><b>C</b> crouch</span><span><b>Space</b> jump</span><span><b>Left mouse</b> fire</span><span><b>Right mouse</b> aim</span><span><b>R</b> reload</span><span><b>V</b> swap shoulder</span></div>
+  <div id="tkeys">Left thumb moves, right thumb looks. When you aim, either thumb can aim while the other one fires.</div>
+  <label id="qual">Graphics <select id="q"><option value="0">Light</option><option value="1">Balanced</option><option value="2">High</option></select></label>
+  <details><summary>Credits</summary><p>Your soldier: "Soldier Full Tactical Gear" by 1799danly. Guards: "S.W.A.T. Operator" by jeandiz. Rifle: "Classic M4" by jeandiz. Movement from Mixamo clips shared by jayb3e, m152027350, MissingTray1151 and dwelfster. All from Sketchfab under CC BY 4.0, simplified, re-textured and retargeted for this game. Sounds: CC0 recordings from Kenney, OpenGameArt and Freesound.</p></details>
+</div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
