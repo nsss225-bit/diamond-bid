@@ -9,7 +9,7 @@ A browser action game on plain white blocks. You start in an empty yard and work
 | `js/level.js` | The layout: blocks, tunnels, grab bars, sections, enemy posts |
 | `js/world.js` | Light, sky, shadows, ray, ledge and cover tests, routes |
 | `js/post.js` | Eye adaptation, bloom, camera motion blur, film curve |
-| `js/fx.js` | Muzzle flash, tracers, dust, casings, sound |
+| `js/fx.js` | Muzzle flash, tracers, dust, casings; sound playback (no clips at the moment, so the game is silent) |
 | `js/tac*.js`, `js/swat*.js`, `js/m4.js`, `js/sniper.js` | Packed models and retargeted movement |
 
 ## Credits
@@ -33,5 +33,3 @@ Movement, retargeted from Mixamo clips inside these CC BY 4.0 uploads:
 - "IKJ Climbing To Top" by ikejun3d: https://sketchfab.com/3d-models/c954b3ce53264237aeba7a851d7603a5
 - "Climbing Up Wall" by Appsbypaulhamilton: https://sketchfab.com/3d-models/46994bcd45074c1596d79d2bb2d5a975
 - "Running Jump" by GameTiger: https://sketchfab.com/3d-models/94e363ad13cf463094e2bc5da9291478
-
-Sounds: CC0 recordings from Kenney, OpenGameArt and Freesound.
