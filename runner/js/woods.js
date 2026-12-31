@@ -10,7 +10,7 @@ export class Grow {
     const o = this.p.length / 3, up = new V3(), a = new V3(), b = new V3(), t = new V3(), round = Math.max(1, Math.round((R.find(v => typeof v === 'number') || .2) * 6.28 / rep)); let v = 0;
     P.forEach((p, k) => {
       t.copy(P[Math.min(k + 1, P.length - 1)]).sub(P[Math.max(0, k - 1)]).normalize(); up.set(Math.abs(t.y) > .9 ? 1 : 0, Math.abs(t.y) > .9 ? 0 : 1, 0); a.crossVectors(up, t).normalize(); b.crossVectors(t, a); if (k) v += P[k].distanceTo(P[k - 1]) / rep;
-      for (let i = 0; i <= sides; i++) { const q = i / sides * 6.28319, c = Math.cos(q), s = Math.sin(q), r = typeof R[k] === 'function' ? R[k](q) : R[k], nx = a.x * c + b.x * s, ny = a.y * c + b.y * s, nz = a.z * c + b.z * s; this.p.push(p.x + nx * r, p.y + ny * r, p.z + nz * r); this.n.push(nx, ny, nz); this.u.push(i / sides * round, v); this.c.push(tint, tint, tint); this.s.push(0); if (k && i) { const e = o + k * (sides + 1) + i, d = e - sides - 1; this.i.push(d - 1, e - 1, d, d, e - 1, e); } }
+      for (let i = 0; i <= sides; i++) { const q = i / sides * 6.28319, c = Math.cos(q), s = Math.sin(q), r = typeof R[k] === 'function' ? R[k](q) : R[k], nx = a.x * c + b.x * s, ny = a.y * c + b.y * s, nz = a.z * c + b.z * s; this.p.push(p.x + nx * r, p.y + ny * r, p.z + nz * r); this.n.push(nx, ny, nz); this.u.push(i / sides * round, v); this.c.push(tint, tint, tint); this.s.push(0); if (k && i) { const e = o + k * (sides + 1) + i, d = e - sides - 1; this.i.push(d - 1, d, e - 1, d, e, e - 1); } }
     });
   }
   // a leaf card from p along d; light falls on the crown (middle c, size R) as a whole, darker inside
@@ -55,7 +55,7 @@ export async function materials() {
   const leaf = patch(new THREE.MeshLambertMaterial({ map: leaves, vertexColors: true, alphaTest: .45, side: THREE.DoubleSide }), { fell: true, extra: s => { s.fragmentShader = s.fragmentShader
     .replace('#include <map_fragment>', 'vec4 t_=texture2D(map,vMapUv);{vec2 q_=vMapUv*1024.;float l_=max(0.,.5*log2(max(dot(dFdx(q_),dFdx(q_)),dot(dFdy(q_),dFdy(q_)))));t_.a*=1.+l_*.3;}/* small copies of a cut-out grow thin: give them back their leaves */{float z_=length(vViewPosition);if(z_<5.&&fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))>smoothstep(1.6,5.,z_))discard;}/* branches right at the camera fade away */diffuseColor*=t_;diffuseColor.rgb*=1.12*(1.-.22*uWet);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(dot(diffuseColor.rgb,vec3(.35,.5,.15)))*vec3(1.02,1.,.86),.38);')
     .replace('#include <normal_fragment_begin>', 'float faceDirection=1.;vec3 normal=normalize(vNormal);vec3 nonPerturbedNormal=normal;'); } }); leaf.shadowSide = THREE.DoubleSide;
-  return { oak: bark(oak, 1.9), pine: bark(pine, 2), leaf, ground: floor(litter, dirt, dirtN), rock: solid(rock, .3, '.170,.111,.067', .85, 1), wall: solid(wall, .5, '.276,.215,.155', .8, .8), scrap: solid(rust, .4, '.202,.144,.113', .9, 1), clouds, rust };
+  return { oak: bark(oak, 1.35), pine: bark(pine, 1.2), leaf, ground: floor(litter, dirt, dirtN), rock: solid(rock, .3, '.170,.111,.067', .85, 1), wall: solid(wall, .5, '.276,.215,.155', .8, .8), scrap: solid(rust, .4, '.202,.144,.113', .9, 1), clouds, rust };
 }
 // How deep the water is at x, d metres along the trail: the same sum as `pu` in the ground's shader below, so keep the two alike.
 const ss = (a, b, v) => { const t = clamp((v - a) / (b - a)); return t * t * (3 - 2 * t); };
@@ -70,9 +70,9 @@ function floor(litter, dirt, dirtN) {
     float k=smoothstep(5.1,3.7,ax+(n1-.5)*3.2+(n3-.5)*.9),lx=u.x-2.4*clamp(floor(u.x/2.4+.5),-1.,1.),path=smoothstep(1.02,.45,abs(lx)+(n1-.5)*.7+(n3-.5)*.3);
     vec3 mud=vec3(.150,.102,.060)*mix(d1,d2,.4)*mix(.75,1.2,n2)*mix(.72,1.35,path);float fallen=smoothstep(.10,.30,l1.r*1.3+n3*.12-.04)*(1.-path*.85);mud=mix(mud,l1*vec3(2.1,2.,2.),fallen*.8);
     vec3 col=mix(lit,mud,k);vec3 dn=texture2D(uDirtN,u/3.75).rgb;
-    float pu=smoothstep(.50,.40,n1*.55+n2*.3+n3*.15)*k*smoothstep(.25,.85,uWet);col*=1.-uWet*.42;col=mix(col,vec3(.022,.019,.015),pu*.85);diffuseColor.rgb*=col;`)
+    float pu=smoothstep(.50,.40,n1*.55+n2*.3+n3*.15)*k*smoothstep(.25,.85,uWet);col*=1.-uWet*.42;col=mix(col,vec3(.022,.019,.015),pu*.85);if(vWp.y<-.1&&uRift.z>0.){vec2 q=vWp.xy/3.4;vec3 e=mix(texture2D(uDirt,q).rgb,texture2D(uDirt,q.yx*.43+.2).rgb,.45)/vec3(.386,.309,.162);col=mix(col,vec3(.085,.066,.048)*e*mix(.6,1.3,texture2D(uNoise,vWp.xy*vec2(.05,.4)).r)*mix(1.,.45,smoothstep(-2.,-7.,vWp.y)),smoothstep(-.1,-.7,vWp.y));}/* bare earth where the bank falls away */diffuseColor.rgb*=col;`)
     .replace('#include <normal_fragment_maps>', `{vec2 g=(dn.xy*2.-1.)*mix(.5,1.1,k)*smoothstep(60.,6.,dst)*(1.-pu);
       if(uRain>.02&&dst<26.){vec2 c=u*2.4,h=floor(c);float r=fract(sin(dot(h,vec2(12.98,78.2)))*43758.5),t=fract(uTime*1.4+r);vec2 f=fract(c)-.5-(vec2(r,fract(r*7.7))-.5)*.4;float d=length(f);g+=f/(d+.01)*sin((d-t*.5)*46.)*smoothstep(.1,0.,abs(d-t*.5))*(1.-t)*.6*pu*step(r,uRain);}
       normal=normalize(normal+(viewMatrix*vec4(g.x,0.,-g.y,0.)).xyz);}`)
-    .replace('#include <opaque_fragment>', 'float fr=pow(1.-saturate(dot(normal,normalize(vViewPosition))),3.);outgoingLight=mix(outgoingLight,uAir*.8,pu*(.12+.75*fr));outgoingLight+=uAir*uWet*(1.-pu)*fr*.12*k;\n#include <opaque_fragment>'); } });
+    .replace('#include <opaque_fragment>', 'float fr=pow(1.-saturate(dot(normal,normalize(vViewPosition))),3.);outgoingLight=mix(outgoingLight,uAir*.8*sky_,pu*(.12+.75*fr));outgoingLight+=uAir*sky_*uWet*(1.-pu)*fr*.12*k;\n#include <opaque_fragment>'); } });
 }

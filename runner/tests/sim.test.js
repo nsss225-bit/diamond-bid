@@ -39,6 +39,13 @@ const run = (s, t) => { for (let i = 0; i < t * 60; i++) s.step(1 / 60); return 
 { const s = blank(), t = blank(); s.on.skates = 9; s.hurdle(0, 25); run(s, 2.5); run(t, 2.5); assert.equal(s.dead, ''); assert(!s.obs.length || s.dist > t.dist + 4, 'skates are faster'); assert(s.ev.some(e => e[0] === 'smash'), 'skates knock a barrier away'); }
 { const s = blank(); assert(JUMP * JUMP / 2 / G < 2.5, 'cannot jump onto a truck without boots'); s.steer(-1); s.steer(-1); run(s, 1); assert.equal(s.p.x, -LANE); }
 { const s = blank(); s.slider('hurdle', -1, 0, 60); assert.equal(s.shift(s.obs[0]), -1); s.dist = 60 - s.obs[0].v * .6; assert.equal(s.shift(s.obs[0]), 0); }
+{ const s = blank(); s.add('hole', 0, 20, 6.6); run(s, 3); assert.equal(s.dead, 'fell'); }
+{ const s = blank(); s.add('hole', 0, 20, 6.6); run(s, 1.4); s.jump(); run(s, 1.2); assert.equal(s.dead, ''); }
+{ const s = blank(); s.add('hole', 0, 20, 6.6); s.on.shield = 9; run(s, 3); assert.equal(s.dead, ''); assert.equal(s.on.shield, 0); }
+{ const s = blank(); s.add('hole', 1, 20, 6.6); run(s, 3); assert.equal(s.dead, ''); }
+{ const s = blank(); s.on.skates = 9; s.add('hurdle', 0, 25, .4, { tree: 1 }); run(s, 3); assert.equal(s.dead, 'crash', 'skates do not knock a tree away'); }
+{ const s = blank(); s.scenes = [{ k: 'tunnel', z: 120, len: 100 }]; s.item('glider', 0, 10, 1.2); let low = 9; for (let i = 0; i < 900; i++) { s.step(1 / 60); if (s.dist > 121 && s.dist < 219) low = Math.max(low === 9 ? 0 : low, s.p.y); } assert(low < 4.4, 'flies low through a tunnel: ' + low); }
+{ const seen = {}; for (let q = 1; q < 40; q++) { const s = new Sim({ seed: q * 31 }); let first = 0; while (s.dist < 3300) { s.dist += 40; s.obs = []; s.items = []; s.gen(); } for (const c of s.scenes) { seen[c.k] = (seen[c.k] || 0) + 1; first ||= c.z; assert(c.k === 'tree' || Math.floor(c.z / 480) === Math.floor((c.z + c.len + 20) / 480) && Math.floor(c.z / 480) % 3 !== 1, 'a scene runs into the next stretch'); } assert(first > 540); } assert(seen.tree && seen.bridge && seen.tunnel); console.log('scenes', seen); }
 { let a = 0; for (let d = 0; d < 6000; d += 100) { assert(speedAt(d) > a); a = speedAt(d); } }
 console.log('all rules hold');
 // bends and hills are only drawn, but they must never hide what is coming: something knee-high shows at least 1.7 s ahead

@@ -30,6 +30,16 @@ Kip is the only runner. To add another, `python mixamo.py character.fbx ../asset
 - Kip's fur is his own skin drawn in shells (`coat` in `js/kip.js`). His face is seven shape keys made in `blender/kip.py`: blink, wide, lookX, lookY, open, smile and worry; `feel` moves them, and `alive` in `js/main.js` decides what he is feeling.
 - If frames take longer than 24 ms, the game drops contact shadows first, then sharpness, then sun shafts and half the fur, then leaf shadows.
 
+## Big moments
+
+One in every 480 m stretch after the first: a falling tree, a bridge or a tunnel. `stage()` in `js/sim.js` places them and decides what can kill him; `js/moments.js` draws them.
+
+- **Tree**: cracks about 3 s ahead and is down across all lanes at least 1.35 s before he gets there. Low: jump. High: roll.
+- **Bridge**: planks drop out ahead (`hole`), and everything behind him falls in. The end is always clean and is followed by 2.6 s of empty trail, because the camera looks back. The Grinder cannot cross and has to go round. With reduced motion on, the camera stays put.
+- **Tunnel**: `uRift` in `js/util.js` raises the forest over it (or sinks it for the ravine) and takes the daylight away inside. No rain, an echo, and light only from four old lamps and the Grinder.
+
+The scans are from Poly Haven (CC0), cut down by `blender/props.py` into `assets/props` (about 1 MB).
+
 ## Bends and hills
 
 `js/way.js` holds the path the trail is laid along. The rules in `js/sim.js` still run on a straight, flat line, so nothing about the game changes; the shader (`WAY` in `js/util.js`) and the camera (`Way.bend`) lay everything along the path as seen from where Kip is. It is straight for the first 60 m and winds fully from 1 km. Any new `ShaderMaterial` for things on the trail has to go through `way()` too. `tests/sim.test.js` checks that no hill or bend hides what is coming.

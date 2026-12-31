@@ -7,7 +7,7 @@ export const shiny = (m, k = 1) => { m.userData.k = k; SHINY.push(m); return m; 
 export const TAU = Math.PI * 2;
 
 // Shared by every material: time for swaying leaves, and the path the trail is laid along.
-export const U = { uTime: { value: 0 }, uWay: { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) }, uDrop: { value: DROP }, uNoise: { value: null }, uWet: { value: 0 }, uRain: { value: 0 }, uAir: { value: new THREE.Color(0xcfd9d6) }, uFell: { value: new THREE.Vector4() } }; // uAir: the colour of the horizon, mirrored in wet things. uFell: where the Grinder has gone through the trees: side (0 both), where it is now, where it came in, which way it is going (0 none)
+export const U = { uTime: { value: 0 }, uWay: { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) }, uDrop: { value: DROP }, uNoise: { value: null }, uWet: { value: 0 }, uRain: { value: 0 }, uAir: { value: new THREE.Color(0xcfd9d6) }, uFell: { value: new THREE.Vector4() }, uRift: { value: new THREE.Vector4() }, uLamps: { value: new THREE.Vector4() } }; // uAir: the colour of the horizon, mirrored in wet things. uFell: where the Grinder has gone through the trees: side (0 both), where it is now, where it came in, which way it is going (0 none). uRift: a ravine or a hill across the forest: near edge, far edge, how deep, how high; under a hill it is dark. uLamps: how bright each lamp down there is
 // The shader's side of way.js: from the straight trail the rules know to where it really runs, in world space. uWay: height, frequency, sine and cosine of the phase; two for the bends, two for the hills.
 export const WAY = `uniform vec4 uWay[4];uniform float uDrop;
 vec3 way(vec3 p){float u=-p.z,x=0.,t=0.,y=-uDrop*u*u;for(int i=0;i<4;i++){vec4 q=uWay[i];float a=q.y*u,s=q.z*cos(a)+q.w*sin(a),c=q.w*cos(a)-q.z*sin(a);if(i<2){x+=q.x*(s-q.z-q.w*a);t+=q.x*q.y*(c-q.w);}else y+=q.x*(s-q.z);}
@@ -19,7 +19,17 @@ const PROJECT = `vec4 mvPosition=vec4(transformed,1.);
 #ifdef USE_INSTANCING
 mvPosition=instanceMatrix*mvPosition;
 #endif
-mvPosition=modelMatrix*mvPosition;mvPosition.xyz=way(mvPosition.xyz);mvPosition=viewMatrix*mvPosition;gl_Position=projectionMatrix*mvPosition;`;
+mvPosition=modelMatrix*mvPosition;vWp=mvPosition.xyz;mvPosition.xyz=way(mvPosition.xyz);mvPosition=viewMatrix*mvPosition;gl_Position=projectionMatrix*mvPosition;`;
+// The forest sinks into a ravine or rises over a tunnel. land: 1 the ground, 2 what stands on it.
+const LAND = `if(land>.5&&uRift.z+uRift.w>0.){vec4 b=modelMatrix*vec4(BASE,1.);float ax=abs(b.x),in_=min(uRift.x-b.z,b.z-uRift.y);
+if(uRift.z>0.)transformed.y-=uRift.z*smoothstep(0.,2.4,in_+max(0.,ax-7.)*.12*sin(b.x*.31));
+else{transformed.y+=uRift.w*smoothstep(-1.,9.,in_)*smoothstep(6.,12.,ax);if(land>1.5&&ax>4.2&&ax<9.&&in_>-1.6)transformed.y-=60.;}}\n`;
+// How much daylight gets in: all of it outside, next to none deep under the hill. The lamps hang every 26 m.
+const DUSK = `uniform sampler2D uNoise;uniform float uTime,uWet,uRain;uniform vec3 uAir;uniform vec4 uRift,uLamps;varying vec3 vOp,vOn,vWp;float sky_=1.;
+float day(){if(uRift.w<=0.||abs(vWp.x)>6.6||vWp.y>7.2)return 1.;float i=min(uRift.x-vWp.z,vWp.z-uRift.y);return mix(1.,.11,smoothstep(-.2,2.,i)*(.45+.55*smoothstep(0.,15.,i)));}
+float lamps(){if(uRift.w<=0.||abs(vWp.x)>6.6||vWp.y>7.2)return 0.;float a=uRift.x-vWp.z;if(a<0.||a>104.)return 0.;float n=floor(a/26.),z=a-n*26.-13.,k=n<.5?uLamps.x:n<1.5?uLamps.y:n<2.5?uLamps.z:uLamps.w;return k*7./(4.+z*z*.55+vWp.x*vWp.x*.4+(5.7-vWp.y)*(5.7-vWp.y)*.22);}\n`;
+const LIGHTS = 'sky_=day();\n' + THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight );directLight.color*=sky_*sky_;').replace('getAmbientLightIrradiance(', 'sky_*getAmbientLightIrradiance(').replace('getHemisphereLightIrradiance(', 'sky_*getHemisphereLightIrradiance(');
+const FOG = THREE.ShaderChunk.fog_fragment.replace('gl_FragColor.rgb, fogColor,', 'gl_FragColor.rgb, fogColor*mix(day(),1.,uRift.w>0.?clamp((6.-uRift.x)/max(vFogDepth,1.),0.,1.):1.),');
 export function makeNoise(size = 128) {
   const d = new Uint8Array(size * size * 4), grid = (n, s) => { const a = Array.from({ length: n * n }, (_, i) => { const x = Math.sin(i * 127.1 + s) * 43758.5; return x - Math.floor(x); }); return (u, v) => { const x = u * n, y = v * n, i = Math.floor(x), j = Math.floor(y), f = (x - i) ** 2 * (3 - 2 * (x - i)), g = (y - j) ** 2 * (3 - 2 * (y - j)), q = (a1, b1) => a[(b1 % n) * n + a1 % n]; return lerp(lerp(q(i, j), q(i + 1, j), f), lerp(q(i, j + 1), q(i + 1, j + 1), f), g); }; };
   const o = [grid(8, 1), grid(16, 2), grid(32, 3), grid(64, 4)];
@@ -31,15 +41,15 @@ export function makeNoise(size = 128) {
 export function patch(mat, { grain = 0, rim = 0, wet = 0, fell = false, extra, key = '' } = {}) {
   mat.onBeforeCompile = s => {
     Object.assign(s.uniforms, U);
-    s.vertexShader = WAY + 'uniform float uTime;attribute float sway;varying vec3 vOp,vOn;\n' + s.vertexShader
+    s.vertexShader = WAY + 'uniform float uTime;uniform vec4 uRift;attribute float sway,land;varying vec3 vOp,vOn,vWp;\n' + s.vertexShader
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvOp=position;vOn=abs(normal);\nif(sway>0.)transformed.xz+=sway*vec2(sin(uTime*1.7+position.x+position.z*.6),cos(uTime*1.3+position.z*.8))*.16;')
-      .replace('#include <project_vertex>', '//fell\n' + PROJECT);
+      .replace('#include <project_vertex>', '//fell\n' + LAND.replace('BASE', fell ? 'base.y>-900.?base:transformed' : 'transformed') + PROJECT);
     if (fell) s.vertexShader = 'uniform vec4 uFell;attribute vec3 base;\n' + s.vertexShader.replace('//fell', `if(uFell.w!=0.&&base.y>-900.){vec4 b=modelMatrix*vec4(base,1.);float ax=abs(b.x);
       if((uFell.x==0.?ax<9.:b.x*uFell.x>0.&&(ax<17.||abs(b.z-uFell.z)<9.&&ax<33.))&&(b.z-uFell.z)*uFell.w>-9.){float k=clamp((uFell.y-b.z)*uFell.w/8.+.2*sin(b.x*7.+b.z),0.,1.),a=1.48*k*k;vec3 d=normalize(vec3(sign(b.x)*.45,0.,uFell.w)),p=transformed-base;float u=dot(p,d);transformed+=d*(u*(cos(a)-1.)+p.y*sin(a));transformed.y+=p.y*(cos(a)-1.)-u*sin(a);}}`);
-    let f = 'uniform sampler2D uNoise;uniform float uTime,uWet,uRain;uniform vec3 uAir;varying vec3 vOp,vOn;\n' + s.fragmentShader;
+    let f = DUSK + s.fragmentShader.replace('#include <lights_fragment_begin>', LIGHTS).replace('#include <opaque_fragment>', 'outgoingLight+=diffuseColor.rgb*vec3(1.,.55,.24)*lamps()*.75;\n#include <opaque_fragment>').replace('#include <fog_fragment>', FOG);
     if (grain) f = f.replace('#include <color_fragment>', `#include <color_fragment>\n{vec2 q=vOn.y>.6?vOp.xz:vOn.x>.6?vOp.zy:vOp.xy;diffuseColor.rgb*=1.+${grain.toFixed(2)}*((texture2D(uNoise,q*.1).r-.5)*1.3+(texture2D(uNoise,q*.7).r-.5));}`);
-    if (wet) f = f.replace('#include <opaque_fragment>', `{float w_=uWet*${wet.toFixed(2)};outgoingLight*=1.-w_*(.16+.2*vOn.y);outgoingLight+=uAir*w_*(.03+.5*pow(1.-saturate(dot(normal,normalize(vViewPosition))),4.))*(.4+.6*vOn.y);}\n#include <opaque_fragment>`);
-    if (rim) f = f.replace('#include <opaque_fragment>', `outgoingLight+=vec3(1.,.93,.8)*${rim.toFixed(2)}*pow(1.-saturate(dot(normal,normalize(vViewPosition))),3.);\n#include <opaque_fragment>`);
+    if (wet) f = f.replace('#include <opaque_fragment>', `{float w_=uWet*${wet.toFixed(2)};outgoingLight*=1.-w_*(.16+.2*vOn.y);outgoingLight+=uAir*sky_*w_*(.03+.5*pow(1.-saturate(dot(normal,normalize(vViewPosition))),4.))*(.4+.6*vOn.y);}\n#include <opaque_fragment>`);
+    if (rim) f = f.replace('#include <opaque_fragment>', `outgoingLight+=sky_*vec3(1.,.93,.8)*${rim.toFixed(2)}*pow(1.-saturate(dot(normal,normalize(vViewPosition))),3.);\n#include <opaque_fragment>`);
     s.fragmentShader = f; if (extra) extra(s);
   };
   mat.customProgramCacheKey = () => `${grain}|${rim}|${wet}|${fell}|${key || (extra ? extra.toString().length : 0)}`; return mat;
