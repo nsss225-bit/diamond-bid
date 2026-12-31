@@ -11,7 +11,7 @@ Enemies run to places you can't see, come up or step out to shoot, and hide agai
 | `js/level.js` | The layout: blocks, tunnels, grab bars, sections, enemy posts |
 | `js/world.js` | Light, sky, shadows, ray, ledge and cover tests, routes |
 | `js/post.js` | Eye adaptation, bloom, camera motion blur, film curve |
-| `js/fx.js` | Muzzle flash, tracers, dust, casings; sound playback (no clips at the moment, so the game is silent) |
+| `js/fx.js` | Muzzle flash, tracers, dust, casings; rifle and footstep sound (distance, tunnel echo) |
 | `js/tac*.js`, `js/swat*.js`, `js/m4.js`, `js/sniper.js` | Packed models and retargeted movement |
 
 ## Credits
@@ -35,3 +35,10 @@ Movement, retargeted from Mixamo clips inside these CC BY 4.0 uploads:
 - "IKJ Climbing To Top" by ikejun3d: https://sketchfab.com/3d-models/c954b3ce53264237aeba7a851d7603a5
 - "Climbing Up Wall" by Appsbypaulhamilton: https://sketchfab.com/3d-models/46994bcd45074c1596d79d2bb2d5a975
 - "Running Jump" by GameTiger: https://sketchfab.com/3d-models/94e363ad13cf463094e2bc5da9291478
+
+Sounds, all CC0, cut and mixed into `assets/snd/`. Only rifles and footsteps have sound.
+
+- Gunshots: [The Free Firearm Sound Library](https://opengameart.org/content/the-free-firearm-sound-library) by Still North Media (AR-15, AK-47, Tikka T3, Savage 10)
+- Magazine, charging handle, empty click: [Gun reload sounds](https://opengameart.org/content/gun-reload-sounds) by SpringySpringo
+- Sniper bolt: Freesound 613801 by Krovi
+- Footsteps: [Freesound 167685](https://freesound.org/people/cris/sounds/167685/) by cris
