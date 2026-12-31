@@ -5,7 +5,7 @@ import { KINDS, ltr, sanOf } from "./coach.js";
 import { winOf } from "./review.js";
 import { me, save } from "./store.js";
 
-const GOAL = { mate: "كش ملك", queen: "ترقّي البيدق وأنت فايز", draw: "تعادل" }, GREEN = "#12a594";
+const GOAL = { mate: "كش ملك", queen: "ترقّي البيدق وأنت فايز", take: "تاخذ البيدق بأمان", draw: "تعادل" }, GREEN = "#12a594";
 
 export function learning({ $, board, coach, badge, kingSq, moveSound, ping, mini, esc, evalOf, engineOk, openBoard, home, playFrom, current, ACT }) {
   let tab = "open", E = null; // E: the lesson being played, also main's P
@@ -23,6 +23,7 @@ export function learning({ $, board, coach, badge, kingSq, moveSound, ping, mini
   function picture(l) {
     if (l.kind === "find") return l.ex[0].fen;
     if (l.kind === "play") return l.fen;
+    if (l.fen) return l.fen;
     const ch = new Chess(); l.moves.slice(0, l.from || l.moves.length).forEach(([m]) => ch.move(m)); return ch.fen();
   }
   function screen() {
@@ -156,14 +157,14 @@ export function learning({ $, board, coach, badge, kingSq, moveSound, ping, mini
     if (!live() || !e || !e.lines.length) { if (live()) { ch.undo(); E.moves--; E.last = null; put(); E.text = title("ما وصل رد المحرك") + "العب النقلة مرة ثانية."; turn(); } return; }
     const reply = e.lines[0].pv[0];
     if (slipped(l.goal, 100 - winOf(e.lines[0]))) { slip(`${l.goal === "draw" ? "هذي تخسّرك." : "هذي تضيّع الفوز."} الرد القوي ${ltr(sanOf(ch.fen(), reply))}.`, reply); return; }
-    if (l.goal === "queen" && m.promotion || l.goal === "draw" && E.moves >= l.hold) { won(); return; }
+    if (l.goal === "queen" && m.promotion || l.goal === "take" && m.captured || l.goal === "draw" && E.moves >= l.hold) { won(); return; }
     go(reply); put();
     if (ch.isDraw()) { if (l.goal === "draw") won(); else slip("الموقف صار تعادل."); return; }
     E.text = title(`رد عليك ${ltr(E.last.san)}`, l.goal === "draw" ? `اصمد ${l.hold - E.moves}` : `النقلة ${E.moves + 1}`) + l.tips[Math.min(l.tips.length - 1, E.moves >> 1)]; turn();
   }
   function won() {
     E.mark = "ok"; put(false, "ok"); const l = E.l;
-    finish(title(l.goal === "draw" ? "مسكت التعادل!" : l.goal === "queen" && !E.ch.isCheckmate() ? "ترقّى البيدق!" : "كش ملك!") + (l.goal === "queen" && !E.ch.isCheckmate() ? "الباقي سهل إذا خلّصت درس كش الملك بالوزير أو القلعة. " : "") + (E.slips ? "خلّصت الدرس. عيده بدون مساعدة عشان تتقنه." : "بدون ولا مساعدة!"), !E.slips);
+    finish(title(l.goal === "draw" ? "مسكت التعادل!" : l.goal === "take" ? "أخذت البيدق!" : l.goal === "queen" && !E.ch.isCheckmate() ? "ترقّى البيدق!" : "كش ملك!") + ((l.goal === "queen" || l.goal === "take") && !E.ch.isCheckmate() ? "الباقي سهل إذا خلّصت درس كش الملك بالوزير أو القلعة. " : "") + (E.slips ? "خلّصت الدرس. عيده بدون مساعدة عشان تتقنه." : "بدون ولا مساعدة!"), !E.slips);
   }
   function slip(text, reply) {
     E.slips++; ping("bad"); E.mark = "no"; board.badge({ sq: E.last.to, html: "×", color: KINDS.blunder.color });

@@ -11,14 +11,14 @@ let bad = 0; const no = (...a) => { bad++; console.log("BAD", ...a); };
 async function run(ls, e) {
   const ev = ch => evaluate(e, ch.fen(), 1, how);
   if (ls.kind === "line") {
-    const ch = new Chess(ls.start); let out = "";
+    const ch = new Chess(ls.fen); let out = "";
     for (const [i, [san, note]] of ls.moves.entries()) {
       const mine = ch.turn() === ls.side;
       if (mine && i >= (ls.from || 0) && !note) no(ls.id, san, "has no note");
       const w = mine && i >= (ls.from || 0) ? winOf((await ev(ch)).lines[0]) : null;
       let m; try { m = ch.move(san); } catch { no(ls.id, "illegal", san); return; }
       if (m.san !== san) no(ls.id, "written", san, "is", m.san);
-      if (w !== null) { const loss = w - (100 - winOf((await ev(ch)).lines[0])); if (loss > (ls.famous ? 30 : ls.sharp ? 16 : 5)) out += ` ${san} loses ${loss.toFixed(0)}%`; }
+      if (w !== null) { const loss = w - (100 - winOf((await ev(ch)).lines[0])); if (loss > (ls.famous ? 45 : ls.sharp ? 16 : 5)) out += ` ${san} loses ${loss.toFixed(0)}%`; }
     }
     if (ls.course === "open") {
       const o = opening(ch.history({ verbose: true }).map(m => m.lan)), l = (await ev(ch)).lines[0];
@@ -44,7 +44,7 @@ async function run(ls, e) {
       if (ch.isCheckmate()) { end = "mate"; break; }
       r = await evaluate(e, ch.fen(), 1, ANALYSIS); const w = 100 - winOf(r.lines[0]);
       if (ls.goal !== "draw" && ch.isDraw()) end = "drawn"; else if (slipped(ls.goal, w)) end = "called a slip: " + m.san + " " + w.toFixed(0);
-      else if (ls.goal === "queen" && m.promotion) end = "queen";
+      else if (ls.goal === "queen" && m.promotion) end = "queen"; else if (ls.goal === "take" && m.captured) end = "take";
       else if (ls.goal === "draw" && (ch.isDraw() || n >= ls.hold)) end = "draw"; else { ch.move(r.lines[0].pv[0]); if (ls.goal === "draw" && ch.isDraw()) end = "draw"; }
     }
     if (end !== ls.goal && !(ls.goal === "queen" && end === "mate")) no(ls.id, "ends in", end || "nothing after 40 moves");

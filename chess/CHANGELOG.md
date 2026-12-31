@@ -1,5 +1,8 @@
 # كش changelog
 
+## 1.7
+- Fourteen more middlegame lessons (24 in all): seven tactical ideas, a new group on plans, and three more famous games. Nine more endgames (18 in all), with a new goal: stopping and winning a dangerous pawn.
+
 ## 1.6
 - Sixteen more openings in the learning mode, 26 in all, now grouped by first move: White with e4, other White starts, Black against e4 and Black against d4.
 
