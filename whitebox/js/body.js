@@ -1,5 +1,6 @@
 /* A soldier: motion-captured legs, a procedural aiming layer on top, and both hands solved onto the rifle */
 import * as THREE from 'three';
+import { Rag, Drop } from './rag.js';
 const V = () => new THREE.Vector3(), Q = () => new THREE.Quaternion(), X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1);
 const t1 = V(), t2 = V(), t3 = V(), t4 = V(), q1 = Q(), q2 = Q(), q3 = Q(), q4 = Q(), ID = Q(), m1 = new THREE.Matrix4();
 export const damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt)), clamp = (x, a, b) => Math.min(b, Math.max(a, x)), wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
@@ -37,7 +38,7 @@ export class Body {
     for (const s of ['Left', 'Right']) { this.sole[s] = []; for (const [k, N] of [['F', 4], ['T', 6]]) { const L = best[s + k] || []; let a = 1e9, z = -1e9; for (const x of L) { a = Math.min(a, x[0]); z = Math.max(z, x[0]); } const bin = []; for (const x of L) { const n = Math.min(N - 1, (x[0] - a) / (z - a + 1e-6) * N | 0); if (!bin[n] || x[1] < bin[n][1]) bin[n] = x; } for (const x of bin) if (x) this.sole[s].push([x[3], x[3].worldToLocal(x[2].clone())]); } }
   }
   lift() {
-    if (!this.mv.lift) { const h = V(), q = new Float32Array(this.nb * 4), rest = this.b.map(b => b.quaternion.clone()), rp = this.b[0].position.clone(); this.mv.lift = {}; for (const n in this.mv.clips) { if (/^(top|hop|hang|leap|climb)$/.test(n)) { this.mv.lift[n] = 0; continue; } let m = 1e9; const N = /^(d\d|death)$/.test(n) ? 1 : 20; for (let i = 0; i < N; i++) { q.fill(0); h.set(0, 0, 0); this.sample(n, i / N, 1, q, h); Body.norm(q); this.apply(q, h); this.root.updateMatrixWorld(true); m = Math.min(m, this.low('Left'), this.low('Right')); } this.mv.lift[n] = -m; } this.b.forEach((b, i) => b.quaternion.copy(rest[i])); this.b[0].position.copy(rp); this.root.updateMatrixWorld(true); for (const n in this.mv.clips) { const c = this.mv.clips[n]; for (let i = 1; i < c.h.length; i += 3) c.h[i] += this.mv.lift[n]; } }
+    if (!this.mv.lift) { const h = V(), q = new Float32Array(this.nb * 4), rest = this.b.map(b => b.quaternion.clone()), rp = this.b[0].position.clone(); this.mv.lift = {}; for (const n in this.mv.clips) { if (/^(top|hop|hang|leap|climb)$/.test(n)) { this.mv.lift[n] = 0; continue; } let m = 1e9; const N = /^d_/.test(n) ? 1 : 20; for (let i = 0; i < N; i++) { q.fill(0); h.set(0, 0, 0); this.sample(n, i / N, 1, q, h); Body.norm(q); this.apply(q, h); this.root.updateMatrixWorld(true); m = Math.min(m, this.low('Left'), this.low('Right')); } this.mv.lift[n] = -m; } this.b.forEach((b, i) => b.quaternion.copy(rest[i])); this.b[0].position.copy(rp); this.root.updateMatrixWorld(true); for (const n in this.mv.clips) { const c = this.mv.clips[n]; for (let i = 1; i < c.h.length; i += 3) c.h[i] += this.mv.lift[n]; } }
   }
   low(s) { let m = 1e9; for (const [b, p] of this.sole[s]) m = Math.min(m, t4.copy(p).applyMatrix4(b.matrixWorld).y); return m; }
   /* feet: send the stride in the direction of travel while the hips stay square, and never let a boot pass through the floor */
@@ -61,11 +62,15 @@ export class Body {
   }
   shoot() { this.recV += 1.5; this.kick = 1; }
   flinch(d) { this.flV.x += d.z * 5; this.flV.z -= d.x * 5; }
-  die(name) { this.dead = { n: name, t: 0 }; this.snap = { q: this.b.map(b => b.quaternion.clone()), p: this.b[0].position.clone(), w: 1 }; }
+  /* name: which captured fall; v: speed he had; joint and push: where the round struck and how hard; rate: how fast he goes down */
+  die(name, v = V(), joint = 1, push = null, rate = 1) { this.root.updateMatrixWorld(true); this.dead = { n: name, t: 0, rate, let: .1 + Math.random() * .4 }; this.snap = { q: this.b.map(b => b.quaternion.clone()), p: this.b[0].position.clone(), w: 1 }; this.rag = new Rag(this, v, joint, push); this.fell = null; }
+  /* a hit that doesn't kill: 'leg' buckles him, anything else knocks him about */
+  stagger(zone, side = 1) { this.hurt = { z: zone, t: 0, d: zone === 'leg' ? 1.25 : .62, s: side }; }
   /* p: vx,vz local velocity (left, forward), crouch, aim 0..1, pitch, yawOff, air, carry (sprint) */
   update(dt, p) {
     const C = this.mv.clips, L = this.L, H = this.H; this.t += dt; L.fill(0); H.set(0, 0, 0);
-    if (this.dead) { const d = this.dead, c = C[d.n]; d.t += dt; this.sample(d.n, d.t / c.d, 1, L, H); Body.norm(L); this.apply(L, H); if (this.snap.w > 0) { this.snap.w -= dt / .18; const k = clamp(this.snap.w, 0, 1); this.b.forEach((b, i) => b.quaternion.slerp(this.snap.q[i], k)); this.b[0].position.lerp(this.snap.p, k); } this.root.updateMatrixWorld(true); this.carryGun(1); return; }
+    if (this.dead) { const d = this.dead, c = C[d.n], R = this.rag; d.t += dt; if (R.done && (!this.fell || this.fell.done)) return; if (R.done) { this.fell.step(dt); return; } this.sample(d.n, d.t * d.rate / c.d, 1, L, H); Body.norm(L); this.apply(L, H); if (this.snap.w > 0) { this.snap.w -= dt / .18; const k = clamp(this.snap.w, 0, 1); this.b.forEach((b, i) => b.quaternion.slerp(this.snap.q[i], k)); this.b[0].position.lerp(this.snap.p, k); } this.root.updateMatrixWorld(true); R.step(dt, d.t * d.rate > c.d); this.root.updateMatrixWorld(true); if (!this.fell && d.t > d.let) { this.carryGun(1); this.fell = new Drop(this.gun, this.spec, R.v[8]); } if (this.fell) this.fell.step(dt); else this.carryGun(1); return; }
+    if (this.hurt) { const h = this.hurt; h.t += dt; if (h.t > h.d) this.hurt = null; else if (!p.act) p = { ...p, aim: 0, act: h.z === 'leg' ? { n: 'd_knees', u: (.9 + .55 * Math.sin(Math.min(1, h.t / .8) * 1.57)) / C.d_knees.d } : { n: 'hit', u: (.06 + h.t * 1.1) / C.hit.d } }; }
     const sp = Math.hypot(p.vx, p.vz); this.spd = damp(this.spd, sp, 12, dt); this.cr = damp(this.cr, p.crouch, 9, dt); this.aw = damp(this.aw, p.aim, 9, dt); const s = this.spd, cr = this.cr, aw = this.aw;
     /* which way the feet go, and whether they run in reverse */
     if (sp > .3) { let a = Math.atan2(p.vx, p.vz); /* he stands with his left side forward, so a step to the right is the left step run backwards: that keeps his waist nearly straight both ways */ const e = this.dir > 0 ? .15 : -.15; if (a > 1.1 + e || a < -2 - e) { this.dir = -1; a = wrap(a + Math.PI); } else this.dir = 1; this.th += wrap(a - this.th) * (1 - Math.exp(-11 * dt)); } else this.th = damp(this.th, 0, 7, dt);
