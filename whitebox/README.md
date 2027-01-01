@@ -1,8 +1,8 @@
 # Ghosthand: Whitebox
 
-A browser action game in a worn concrete training ground. You start in an empty yard and work north through a guarded yard, tunnels, an open field and a stronghold, where the commander is. There are 33 enemies: guards, rushers, marksmen and the commander. You carry an M4 and a suppressed sniper rifle, can switch between first and third person, and can vault, climb, slide and roll. Serve the folder with any static web server and open `index.html` (three.js loads from jsDelivr; there is no build step).
+A browser stealth game in an occupied far-future camp. You start in the trees and work north through a motor pool, a bunker, a field of trenches and a command post, where the commander is in the war room. There are 36 enemies: guards, rushers, marksmen and the commander. You carry an M4 and a suppressed sniper rifle, can switch between first and third person, and can vault, climb, slide and roll. Serve the folder with any static web server and open `index.html` (three.js loads from jsDelivr; there is no build step).
 
-Guards notice you gradually: distance, crouching, moving and shade all count. One who is unsure walks over to look; one who is sure needs a moment to tell the others. Cameras and laser lines raise a 30-second alarm and can be shot out. Hold G to throw a decoy that plays footsteps; press E once you have been noticed for a ten-second shield that makes you invisible until you shoot.
+Guards notice you gradually: distance, crouching, moving and shade all count, and crouching in long grass hides you until they are close. One who is unsure walks over to look; one who is sure needs a moment to tell the others. Cameras and laser lines raise a 30-second alarm and can be shot out. Hold G to throw a decoy that plays footsteps; press E once you have been noticed for a ten-second shield that makes you invisible until you shoot.
 
 Enemies run to places you can't see, come up or step out to shoot, and hide again. Rounds passing close keep them down. They remember where they last saw you, only two shoot at a time, and one goes round the side while the others keep you busy.
 
@@ -11,12 +11,14 @@ Enemies run to places you can't see, come up or step out to shoot, and hide agai
 | `js/main.js` | Player, guards, camera, input, game flow |
 | `js/body.js` | Character animation: mocap legs, aiming layer, hands solved onto the rifle |
 | `js/gear.js` | Cameras, laser lines, the alarm, the footstep decoy, the ten-second shield |
-| `js/level.js` | The layout: blocks, tunnels, grab bars, sections, enemy posts |
+| `js/level.js` | The layout: blocks, tunnels, offices, trenches, towers, trees, equipment, sections, enemy posts |
+| `js/camp.js` | Draws what is not a plain block: trees, grass, sandbags, equipment, lamps, holograms, the hills outside |
 | `js/world.js` | Concrete, paving and steel surfaces, light, sky, shadows, ray, ledge and cover tests, routes |
 | `js/post.js` | Eye adaptation, bloom, camera motion blur, film curve |
 | `js/rag.js` | Falling bodies: a captured fall given weight, so it hits walls, slides down them and drops off roofs; dropped rifles |
 | `js/fx.js` | Muzzle flash, tracers, dust, casings, blood; rifle and footstep sound (distance, tunnel echo) |
 | `js/tac*.js`, `js/swat*.js`, `js/m4.js`, `js/sniper.js` | Packed models and retargeted movement |
+| `js/kit.js`, `js/scifi.js`, `js/trees.js` | Packed camp equipment and trees; each has one texture sheet in `assets/` (colour; normals; roughness, metal and glow) |
 
 ## Credits
 
@@ -26,6 +28,16 @@ Models from Sketchfab, CC BY 4.0, simplified and re-textured in Blender:
 - "S.W.A.T. Operator" by jeandiz: https://sketchfab.com/3d-models/9e82fabf26194896b5ad4a364d864eab
 - "Classic M4" by jeandiz: https://sketchfab.com/3d-models/a747ebdbb3d941ecb09b459c62865a75
 - "SV-98M Sniper rifle" by AlexFinsher (suppressor added): https://sketchfab.com/3d-models/bf79b7f1d4304123823bb345848de80f
+- "Low Poly Forest Tree Pack" by 99.Miles: https://sketchfab.com/3d-models/5ff5a51e74324845a4e4905f182dfb2b
+- "Watch tower" by _SeF_: https://sketchfab.com/3d-models/042f327a0f4c4fc9bf458903666bb257
+- "The Aegis Dominator: SCI-FI Heavy Tank" by bukkbeek: https://sketchfab.com/3d-models/2646bea9391b4855bffe7232f445f6de
+- "Satellite Comms" by duanesmind: https://sketchfab.com/3d-models/4be56951da39429a963ee12140bbff57
+- "Lumen hologram Table" by PolyPhantom: https://sketchfab.com/3d-models/da757533288a40a08e14e35339c581c7
+- "Sci-Fi Servers" by bossdeff: https://sketchfab.com/3d-models/37fd7c8ef38d4e5290cf6597394909c8
+- "Sci-Fi Computer Desk Console" by dradnon: https://sketchfab.com/3d-models/28c67457f2ef4973a0bbc8b667bb183f
+- "Sci fi Case" by KonstantinaBeratze: https://sketchfab.com/3d-models/c59c954c785b4b4488362ef8bb866dfe
+- "Sci-Fi Crate Practice 1 [Game Ready]" by matrixrex: https://sketchfab.com/3d-models/3d30cf83a7d549e78d9752cb7cf20dd0
+- "Sci-Fi Office Desk" by NavyCalcro: https://sketchfab.com/3d-models/81525ac1145a4b1abc933a6a29b34684
 
 Movement, retargeted from Mixamo clips inside these CC BY 4.0 uploads:
 
@@ -47,7 +59,9 @@ Movement, retargeted from Mixamo clips inside these CC BY 4.0 uploads:
 - "Male Character Groin Injury Animation" by LasquetiSpice: https://sketchfab.com/3d-models/238ca3fe4faf41a5979a96e39f61b1a7
 - "matt Hit Reaction" by deliaher: https://sketchfab.com/3d-models/cf27be7ef3e04e309091523ab8f89c10
 
-Surfaces from [Poly Haven](https://polyhaven.com), CC0: `concrete_wall_008` (Dario Barresi, Charlotte Baglioni), `concrete_layers_02` (Rob Tuytel), `corrugated_iron_02` (Jenelle van Heerden, Sergej Majboroda), `concrete_pavement_02` (Charlotte Baglioni), `rough_linen` (colormass, Rico Cilliers). The camouflage and blood were painted for this game.
+Surfaces from [Poly Haven](https://polyhaven.com), CC0: `concrete_wall_008` (Dario Barresi, Charlotte Baglioni), `concrete_layers_02` (Rob Tuytel), `corrugated_iron_02` (Jenelle van Heerden, Sergej Majboroda), `concrete_pavement_02` (Charlotte Baglioni), `rough_linen` (colormass, Rico Cilliers). Also `brown_mud_dry`, `forrest_ground_01`, `blue_metal_plate` (Rob Tuytel), `excavated_soil_wall` (Amal Kumar).
+
+Equipment from Poly Haven, CC0, simplified: `modern_arm_chair_01` (Vibrant Nordic), `drawer_cabinet` (Ulan Cabanilla), `old_military_crate` (Jack Mavar), `wooden_military_crate` (Prabhjinder Singh), `barrel_03` (Serhii Khromov), `portable_generator` and `flood_lights` (James Ray Cock), `exterior_aircon_unit` (Monsta3D), `power_box_01` (Rico Cilliers, Yann Kervran), `concrete_road_barrier_02` (Amal Kumar). The camouflage and blood were painted for this game.
 
 Sounds, all CC0, cut and mixed into `assets/snd/`. Only rifles and footsteps have sound.
 

@@ -46,7 +46,7 @@ export const uncloak = () => { if (kit.cloak > .25) kit.cloak = .25; };
 const was = V(); let mark = 0;
 export function updateGear(dt) {
   const { me, G } = X; if (kit.alarm > 0) kit.alarm = Math.max(0, kit.alarm - dt); if (kit.cloak > 0) { kit.cloak -= dt; if (kit.cloak <= 0) { kit.cloak = 0; X.hud(); } } else if (kit.shield < 1) { kit.shield = Math.min(1, kit.shield + dt / CHARGE); if (kit.shield === 1) X.hud(); }
-  const top = X.tall() + .1, hidden = kit.cloak > 0 || me.dead;
+  const top = X.tall() + .1, hidden = kit.cloak > 0 || me.dead || me.veil;
   /* cameras: they turn to and fro, and stop to follow you once they have caught you */
   const lit = []; for (const c of cams) { const away = Math.hypot(c.p.x - me.p.x, c.p.z - me.p.z); if (c.dead || away > 90) { c.cone.visible = false; continue; } c.cone.visible = true; d.copy(me.p); d.y += top * .6; d.sub(c.p); const l = d.length(); d.divideScalar(l); const inside = !hidden && l < c.range * 1.3 && d.dot(c.dir) > Math.cos(ANGLE * .95), got = inside && ray(c.p, d, l) >= l - .3;
     if (got) c.see = Math.min(1, c.see + dt * clamp(7 / l, .45, 1.6) * (X.inp.crouch ? .7 : 1)); else c.see = Math.max(0, c.see - dt * .45);
