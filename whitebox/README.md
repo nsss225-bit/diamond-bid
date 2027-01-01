@@ -2,12 +2,15 @@
 
 A browser action game in a worn concrete training ground. You start in an empty yard and work north through a guarded yard, tunnels, an open field and a stronghold, where the commander is. There are 33 enemies: guards, rushers, marksmen and the commander. You carry an M4 and a suppressed sniper rifle, can switch between first and third person, and can vault, climb, slide and roll. Serve the folder with any static web server and open `index.html` (three.js loads from jsDelivr; there is no build step).
 
+Guards notice you gradually: distance, crouching, moving and shade all count. One who is unsure walks over to look; one who is sure needs a moment to tell the others. Cameras and laser lines raise a 30-second alarm and can be shot out. Hold G to throw a decoy that plays footsteps; press E once you have been noticed for a ten-second shield that makes you invisible until you shoot.
+
 Enemies run to places you can't see, come up or step out to shoot, and hide again. Rounds passing close keep them down. They remember where they last saw you, only two shoot at a time, and one goes round the side while the others keep you busy.
 
 | File | What it does |
 |---|---|
 | `js/main.js` | Player, guards, camera, input, game flow |
 | `js/body.js` | Character animation: mocap legs, aiming layer, hands solved onto the rifle |
+| `js/gear.js` | Cameras, laser lines, the alarm, the footstep decoy, the ten-second shield |
 | `js/level.js` | The layout: blocks, tunnels, grab bars, sections, enemy posts |
 | `js/world.js` | Concrete, paving and steel surfaces, light, sky, shadows, ray, ledge and cover tests, routes |
 | `js/post.js` | Eye adaptation, bloom, camera motion blur, film curve |

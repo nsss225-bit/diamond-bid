@@ -15,22 +15,22 @@
   <div id="cross"><i></i><i></i><i></i><i></i><b></b></div><div id="hit"></div>
   <div id="dirs"></div><div id="way"><i></i><span id="wd"></span></div>
   <div id="ammo"><em id="wn"></em><b id="am">30</b><span id="rs">/ 180</span></div>
-  <div id="left"><b id="pn"></b><span id="lf"></span></div>
+  <div id="left"><b id="pn"></b><span id="lf"></span><span id="stat"></span></div><div id="heads"></div><div id="kit"><span><b id="kd">3</b> decoys <u>G</u></span><span>Shield <b id="ks">ready</b> <u>E</u></span></div>
   <div id="msg" role="status"></div>
 </div>
 <div id="touch" hidden>
   <div id="stick"><i></i></div>
   <button id="bF2" class="t fire" aria-label="Fire, left thumb"></button><button id="bF" class="t fire" aria-label="Fire"></button>
   <button id="bA" class="t">Aim</button><button id="bC" class="t">Crouch</button><button id="bJ" class="t">Jump</button><button id="bR" class="t">Reload</button>
-  <button id="bW" class="t">Sniper</button><button id="bS" class="t">Strike</button><button id="bV" class="t">1st</button><button id="bZ" class="t" hidden>Zoom</button>
+  <button id="bW" class="t">Sniper</button><button id="bS" class="t">Strike</button><button id="bV" class="t">1st</button><button id="bG" class="t">Decoy</button><button id="bK" class="t" hidden>Shield</button><button id="bZ" class="t" hidden>Zoom</button>
 </div>
 <div id="menu">
   <h1>Whitebox</h1>
-  <p id="sub">Start in the quiet yard, fight north through the tunnels and the long field, and kill the commander.</p>
+  <p id="sub">Start in the quiet yard, slip north past cameras, lasers and patrols, and kill the commander.</p>
   <button id="go" disabled>Loading</button>
   <div id="opts"><label>View <select id="vw"><option value="0">Third person</option><option value="1">First person</option></select></label><label>Graphics <select id="q"><option value="0">Light</option><option value="1">Balanced</option><option value="2">High</option></select></label></div>
-  <div id="keys"><span><b>WASD</b>move</span><span><b>Shift</b>sprint, hold breath</span><span><b>Space</b>jump, vault, climb</span><span><b>C</b>crouch, slide, roll, let go</span><span><b>Left mouse</b>fire</span><span><b>Right mouse</b>aim</span><span><b>Q</b>switch rifle</span><span><b>Wheel or Z</b>scope zoom</span><span><b>F</b>strike</span><span><b>R</b>reload</span><span><b>V</b>first or third person</span><span><b>B</b>swap shoulder</span></div>
-  <div id="tkeys">Left thumb moves; push it all the way up to sprint. Right thumb looks. Jump at a wall or grey bar to climb, and keep pushing forward to go up. Crouch while sprinting to slide, or in the air to land in a roll. When you aim, either thumb can aim while the other one fires.</div>
+  <div id="keys"><span><b>WASD</b>move</span><span><b>Shift</b>sprint, hold breath</span><span><b>Space</b>jump, vault, climb</span><span><b>C</b>crouch, slide, roll, let go</span><span><b>Left mouse</b>fire</span><span><b>Right mouse</b>aim</span><span><b>Q</b>switch rifle</span><span><b>Wheel or Z</b>scope zoom</span><span><b>F</b>strike, silent from behind</span><span><b>Hold G</b>throw a decoy</span><span><b>E</b>shield, once noticed</span><span><b>R</b>reload</span><span><b>V</b>first or third person</span><span><b>B</b>swap shoulder</span></div>
+  <div id="tkeys">Left thumb moves; push it all the way up to sprint. Right thumb looks. Hold Decoy to see where it will land, and let go to throw. Shield appears once you are noticed and hides you for 10 seconds. Jump at a wall or grey bar to climb, and keep pushing forward to go up. Crouch while sprinting to slide, or in the air to land in a roll. When you aim, either thumb can aim while the other one fires.</div>
   <details><summary>Credits</summary><p>Your soldier: "Soldier Full Tactical Gear" by 1799danly. Guards: "S.W.A.T. Operator" by jeandiz. Rifle: "Classic M4" by jeandiz. Sniper rifle: "SV-98M Sniper rifle" by AlexFinsher. Movement from Mixamo clips shared by jayb3e, m152027350, MissingTray1151, dwelfster, user1145, 654230026, ikejun3d, Appsbypaulhamilton and GameTiger; falls by ikejun3d, nathanmiller5wtue, ranaosama794, marinj6, LasquetiSpice and deliaher. All from Sketchfab under CC BY 4.0, simplified, re-textured and retargeted for this game. Concrete, paving, steel and cloth textures: Poly Haven (Dario Barresi, Charlotte Baglioni, Rob Tuytel, Jenelle van Heerden, Sergej Majboroda, Rico Cilliers, colormass), CC0. Gunshots: The Free Firearm Sound Library by Still North Media. Reloads: SpringySpringo and Krovi. Footsteps: cris. All sounds are CC0.</p></details>
 </div>
 <script type="module" src="js/main.js"></script>

@@ -46,6 +46,22 @@ B(-14, -2, -112, -98, 3.3); B(2, 14, -112, -98, 3.3); B(-2, 2, -112, -106.2, 3.3
 stairs(-8, -98 + 5.04, 0, -1, 3.3, 4); stairs(8, -98 + 5.04, 0, -1, 3.3, 4); B(-14, 14, -124, -114, 9); B(-30, -20, -112, -98, 7); B(20, 30, -112, -98, 7); B(-13.4, -10.4, -99, -98.3, 4.35); B(-5, -2.4, -99, -98.3, 4.35); B(2.4, 5, -99, -98.3, 4.35); B(10.4, 13.4, -99, -98.3, 4.35); bars(-22, -68, 's', [2.2, 3.4, 4.8]); bars(14, -103, 'e', [1.9]); bars(-14, -103, 'w', [1.9]); B(17, 19, -94, -91, 2.2); B(-34, -26, -92, -88, 3.4); B(26, 32, -93, -88, 3.4);
 export const BOX = L;
 
+/* cameras: x, height, z on a wall, the way they face, how far they turn to each side, how far down they look */
+export const CAMS = [
+  [-19.66, 4.6, 60, 1.57, .75], [9, 5, 38.36, 0, .8], 
+  [0, 4.2, 11.34, 0, .8, .62], [-24.34, 4.4, 11, -1.57, .7, .5],
+  [-27.66, 4.2, -25.5, 1.57, .7], [-17.66, 5, -53, 1.1, .6], [0, 5.2, -15.34, 3.14, .7],
+  [-17.66, 4.8, -74, 1.57, .7], [16.66, 4.4, -78, -1.57, .7], [0, 6.2, -113.66, 0, .8, .5]];
+/* laser lines between two walls: heights, and whether they stand still, pulse, or sweep up and down.
+   A line at 1.3 is crouched under, one at .45 is jumped over */
+export const LASERS = [
+  { a: [-3, 77.8], b: [3, 77.8], at: [1.3, 1.6], mode: 'still' },
+  { a: [-13, 37], b: [-7, 37], at: [.25, .7, 1.15, 1.6], mode: 'pulse' }, { a: [13, 37], b: [19, 37], at: [.45], mode: 'still' },
+  { a: [8.3, 27.2], b: [11.7, 27.2], at: [1.3, 1.6], mode: 'still' }, { a: [-11.7, 9.5], b: [-8.3, 9.5], at: [.3], to: 1.9, mode: 'sweep' },
+  { a: [-2.1, -12.5], b: [2.1, -12.5], at: [.45, .6], mode: 'still' },
+  { a: [25.4, -41], b: [29.4, -41], at: [.3], to: 1.9, mode: 'sweep' }, { a: [-3, -59], b: [3, -59], at: [.25, .7, 1.15, 1.6], mode: 'pulse' },
+  { a: [-2, -101], b: [2, -101], at: [1.3, 1.6], mode: 'still' }];
+
 /* where each part begins, and where you come back to if you die there */
 export const PARTS = [
   { name: 'Quiet yard', z: 126, at: [0, 118], goal: [0, 77] },
