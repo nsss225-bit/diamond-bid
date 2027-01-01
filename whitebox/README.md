@@ -19,6 +19,7 @@ Enemies run to places you can't see, come up or step out to shoot, and hide agai
 | `js/fx.js` | Muzzle flash, tracers, dust, casings, blood; rifle and footstep sound (distance, tunnel echo) |
 | `js/tac*.js`, `js/swat*.js`, `js/m4.js`, `js/sniper.js` | Packed models and retargeted movement |
 | `js/kit.js`, `js/scifi.js`, `js/trees.js` | Packed camp equipment and trees; each has one texture sheet in `assets/` (colour; normals; roughness, metal and glow) |
+| `assets/hd_*` | Sharper pictures for Balanced and High: 2K rifles, earth and steel, 4K camp equipment and paving, and a fine concrete grain. Light never loads them; phones get the 4K ones on High only |
 
 ## Credits
 
