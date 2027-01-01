@@ -1,8 +1,12 @@
 # Ghosthand: Whitebox
 
-A browser stealth game in an occupied far-future camp. You start in the trees and work north through a motor pool, a bunker, a field of trenches and a command post, where the commander is in the war room. There are 36 enemies: guards, rushers, marksmen and the commander. You carry an M4 and a suppressed sniper rifle, can switch between first and third person, and can vault, climb, slide and roll. Serve the folder with any static web server and open `index.html` (three.js loads from jsDelivr; there is no build step).
+A browser stealth game in an occupied far-future camp. You start in the trees and work north through a motor pool, a bunker, a field of trenches and a command post, where the commander is in the war room. There are 42 enemies: guards, rushers, marksmen, snipers, heavies and the commander, plus three scout drones. You carry an M4 and a suppressed sniper rifle, can switch between first and third person, and can vault, climb, slide and roll. Serve the folder with any static web server and open `index.html` (three.js loads from jsDelivr; there is no build step).
 
 Guards notice you gradually: distance, crouching, moving and shade all count, and crouching in long grass hides you until they are close. One who is unsure walks over to look; one who is sure needs a moment to tell the others. Cameras and laser lines raise a 30-second alarm and can be shot out. Hold G to throw a decoy that plays footsteps; press E once you have been noticed for a ten-second shield that makes you invisible until you shoot.
+
+The metal hand (X, or the Hand button) does whatever fits what is in front of you: pulls a guard off an edge, into the grass or off their feet; takes over a camera, a drone or a tank; or sends a pulse that shows enemies through walls. A great long shot is followed by a bullet camera, which any key or touch ends.
+
+Heavies wear armour that must be broken first, fastest from behind. A sniper's scope flashes before the shot. Drones search the grass. In the command post you do two of three jobs: cut the power (no cameras or lasers, poor sight, and the commander cannot lock the doors or recharge his shield), free a prisoner (who fights beside you), or blow up the dish (nobody can call for help). Then the war room opens. The commander locks you in, goes unseen behind a shield, calls guards and runs for the tank; take the tank over beforehand and it is a trap. The run ends with a score, and points unlock scopes, camouflage and hand upgrades (kept in the browser).
 
 Enemies run to places you can't see, come up or step out to shoot, and hide again. Rounds passing close keep them down. They remember where they last saw you, only two shoot at a time, and one goes round the side while the others keep you busy.
 
@@ -11,6 +15,11 @@ Enemies run to places you can't see, come up or step out to shoot, and hide agai
 | `js/main.js` | Player, guards, camera, input, game flow |
 | `js/body.js` | Character animation: mocap legs, aiming layer, hands solved onto the rifle |
 | `js/gear.js` | Cameras, laser lines, the alarm, the footstep decoy, the ten-second shield |
+| `js/hand.js` | The metal hand: what it can do right now, pull, hack, pulse |
+| `js/units.js` | Heavy armour, scope flash, outlines through walls, the commander's shield, the prisoner |
+| `js/ops.js` | The three jobs, the war room doors, the commander's fight, both tanks |
+| `js/reel.js` | The bullet camera |
+| `js/score.js` | Score, points, unlocks |
 | `js/level.js` | The layout: blocks, tunnels, offices, trenches, towers, trees, equipment, sections, enemy posts |
 | `js/camp.js` | Draws what is not a plain block: trees, grass, sandbags, equipment, lamps, holograms, the hills outside |
 | `js/world.js` | Concrete, paving and steel surfaces, light, sky, shadows, ray, ledge and cover tests, routes |
@@ -18,7 +27,7 @@ Enemies run to places you can't see, come up or step out to shoot, and hide agai
 | `js/rag.js` | Falling bodies: a captured fall given weight, so it hits walls, slides down them and drops off roofs; dropped rifles |
 | `js/fx.js` | Muzzle flash, tracers, dust, casings, blood; rifle and footstep sound (distance, tunnel echo) |
 | `js/tac*.js`, `js/swat*.js`, `js/m4.js`, `js/sniper.js` | Packed models and retargeted movement |
-| `js/kit.js`, `js/scifi.js`, `js/trees.js` | Packed camp equipment and trees; each has one texture sheet in `assets/` (colour; normals; roughness, metal and glow) |
+| `js/kit.js`, `js/scifi.js`, `js/trees.js`, `js/drone.js` | Packed camp equipment and trees; each has one texture sheet in `assets/` (colour; normals; roughness, metal and glow) |
 | `assets/hd_*` | Sharper pictures for Balanced and High: 2K rifles, earth and steel, 4K camp equipment and paving, and a fine concrete grain. Light never loads them; phones get the 4K ones on High only |
 
 ## Credits
@@ -38,6 +47,7 @@ Models from Sketchfab, CC BY 4.0, simplified and re-textured in Blender:
 - "Sci-Fi Computer Desk Console" by dradnon: https://sketchfab.com/3d-models/28c67457f2ef4973a0bbc8b667bb183f
 - "Sci fi Case" by KonstantinaBeratze: https://sketchfab.com/3d-models/c59c954c785b4b4488362ef8bb866dfe
 - "Sci-Fi Crate Practice 1 [Game Ready]" by matrixrex: https://sketchfab.com/3d-models/3d30cf83a7d549e78d9752cb7cf20dd0
+- "Drone Scout HyperX" by Lukas Bobor: https://sketchfab.com/3d-models/da388c84e442474fa5f464a2cc1f32b2
 - "Sci-Fi Office Desk" by NavyCalcro: https://sketchfab.com/3d-models/81525ac1145a4b1abc933a6a29b34684
 
 Movement, retargeted from Mixamo clips inside these CC BY 4.0 uploads:
@@ -64,7 +74,7 @@ Surfaces from [Poly Haven](https://polyhaven.com), CC0: `concrete_wall_008` (Dar
 
 Equipment from Poly Haven, CC0, simplified: `modern_arm_chair_01` (Vibrant Nordic), `drawer_cabinet` (Ulan Cabanilla), `old_military_crate` (Jack Mavar), `wooden_military_crate` (Prabhjinder Singh), `barrel_03` (Serhii Khromov), `portable_generator` and `flood_lights` (James Ray Cock), `exterior_aircon_unit` (Monsta3D), `power_box_01` (Rico Cilliers, Yann Kervran), `concrete_road_barrier_02` (Amal Kumar). The camouflage and blood were painted for this game.
 
-Sounds, all CC0, cut and mixed into `assets/snd/`. Only rifles and footsteps have sound.
+Sounds, all CC0, cut and mixed into `assets/snd/`. Only rifles and footsteps have sound; explosions use the long rifle's report, slowed down.
 
 - Gunshots: [The Free Firearm Sound Library](https://opengameart.org/content/the-free-firearm-sound-library) by Still North Media (AR-15, AK-47, Tikka T3, Savage 10)
 - Magazine, charging handle, empty click: [Gun reload sounds](https://opengameart.org/content/gun-reload-sounds) by SpringySpringo
