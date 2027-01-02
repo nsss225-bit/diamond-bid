@@ -144,3 +144,5 @@ export const DRONES = [[1, 4.7, [[-31, 42], [-31, 66], [-31, 46], [-13, 46]]], [
 export const JOBS = { power: [20.5, 0, -74.9], free: [-21, 0, -70.3], dish: [-25, 0, -97] };
 /* openings of the war room, shut until two of the jobs are done: x from, x to, from, up to */
 export const SHUT = [[-1, 1, 0, 2.4], [-11, -9, 0, 2.4], [9, 11, 0, 2.4], [-7, -4, 1.05, 2.15], [4, 7, 1.05, 2.15]];
+/* a warm lamp every few steps along the ceiling of a tunnel */
+for (const c of CAVE) { if (c.along === 'room') continue; const X = c.along === 'x', a = X ? c.x0 : c.z0, l = (X ? c.x1 : c.z1) - a, n = Math.max(1, Math.round(l / 6)), m = X ? (c.z0 + c.z1) / 2 : (c.x0 + c.x1) / 2; for (let i = 0; i < n; i++) { const t = a + l * (i + .5) / n, u = X ? .45 : .09, w = X ? .09 : .45, x = X ? t : m, z = X ? m : t; glow(x - u, x + u, z - w, z + w, c.h - .07, c.h + .02, 't'); } }

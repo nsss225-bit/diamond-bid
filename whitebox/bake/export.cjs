@@ -1,0 +1,3 @@
+/* node export.cjs <folder>: opens the game, writes scene.json and the triangle files for bake.py. NODE_PATH must reach playwright */
+const fs = require('fs'), path = require('path'), run = require(process.env.HARNESS).run, out = process.argv[2];
+run(async p => { const r = await p.evaluate('(' + fs.readFileSync(path.join(__dirname, 'scene.js'), 'utf8').replace(/^\/\*.*\*\/\n/, '').trim().replace(/;$/, '') + ')()'); fs.mkdirSync(out, { recursive: true }); for (const k in r.out) fs.writeFileSync(path.join(out, k + '.bin'), Buffer.from(r.out[k], 'base64')); fs.writeFileSync(path.join(out, 'scene.json'), JSON.stringify(r.meta)); console.log(r.meta.kinds, r.meta.ground, r.meta.sun, r.meta.sunColor); }, { w: 300, h: 160, q: 1 });

@@ -19,6 +19,8 @@ Enemies run to places you can't see, come up or step out to shoot, and hide agai
 | `js/units.js` | Heavy armour, scope flash, outlines through walls, the commander's shield, the prisoner |
 | `js/ops.js` | The three jobs, the war room doors, the commander's fight, both tanks |
 | `js/reel.js` | The bullet camera |
+| `js/bake.js` | Which patch of the baked light picture belongs to which surface |
+| `bake/` | Makes the baked light: `export.cjs` (camp out of the game), `bake.py` (Blender traces it), `pack.py` (writes `assets/light_*.webp`) |
 | `js/score.js` | Score, points, unlocks |
 | `js/level.js` | The layout: blocks, tunnels, offices, trenches, towers, trees, equipment, sections, enemy posts |
 | `js/camp.js` | Draws what is not a plain block: trees, grass, sandbags, equipment, lamps, holograms, the hills outside |
@@ -80,3 +82,15 @@ Sounds, all CC0, cut and mixed into `assets/snd/`. Only rifles and footsteps hav
 - Magazine, charging handle, empty click: [Gun reload sounds](https://opengameart.org/content/gun-reload-sounds) by SpringySpringo
 - Sniper bolt: Freesound 613801 by Krovi
 - Footsteps: [Freesound 167685](https://freesound.org/people/cris/sounds/167685/) by cris
+
+## Baked light
+
+The sun's own light and shadows are worked out while you play. Everything that has bounced first (sky light, sun off the ground and walls, lamps and screens) was traced in Blender and is only read back: one picture for blocks and floor, one grid of light in the air for people, guns, equipment, trees and grass. Lamps are kept apart so the command post can lose its power.
+
+Bake again whenever `BOX`, `GLOW`, `HOLO`, `CAVE` or `PROPS` in `js/level.js` change, or the light will no longer fit the walls:
+
+```
+node bake/export.cjs <folder>                                # the game page in ?test mode, through Playwright
+python bake/bake.py <folder> assets sun 160                  # then sky, lamps, air_sun, air_sky, air_lamps (needs bpy)
+python bake/pack.py <folder> assets
+```
